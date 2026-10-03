@@ -1,0 +1,198 @@
+package com.sona.music.ui.screens
+
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.sona.music.data.SonaSettings
+import com.sona.music.playback.SonaPlaybackService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.math.roundToInt
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CacheScreen(
+    settings: SonaSettings,
+    onUpdate: ((SonaSettings) -> SonaSettings) -> Unit,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var usage by remember { mutableStateOf(CacheUsage()) }
+    var pendingLimit by remember(settings.cacheLimitMb) { mutableStateOf(settings.cacheLimitMb.toFloat()) }
+
+    LaunchedEffect(Unit) { usage = context.cacheUsage() }
+
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        TopAppBar(
+            title = { Text("缓存管理") },
+            navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "返回")
+                }
+            },
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Storage, contentDescription = null)
+            Text("已使用", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 16.dp).weight(1f))
+            Text(formatBytes(usage.total), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        CacheUsageRow(
+            icon = Icons.Rounded.MusicNote,
+            title = "音频",
+            bytes = usage.audio,
+            onClear = {
+                SonaPlaybackService.clearAudioCache(context)
+                scope.launch { usage = context.cacheUsage() }
+            },
+        )
+        CacheUsageRow(
+            icon = Icons.Rounded.Image,
+            title = "图片",
+            bytes = usage.images,
+            onClear = {
+                scope.launch {
+                    context.clearImageCacheFiles()
+                    usage = context.cacheUsage()
+                }
+            },
+        )
+        CacheUsageRow(
+            icon = Icons.Rounded.Folder,
+            title = "其他",
+            bytes = usage.other,
+            onClear = {
+                scope.launch {
+                    context.clearOtherCacheFiles()
+                    usage = context.cacheUsage()
+                }
+            },
+        )
+        HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("缓存上限", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text("${pendingLimit.toInt()} MB", color = MaterialTheme.colorScheme.primary)
+            }
+            Slider(
+                value = pendingLimit,
+                onValueChange = { value ->
+                    val next = value.roundToInt().coerceIn(256, 8192)
+                    pendingLimit = next.toFloat()
+                    if (next != settings.cacheLimitMb) {
+                        onUpdate { it.copy(cacheLimitMb = next) }
+                    }
+                },
+                valueRange = 256f..8192f,
+                steps = 30,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+            Text(
+                "达到上限后优先清理较早的播放缓存",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CacheUsageRow(icon: ImageVector, title: String, bytes: Long, onClear: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
+        Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 16.dp).weight(1f))
+        Text(formatBytes(bytes), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TextButton(onClick = onClear, enabled = bytes > 0L) {
+            Icon(Icons.Rounded.DeleteOutline, contentDescription = "清除$title", modifier = Modifier.size(20.dp))
+            Text("清除", modifier = Modifier.padding(start = 6.dp))
+        }
+    }
+}
+
+private data class CacheUsage(val audio: Long = 0L, val images: Long = 0L, val other: Long = 0L) {
+    val total: Long get() = audio + images + other
+}
+
+private val imageCacheDirectoryNames = setOf("image_cache", "coil", "coil_cache")
+private val imageExtensions = setOf("jpg", "jpeg", "png", "webp", "gif", "avif")
+
+private suspend fun Context.cacheUsage(): CacheUsage = withContext(Dispatchers.IO) {
+    var audio = 0L
+    var images = 0L
+    var other = 0L
+    cacheDir.walkTopDown().filter(File::isFile).forEach { file ->
+        val relative = file.relativeTo(cacheDir).invariantSeparatorsPath
+        val topDirectory = relative.substringBefore('/')
+        when {
+            topDirectory == "sona_audio" -> audio += file.length()
+            topDirectory in imageCacheDirectoryNames || file.extension.lowercase() in imageExtensions -> images += file.length()
+            else -> other += file.length()
+        }
+    }
+    CacheUsage(audio, images, other)
+}
+
+private suspend fun Context.clearImageCacheFiles() = withContext(Dispatchers.IO) {
+    cacheDir.listFiles().orEmpty().forEach { file ->
+        when {
+            file.name in imageCacheDirectoryNames -> file.deleteRecursively()
+            file.isFile && file.extension.lowercase() in imageExtensions -> file.delete()
+        }
+    }
+}
+
+private suspend fun Context.clearOtherCacheFiles() = withContext(Dispatchers.IO) {
+    cacheDir.listFiles().orEmpty().forEach { file ->
+        if (file.name != "sona_audio" && file.name !in imageCacheDirectoryNames) {
+            if (file.isDirectory || file.extension.lowercase() !in imageExtensions) file.deleteRecursively()
+        }
+    }
+}
+
+private fun formatBytes(value: Long): String = when {
+    value >= 1024L * 1024L * 1024L -> "%.2f GB".format(value / 1073741824.0)
+    value >= 1024L * 1024L -> "%.1f MB".format(value / 1048576.0)
+    value >= 1024L -> "%.1f KB".format(value / 1024.0)
+    else -> "$value B"
+}

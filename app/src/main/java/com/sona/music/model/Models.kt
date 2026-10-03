@@ -1,0 +1,69 @@
+package com.sona.music.model
+
+data class Song(
+    val id: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val duration: String,
+    val accent: Long,
+    val hash: String = "",
+    val qualityHashes: Map<String, String> = emptyMap(),
+    val artistId: Long = 0,
+    val albumId: Long = 0,
+    val albumArtist: String = "",
+    val releaseDate: String = "",
+    val albumDescription: String = "",
+    val mixSongId: Long = 0,
+    val streamUrl: String? = null,
+    val artworkUrl: String? = null,
+    val addedAt: Long = 0,
+)
+
+data class LyricLine(
+    val timeMs: Long,
+    val text: String,
+    val translation: String? = null,
+    val romanization: String? = null,
+    val words: List<LyricWord> = emptyList(),
+)
+
+data class LyricWord(
+    val text: String,
+    val startOffsetMs: Long,
+    val durationMs: Long,
+)
+
+enum class PlaylistKind { LIKED, CREATED, FAVORITE, COLLECTED }
+
+data class Playlist(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val songCount: Int,
+    val kind: PlaylistKind,
+    val accent: Long,
+    val artworkUrl: String? = null,
+    val description: String = "",
+    val createdAt: Long = 0,
+    val updatedAt: Long = 0,
+    val createdDate: String = "",
+    val updatedDate: String = "",
+    val creatorName: String = "",
+    val tags: List<String> = emptyList(),
+    val playCount: Long = 0,
+    val collectCount: Long = 0,
+    val listId: String = "",
+    val globalCollectionId: String = "",
+    val listCreateGid: String = "",
+    val listCreateUserId: Long = 0,
+    val listCreateListId: Long = 0,
+    val source: Int = 1,
+)
+
+data class UserProfile(
+    val id: Long,
+    val nickname: String,
+    val level: Int,
+    val vipLabel: String?,
+)

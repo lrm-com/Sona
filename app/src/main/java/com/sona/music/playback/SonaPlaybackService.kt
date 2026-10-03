@@ -1,0 +1,829 @@
+package com.sona.music.playback
+
+import android.content.Intent
+import android.content.Context
+import android.app.Notification
+import android.app.PendingIntent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.SystemClock
+import android.view.KeyEvent
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.Cache
+import androidx.media3.datasource.cache.ContentMetadata
+import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.core.graphics.drawable.toBitmap
+import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.NoOpCacheEvictor
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionResult
+import androidx.media3.ui.PlayerNotificationManager
+import coil.Coil
+import coil.request.ImageRequest
+import coil.request.SuccessResult
+import com.sona.music.R
+import com.sona.music.data.CacheMaintenance
+import com.sona.music.data.KugouDirectClient
+import com.sona.music.data.PlaybackMode
+import com.sona.music.data.ResolvedSongStream
+import com.sona.music.model.Song
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import android.util.Log
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.random.Random
+
+data class PlaybackAudioInfo(
+    val label: String,
+    val detail: String,
+    val quality: String,
+)
+
+data class CachedAudioSource(
+    val cacheKey: String,
+    val quality: String,
+    val effect: String,
+)
+
+class SonaPlaybackService : MediaSessionService() {
+    private var mediaSession: MediaSession? = null
+    private var playerNotificationManager: PlayerNotificationManager? = null
+    private var notificationArtworkUri: Uri? = null
+    private var notificationArtwork: Bitmap? = null
+    private var loadingArtworkUri: Uri? = null
+    private var playbackRequestId = 0
+    private var resolvedQuality = "auto"
+    private var requestedEffect = ""
+    private val artworkLoader by lazy { Coil.imageLoader(this) }
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var progressJob: Job? = null
+    private var sleepTimerJob: Job? = null
+    private var stopAfterCurrent = false
+    private lateinit var audioCache: SimpleCache
+
+    override fun onCreate() {
+        super.onCreate()
+        activeService = this
+        audioCache = SimpleCache(
+            File(cacheDir, AUDIO_CACHE_DIRECTORY),
+            LeastRecentlyUsedCacheEvictor(readCacheLimitBytes()),
+            StandaloneDatabaseProvider(this),
+        )
+        val cachedDataSource = CacheDataSource.Factory()
+            .setCache(audioCache)
+            .setUpstreamDataSourceFactory(DefaultDataSource.Factory(this))
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        val player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(cachedDataSource))
+            .build()
+        player.addListener(
+            object : Player.Listener {
+                override fun onIsPlayingChanged(value: Boolean) {
+                    _isPlaying.value = value
+                    updateTimeline(player)
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    _isPlaying.value = false
+                    _playbackError.value = error.localizedMessage ?: "播放失败"
+                    Log.e("SonaPlayback", "Media3 playback failed", error)
+                    updateTimeline(player)
+                }
+
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    updateTimeline(player)
+                    if (playbackState == Player.STATE_ENDED) {
+                        if (stopAfterCurrent) {
+                            stopAfterCurrent = false
+                            _sleepWaitingForTrackEnd.value = false
+                            _sleepFinishCurrent.value = false
+                            _sleepTimerRemainingMs.value = null
+                            _sleepTimerTotalMs.value = null
+                        } else {
+                            _endedCount.value += 1
+                            serviceScope.launch { autoAdvance() }
+                        }
+                    }
+                }
+
+                override fun onTracksChanged(tracks: Tracks) {
+                    applyEffectTrack(player, tracks)
+                    updateAudioInfo(tracks)
+                }
+
+                override fun onPositionDiscontinuity(
+                    oldPosition: Player.PositionInfo,
+                    newPosition: Player.PositionInfo,
+                    reason: Int,
+                ) {
+                    updateTimeline(player)
+                }
+            },
+        )
+        activePlayer = player
+        val notificationPlayer = QueueCommandPlayer(player)
+        mediaSession = MediaSession.Builder(this, notificationPlayer)
+            .setCallback(
+                object : MediaSession.Callback {
+                    override fun onConnect(
+                        session: MediaSession,
+                        controller: MediaSession.ControllerInfo,
+                    ): MediaSession.ConnectionResult {
+                        val connection = super.onConnect(session, controller)
+                        val playerCommands = connection.availablePlayerCommands.buildUpon()
+                            .add(Player.COMMAND_SEEK_TO_NEXT)
+                            .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                            .add(Player.COMMAND_SEEK_TO_PREVIOUS)
+                            .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                            .build()
+                        return MediaSession.ConnectionResult.accept(
+                            connection.availableSessionCommands,
+                            playerCommands,
+                        )
+                    }
+
+                    override fun onPlayerCommandRequest(
+                        session: MediaSession,
+                        controllerInfo: MediaSession.ControllerInfo,
+                        playerCommand: Int,
+                    ): Int {
+                        return when (playerCommand) {
+                            Player.COMMAND_SEEK_TO_NEXT,
+                            Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+                            Player.COMMAND_SEEK_TO_NEXT_WINDOW -> {
+                                _nextRequestCount.value += 1
+                                SessionResult.RESULT_SUCCESS
+                            }
+                            Player.COMMAND_SEEK_TO_PREVIOUS,
+                            Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+                            Player.COMMAND_SEEK_TO_PREVIOUS_WINDOW -> {
+                                _previousRequestCount.value += 1
+                                SessionResult.RESULT_SUCCESS
+                            }
+                            else -> SessionResult.RESULT_SUCCESS
+                        }
+                    }
+
+                    override fun onMediaButtonEvent(
+                        session: MediaSession,
+                        controllerInfo: MediaSession.ControllerInfo,
+                        intent: Intent,
+                    ): Boolean {
+                        val event = intent.getParcelableExtra<KeyEvent>(Intent.EXTRA_KEY_EVENT) ?: return false
+                        if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) return false
+                        return when (event.keyCode) {
+                            KeyEvent.KEYCODE_MEDIA_NEXT -> {
+                                _nextRequestCount.value += 1
+                                true
+                            }
+                            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
+                                _previousRequestCount.value += 1
+                                true
+                            }
+                            else -> false
+                        }
+                    }
+                },
+            )
+            .build()
+        playerNotificationManager = PlayerNotificationManager.Builder(
+            this,
+            NOTIFICATION_ID,
+            NOTIFICATION_CHANNEL_ID,
+        )
+            .setChannelNameResourceId(R.string.playback_notification_channel_name)
+            .setMediaDescriptionAdapter(
+                object : PlayerNotificationManager.MediaDescriptionAdapter {
+                    override fun getCurrentContentTitle(player: Player): CharSequence =
+                        player.mediaMetadata.title ?: getString(R.string.app_name)
+
+                    override fun createCurrentContentIntent(player: Player): PendingIntent? {
+                        val launchIntent = packageManager.getLaunchIntentForPackage(packageName) ?: return null
+                        return PendingIntent.getActivity(
+                            this@SonaPlaybackService,
+                            0,
+                            launchIntent,
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                        )
+                    }
+
+                    override fun getCurrentContentText(player: Player): CharSequence? =
+                        player.mediaMetadata.artist
+
+                    override fun getCurrentLargeIcon(
+                        player: Player,
+                        callback: PlayerNotificationManager.BitmapCallback,
+                    ): android.graphics.Bitmap? {
+                        val artwork = player.mediaMetadata.artworkUri ?: return null
+                        if (artwork == notificationArtworkUri) return notificationArtwork
+                        if (artwork == loadingArtworkUri) return notificationArtwork
+                        notificationArtworkUri = null
+                        notificationArtwork = null
+                        loadingArtworkUri = artwork
+                        serviceScope.launch {
+                            loadArtwork(artwork)?.let { bitmap ->
+                                notificationArtworkUri = artwork
+                                notificationArtwork = bitmap
+                                callback.onBitmap(bitmap)
+                                playerNotificationManager?.invalidate()
+                            }
+                            loadingArtworkUri = null
+                        }
+                        return null
+                    }
+                },
+            )
+            .setNotificationListener(
+                object : PlayerNotificationManager.NotificationListener {
+                    override fun onNotificationPosted(
+                        notificationId: Int,
+                        notification: Notification,
+                        ongoing: Boolean,
+                    ) {
+                        // A paused media session still owns the playback notification.
+                        // Dropping foreground mode here turns it into a dismissible normal notification.
+                        notification.flags = notification.flags or Notification.FLAG_ONGOING_EVENT
+                        startForeground(notificationId, notification)
+                    }
+
+                    override fun onNotificationCancelled(notificationId: Int, dismissedByUser: Boolean) {
+                        if (!dismissedByUser) {
+                            stopForeground(true)
+                            stopSelf()
+                        }
+                    }
+                },
+            )
+            .build()
+            .apply {
+                setMediaSessionToken(requireNotNull(mediaSession).platformToken)
+                setUseRewindAction(false)
+                setUseFastForwardAction(false)
+                setUsePreviousAction(true)
+                setUseNextAction(true)
+                setUseStopAction(false)
+                setUsePreviousActionInCompactView(true)
+                setUseNextActionInCompactView(true)
+                setUseChronometer(false)
+                setPlayer(notificationPlayer)
+            }
+        progressJob = serviceScope.launch {
+            while (isActive) {
+                updateTimeline(player)
+                delay(60)
+            }
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val url = intent?.getStringExtra(EXTRA_URL)
+        if (!url.isNullOrBlank()) {
+            _playbackError.value = null
+            val requestId = ++playbackRequestId
+            val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
+            val artist = intent.getStringExtra(EXTRA_ARTIST).orEmpty()
+            val album = intent.getStringExtra(EXTRA_ALBUM).orEmpty()
+            val startPositionMs = intent.getLongExtra(EXTRA_START_POSITION_MS, 0L).coerceAtLeast(0L)
+            val cacheKey = intent.getStringExtra(EXTRA_CACHE_KEY)
+                ?.takeIf(String::isNotBlank)
+            val artworkUri = intent.getStringExtra(EXTRA_ARTWORK)
+                ?.takeIf(String::isNotBlank)
+                ?.let(Uri::parse)
+            resolvedQuality = intent.getStringExtra(EXTRA_RESOLVED_QUALITY).orEmpty().ifBlank { "auto" }
+            requestedEffect = intent.getStringExtra(EXTRA_EFFECT).orEmpty()
+            _audioInfo.value = null
+            serviceScope.launch {
+                when {
+                    artworkUri == null -> {
+                        notificationArtworkUri = null
+                        notificationArtwork = null
+                        loadingArtworkUri = null
+                    }
+                    artworkUri != notificationArtworkUri -> {
+                        notificationArtworkUri = null
+                        notificationArtwork = null
+                        loadingArtworkUri = artworkUri
+                        launch {
+                            val bitmap = loadArtwork(artworkUri)
+                            if (requestId == playbackRequestId && loadingArtworkUri == artworkUri) {
+                                notificationArtworkUri = artworkUri
+                                notificationArtwork = bitmap
+                                loadingArtworkUri = null
+                                playerNotificationManager?.invalidate()
+                            }
+                        }
+                    }
+                }
+                if (requestId != playbackRequestId) return@launch
+                val metadata = MediaMetadata.Builder()
+                    .setTitle(title)
+                    .setDisplayTitle(title)
+                    .setArtist(artist)
+                    .setAlbumArtist(artist)
+                    .setAlbumTitle(album)
+                    .setSubtitle(album)
+                    .setDescription(album)
+                    .apply { artworkUri?.let(::setArtworkUri) }
+                    .build()
+                mediaSession?.player?.apply {
+                    trackSelectionParameters = trackSelectionParameters.buildUpon()
+                        .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+                        .build()
+                    setMediaItem(
+                        MediaItem.Builder()
+                            .setMediaId(cacheKey.orEmpty())
+                            .setUri(url)
+                            .apply { cacheKey?.let(::setCustomCacheKey) }
+                            .setMediaMetadata(metadata)
+                            .build(),
+                    )
+                    if (startPositionMs > 0L) seekTo(startPositionMs)
+                    prepare()
+                    playerNotificationManager?.invalidate()
+                    play()
+                }
+            }
+        }
+        return super.onStartCommand(intent, flags, startId)
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
+
+    override fun onDestroy() {
+        playerNotificationManager?.setPlayer(null)
+        playerNotificationManager = null
+        mediaSession?.run {
+            player.release()
+            release()
+        }
+        runCatching { audioCache.release() }
+        activePlayer = null
+        if (activeService === this) activeService = null
+        _isPlaying.value = false
+        _positionMs.value = 0L
+        _durationMs.value = 0L
+        _bufferedPositionMs.value = 0L
+        mediaSession = null
+        progressJob?.cancel()
+        cancelSleepTimer()
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    private fun updateTimeline(player: Player) {
+        _positionMs.value = player.currentPosition.coerceAtLeast(0L)
+        _bufferedPositionMs.value = player.bufferedPosition.coerceAtLeast(0L)
+        _durationMs.value = player.duration.takeUnless { it == C.TIME_UNSET || it < 0L } ?: 0L
+    }
+
+    private suspend fun autoAdvance() {
+        val queue = _queue.value
+        val currentId = _currentSongId.value ?: return
+        if (queue.isEmpty()) return
+        val client = kugouClient ?: return
+        val mode = _playbackMode.value
+        val currentIndex = queue.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+        val nextSong = when (mode) {
+            PlaybackMode.SINGLE_LOOP -> queue[currentIndex]
+            PlaybackMode.SHUFFLE -> queue[randomQueueIndex(queue.size, currentIndex)]
+            PlaybackMode.LIST_LOOP -> queue[(currentIndex + 1).mod(queue.size)]
+            PlaybackMode.SEQUENCE -> queue.getOrNull(currentIndex + 1)
+        } ?: return
+        val preferredQuality = _audioQuality.value
+        val preferredEffect = _audioEffect.value
+        val cachedAudio = withContext(Dispatchers.IO) {
+            findCachedAudio(
+                context = this@SonaPlaybackService,
+                songId = nextSong.id,
+                preferredQuality = preferredQuality,
+                preferredEffect = preferredEffect,
+            )
+        }
+        val resolved = cachedAudio?.let { cached ->
+            ResolvedSongStream(
+                url = offlineCacheUri(cached.cacheKey),
+                quality = cached.quality,
+                effect = cached.effect,
+            )
+        } ?: runCatching {
+            if (nextSong.hash.isNotBlank()) {
+                client.resolveSongUrl(nextSong, preferredQuality, preferredEffect)
+            } else {
+                nextSong.streamUrl?.let { ResolvedSongStream(it, "auto") }
+            }
+        }.getOrNull() ?: return
+        val cacheKey = cachedAudio?.cacheKey ?: buildString {
+            append("song:").append(nextSong.id)
+            append(':').append(resolved.quality)
+            append(':').append(resolved.effect.ifBlank { "original" })
+        }
+        _currentSongId.value = nextSong.id
+        val artworkUri = nextSong.artworkUrl?.takeIf(String::isNotBlank)?.let(Uri::parse)
+        val metadata = MediaMetadata.Builder()
+            .setTitle(nextSong.title)
+            .setDisplayTitle(nextSong.title)
+            .setArtist(nextSong.artist)
+            .setAlbumArtist(nextSong.artist)
+            .setAlbumTitle(nextSong.album.ifBlank { nextSong.artist })
+            .setSubtitle(nextSong.album)
+            .setDescription(nextSong.album)
+            .apply { artworkUri?.let(::setArtworkUri) }
+            .build()
+        val player = activePlayer ?: return
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+            .build()
+        player.setMediaItem(
+            MediaItem.Builder()
+                .setMediaId(cacheKey)
+                .setUri(resolved.url)
+                .setCustomCacheKey(cacheKey)
+                .setMediaMetadata(metadata)
+                .build(),
+        )
+        player.prepare()
+        playerNotificationManager?.invalidate()
+        player.play()
+    }
+
+    private fun randomQueueIndex(size: Int, currentIndex: Int): Int {
+        if (size <= 1) return 0
+        var next = Random.nextInt(size)
+        if (next == currentIndex) next = (next + 1).mod(size)
+        return next
+    }
+
+    private suspend fun loadArtwork(uri: Uri): Bitmap? {
+        val result = artworkLoader.execute(
+            ImageRequest.Builder(this)
+                .data(uri)
+                .size(512)
+                .allowHardware(false)
+                .build(),
+        )
+        return (result as? SuccessResult)?.drawable?.toBitmap(512, 512)
+    }
+
+    private fun updateAudioInfo(tracks: Tracks) {
+        val format = tracks.groups.firstNotNullOfOrNull { group ->
+            if (group.type != C.TRACK_TYPE_AUDIO) return@firstNotNullOfOrNull null
+            (0 until group.length)
+                .firstOrNull(group::isTrackSelected)
+                ?.let(group::getTrackFormat)
+        } ?: return
+        val mime = format.sampleMimeType.orEmpty()
+        val bitrate = format.averageBitrate.takeIf { it > 0 }
+        val quality = when {
+            format.sampleRate > 48_000 -> "high"
+            mime.contains("flac", true) && resolvedQuality == "high" -> "high"
+            mime.contains("flac", true) -> "flac"
+            bitrate != null && bitrate >= 256_000 -> "320"
+            bitrate != null -> "128"
+            else -> resolvedQuality
+        }
+        val label = when (quality) {
+            "high" -> "Hi-Res"
+            "flac" -> "无损"
+            "320" -> "高品"
+            "128" -> "标准"
+            else -> "当前音轨"
+        }
+        val formatName = when {
+            mime.contains("flac", true) -> "FLAC"
+            mime.contains("mpeg", true) -> "MP3"
+            mime.contains("mp4a", true) || mime.contains("aac", true) -> "AAC"
+            mime.isNotBlank() -> mime.substringAfter('/')
+            else -> null
+        }
+        val detail = buildList {
+            formatName?.let(::add)
+            format.channelCount.takeIf { it > 0 }?.let { add("$it 声道") }
+            format.sampleRate.takeIf { it > 0 }?.let { add("$it Hz") }
+            bitrate?.let { add("${it / 1000} kbps") }
+        }.joinToString(" · ").ifBlank { "已按实际可用音轨播放" }
+        _audioInfo.value = PlaybackAudioInfo(label, detail, quality)
+        Log.d("SonaPlayback", "actual audio: $label, $detail (resolved=$resolvedQuality)")
+    }
+
+    private fun applyEffectTrack(player: Player, tracks: Tracks) {
+        val targetOrdinal = when (requestedEffect) {
+            "vocal" -> 1
+            "accompaniment" -> 0
+            else -> return
+        }
+        val audioGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+        val target = audioGroups.firstNotNullOfOrNull { group ->
+            targetOrdinal.takeIf { it < group.length }?.let { group to it }
+        } ?: audioGroups.getOrNull(targetOrdinal)?.let { it to 0 }
+            ?: return
+        val (group, trackIndex) = target
+        if (group.isTrackSelected(trackIndex)) return
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, trackIndex))
+            .build()
+    }
+
+    private fun startSleepTimer(durationMs: Long, finishCurrent: Boolean) {
+        sleepTimerJob?.cancel()
+        stopAfterCurrent = false
+        _sleepWaitingForTrackEnd.value = false
+        _sleepFinishCurrent.value = finishCurrent
+        _sleepTimerTotalMs.value = durationMs
+        sleepTimerJob = serviceScope.launch {
+            val deadline = SystemClock.elapsedRealtime() + durationMs
+            while (isActive) {
+                val remaining = (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                _sleepTimerRemainingMs.value = remaining
+                if (remaining == 0L) break
+                delay(minOf(1_000L, remaining))
+            }
+            val player = activePlayer
+            if (finishCurrent && player?.isPlaying == true) {
+                stopAfterCurrent = true
+                _sleepWaitingForTrackEnd.value = true
+            } else {
+                player?.pause()
+                _sleepFinishCurrent.value = false
+            }
+            _sleepTimerRemainingMs.value = null
+            _sleepTimerTotalMs.value = null
+        }
+    }
+
+    private fun cancelSleepTimer() {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        stopAfterCurrent = false
+        _sleepTimerRemainingMs.value = null
+        _sleepTimerTotalMs.value = null
+        _sleepWaitingForTrackEnd.value = false
+        _sleepFinishCurrent.value = false
+    }
+
+    companion object {
+        const val EXTRA_URL = "com.sona.music.extra.URL"
+        const val EXTRA_TITLE = "com.sona.music.extra.TITLE"
+        const val EXTRA_ARTIST = "com.sona.music.extra.ARTIST"
+        const val EXTRA_ALBUM = "com.sona.music.extra.ALBUM"
+        const val EXTRA_EFFECT = "com.sona.music.extra.EFFECT"
+        const val EXTRA_RESOLVED_QUALITY = "com.sona.music.extra.RESOLVED_QUALITY"
+        const val EXTRA_ARTWORK = "com.sona.music.extra.ARTWORK"
+        const val EXTRA_CACHE_KEY = "com.sona.music.extra.CACHE_KEY"
+        const val EXTRA_START_POSITION_MS = "com.sona.music.extra.START_POSITION_MS"
+        private const val AUDIO_CACHE_DIRECTORY = "sona_audio"
+        private const val NOTIFICATION_ID = 1001
+        private const val NOTIFICATION_CHANNEL_ID = "sona_playback"
+
+        @Volatile
+        private var activePlayer: ExoPlayer? = null
+        @Volatile
+        private var activeService: SonaPlaybackService? = null
+
+        private val _queue = MutableStateFlow<List<Song>>(emptyList())
+        private val _currentSongId = MutableStateFlow<String?>(null)
+        private val _playbackMode = MutableStateFlow(PlaybackMode.LIST_LOOP)
+        private val _audioQuality = MutableStateFlow("320")
+        private val _audioEffect = MutableStateFlow("")
+        private var kugouClient: KugouDirectClient? = null
+
+        fun setPlaybackContext(
+            queue: List<Song>,
+            currentSongId: String,
+            mode: PlaybackMode,
+            quality: String,
+            effect: String,
+            client: KugouDirectClient,
+        ) {
+            _queue.value = queue
+            _currentSongId.value = currentSongId
+            _playbackMode.value = mode
+            _audioQuality.value = quality
+            _audioEffect.value = effect
+            kugouClient = client
+        }
+
+        fun startSleepTimer(durationMs: Long, finishCurrent: Boolean): Boolean {
+            val service = activeService ?: return false
+            service.startSleepTimer(durationMs.coerceAtLeast(60_000L), finishCurrent)
+            return true
+        }
+
+        fun cancelSleepTimer() {
+            activeService?.cancelSleepTimer()
+        }
+
+        private val _isPlaying = MutableStateFlow(false)
+        val isPlaying = _isPlaying.asStateFlow()
+
+        private val _playbackError = MutableStateFlow<String?>(null)
+        val playbackError = _playbackError.asStateFlow()
+
+        private val _positionMs = MutableStateFlow(0L)
+        val positionMs = _positionMs.asStateFlow()
+
+        private val _durationMs = MutableStateFlow(0L)
+        val durationMs = _durationMs.asStateFlow()
+
+        private val _bufferedPositionMs = MutableStateFlow(0L)
+        val bufferedPositionMs = _bufferedPositionMs.asStateFlow()
+
+        private val _audioInfo = MutableStateFlow<PlaybackAudioInfo?>(null)
+        val audioInfo = _audioInfo.asStateFlow()
+
+        private val _sleepTimerRemainingMs = MutableStateFlow<Long?>(null)
+        val sleepTimerRemainingMs = _sleepTimerRemainingMs.asStateFlow()
+
+        private val _sleepTimerTotalMs = MutableStateFlow<Long?>(null)
+        val sleepTimerTotalMs = _sleepTimerTotalMs.asStateFlow()
+
+        private val _sleepWaitingForTrackEnd = MutableStateFlow(false)
+        val sleepWaitingForTrackEnd = _sleepWaitingForTrackEnd.asStateFlow()
+
+        private val _sleepFinishCurrent = MutableStateFlow(false)
+        val sleepFinishCurrent = _sleepFinishCurrent.asStateFlow()
+
+        private val _endedCount = MutableStateFlow(0)
+        val endedCount = _endedCount.asStateFlow()
+
+        private val _nextRequestCount = MutableStateFlow(0)
+        val nextRequestCount = _nextRequestCount.asStateFlow()
+
+        private val _previousRequestCount = MutableStateFlow(0)
+        val previousRequestCount = _previousRequestCount.asStateFlow()
+
+        fun toggle(): Boolean {
+            val player = activePlayer?.takeIf { it.mediaItemCount > 0 } ?: return false
+            if (player.isPlaying) player.pause() else player.play()
+            return true
+        }
+
+        fun seekTo(positionMs: Long) {
+            activePlayer?.seekTo(positionMs.coerceAtLeast(0L))
+        }
+
+        fun replayCurrent(): Boolean {
+            val player = activePlayer?.takeIf { it.mediaItemCount > 0 } ?: return false
+            player.seekTo(0L)
+            player.play()
+            return true
+        }
+
+        fun stop() {
+            activePlayer?.run {
+                stop()
+                clearMediaItems()
+            }
+            _isPlaying.value = false
+            _positionMs.value = 0L
+            _durationMs.value = 0L
+            _bufferedPositionMs.value = 0L
+            _audioInfo.value = null
+        }
+
+        fun clearAudioCache(context: Context) {
+            activeService?.clearAudioCache() ?: runCatching {
+                File(context.cacheDir, AUDIO_CACHE_DIRECTORY).deleteRecursively()
+            }
+        }
+
+        fun findCachedAudio(
+            context: Context,
+            songId: String,
+            preferredQuality: String,
+            preferredEffect: String,
+        ): CachedAudioSource? {
+            activeService?.let { service ->
+                return findCachedAudioIn(
+                    cache = service.audioCache,
+                    songId = songId,
+                    preferredQuality = preferredQuality,
+                    preferredEffect = preferredEffect,
+                )
+            }
+            val directory = File(context.cacheDir, AUDIO_CACHE_DIRECTORY)
+            if (!directory.isDirectory) return null
+            val cache = runCatching {
+                SimpleCache(
+                    directory,
+                    NoOpCacheEvictor(),
+                    StandaloneDatabaseProvider(context.applicationContext),
+                )
+            }.getOrNull() ?: return activeService?.let { service ->
+                findCachedAudioIn(service.audioCache, songId, preferredQuality, preferredEffect)
+            }
+            return try {
+                findCachedAudioIn(cache, songId, preferredQuality, preferredEffect)
+            } finally {
+                runCatching { cache.release() }
+            }
+        }
+
+        fun offlineCacheUri(cacheKey: String): String =
+            "https://offline.sona.invalid/audio/${Uri.encode(cacheKey)}"
+
+        private fun findCachedAudioIn(
+            cache: Cache,
+            songId: String,
+            preferredQuality: String,
+            preferredEffect: String,
+        ): CachedAudioSource? {
+            val effect = preferredEffect.ifBlank { "original" }
+            val prefix = "song:$songId:"
+            val exactKey = "$prefix$preferredQuality:$effect"
+            val candidates = cache.keys
+                .filter { it.startsWith(prefix) }
+                .sortedWith(
+                    compareByDescending<String> { it == exactKey }
+                        .thenByDescending { it.endsWith(":$effect") }
+                        .thenByDescending { it.removePrefix(prefix).startsWith("$preferredQuality:") },
+                )
+            for (key in candidates) {
+                val contentLength = ContentMetadata.getContentLength(cache.getContentMetadata(key))
+                if (contentLength <= 0L || !cache.isCached(key, 0L, contentLength)) continue
+                val parts = key.removePrefix(prefix).split(':', limit = 2)
+                return CachedAudioSource(
+                    cacheKey = key,
+                    quality = parts.getOrNull(0).orEmpty().ifBlank { "auto" },
+                    effect = parts.getOrNull(1).orEmpty().ifBlank { "original" },
+                )
+            }
+            return null
+        }
+    }
+
+    private fun readCacheLimitBytes(): Long {
+        val megabytes = getSharedPreferences("sona_settings", MODE_PRIVATE)
+            .getInt("cache_limit_mb", 1024)
+        return CacheMaintenance.audioBudgetBytes(this, megabytes)
+    }
+
+    private fun clearAudioCache() {
+        runCatching {
+            audioCache.keys.toList().forEach { key ->
+                audioCache.getCachedSpans(key).toList().forEach(audioCache::removeSpan)
+            }
+        }
+    }
+
+    private class QueueCommandPlayer(player: Player) : ForwardingPlayer(player) {
+        private val queueCommands = setOf(
+            Player.COMMAND_SEEK_TO_NEXT,
+            Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+            Player.COMMAND_SEEK_TO_PREVIOUS,
+            Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+        )
+
+        override fun getAvailableCommands(): Player.Commands =
+            super.getAvailableCommands().buildUpon()
+                .add(Player.COMMAND_SEEK_TO_NEXT)
+                .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                .add(Player.COMMAND_SEEK_TO_PREVIOUS)
+                .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                .build()
+
+        override fun isCommandAvailable(command: Int): Boolean =
+            command in queueCommands || super.isCommandAvailable(command)
+
+        override fun hasNextMediaItem(): Boolean = true
+
+        override fun hasPreviousMediaItem(): Boolean = true
+
+        override fun seekToNextMediaItem() {
+            _nextRequestCount.value += 1
+        }
+
+        override fun seekToPreviousMediaItem() {
+            _previousRequestCount.value += 1
+        }
+
+        override fun seekToNext() {
+            _nextRequestCount.value += 1
+        }
+
+        override fun seekToPrevious() {
+            _previousRequestCount.value += 1
+        }
+    }
+}

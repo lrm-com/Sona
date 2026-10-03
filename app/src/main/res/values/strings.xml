@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Sona</string>
+    <string name="playback_notification_channel_name">音乐播放</string>
+</resources>
