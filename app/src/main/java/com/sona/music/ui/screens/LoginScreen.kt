@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -71,7 +72,7 @@ fun LoginScreen(client: KugouDirectClient, onBack: () -> Unit, onLogin: () -> Un
     var selectedIndex by rememberSaveable { mutableIntStateOf(0) }
     val selected = LoginMethod.entries[selectedIndex]
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
         TopAppBar(
             title = { Text("登录酷狗") },
             navigationIcon = {
@@ -304,7 +305,7 @@ private fun SmsLogin(client: KugouDirectClient, onLogin: () -> Unit) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable(enabled = !busy) { submitLogin(account.userId) },
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
                         Row(

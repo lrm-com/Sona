@@ -107,7 +107,7 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(start = 20.dp, end = 8.dp, bottom = 4.dp),
+                    .padding(start = 16.dp, end = 8.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -121,27 +121,32 @@ fun HomeScreen(
                 IconButton(onClick = onOpenSearch) {
                     Icon(Icons.Rounded.Search, contentDescription = "搜索")
                 }
-                Surface(
+                Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(48.dp)
                         .clickable(onClick = onOpenProfile),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    contentAlignment = Alignment.Center,
                 ) {
-                    if (!avatarUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = avatarUrl,
-                            contentDescription = "我的",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        Icon(
-                            Icons.Rounded.Person,
-                            contentDescription = "我的",
-                            modifier = Modifier.padding(8.dp),
-                        )
+                    Surface(
+                        modifier = Modifier.size(38.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ) {
+                        if (!avatarUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = avatarUrl,
+                                contentDescription = "我的",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            Icon(
+                                Icons.Rounded.Person,
+                                contentDescription = "我的",
+                                modifier = Modifier.padding(8.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -151,7 +156,7 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 HomeFeatureCard(
@@ -183,7 +188,7 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 playlists.forEach { playlist ->
@@ -212,7 +217,7 @@ private fun HomeFeatureCard(
 ) {
     Surface(
         modifier = modifier.width(240.dp).clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Row(
@@ -255,12 +260,19 @@ private fun DailyRecommendCover(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF5B8DEF), Color(0xFF7C5CFC)))),
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.primaryContainer,
+                        MaterialTheme.colorScheme.tertiaryContainer,
+                    ),
+                ),
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             LocalDate.now().dayOfMonth.toString(),
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
         )
@@ -272,13 +284,20 @@ private fun PersonalFmCover(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF22B8A6), Color(0xFF3D7DFF)))),
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.primaryContainer,
+                        MaterialTheme.colorScheme.secondaryContainer,
+                    ),
+                ),
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             Icons.Rounded.GraphicEq,
             contentDescription = null,
-            tint = Color.White.copy(alpha = 0.92f),
+            tint = MaterialTheme.colorScheme.onPrimaryContainer,
             modifier = Modifier.size(30.dp),
         )
     }

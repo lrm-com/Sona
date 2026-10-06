@@ -24,12 +24,15 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,16 +54,16 @@ fun SongActionSheet(
     Column(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 520.dp, max = 680.dp)
+            .heightIn(max = 680.dp)
             .verticalScroll(rememberScrollState())
-            .padding(bottom = 18.dp),
+            .padding(bottom = 16.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AlbumArtwork(song.accent, Modifier.size(72.dp), artworkUrl = song.artworkUrl)
-            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            AlbumArtwork(song.accent, Modifier.size(88.dp), artworkUrl = song.artworkUrl)
+            Column(Modifier.weight(1f).padding(start = 16.dp)) {
                 Text(
                     song.title,
                     style = MaterialTheme.typography.titleLarge,
@@ -98,12 +101,19 @@ fun SongActionSheet(
 @Composable
 private fun SongAction(icon: ImageVector, title: String, onClick: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
-        Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 16.dp))
+        Text(
+            title,
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(start = 20.dp),
+        )
     }
 }
 

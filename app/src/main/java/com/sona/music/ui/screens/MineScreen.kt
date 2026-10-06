@@ -24,7 +24,10 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.CardGiftcard
+import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
@@ -87,7 +90,7 @@ fun MineScreen(
     ) {
         item {
             TopAppBar(
-                title = { Text("我的", style = MaterialTheme.typography.headlineMedium) },
+                title = { Text("我的", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     androidx.compose.material3.IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
@@ -102,7 +105,7 @@ fun MineScreen(
         }
         item {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -163,33 +166,45 @@ fun MineScreen(
                     signature,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
         }
         item { Spacer(Modifier.height(8.dp)) }
         if (loggedIn) {
             item {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("会员状态", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                        FilledTonalButton(onClick = onClaimVip, enabled = !vipClaiming) {
-                            if (vipClaiming) {
-                                SonaCircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            } else {
-                                Icon(Icons.Rounded.CardGiftcard, contentDescription = null, modifier = Modifier.size(18.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    ),
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("会员状态", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                            FilledTonalButton(onClick = onClaimVip, enabled = !vipClaiming) {
+                                if (vipClaiming) {
+                                    SonaCircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                } else {
+                                    Icon(Icons.Rounded.CardGiftcard, contentDescription = null, modifier = Modifier.size(18.dp))
+                                }
+                                Text(if (vipClaiming) "领取中" else "领取今日 VIP", modifier = Modifier.padding(start = 7.dp))
                             }
-                            Text(if (vipClaiming) "领取中" else "领取今日 VIP", modifier = Modifier.padding(start = 7.dp))
                         }
+                        VipStatusRow(account?.tvip ?: KugouVipMembership("tvip", "畅听会员"))
+                        HorizontalDivider(
+                            Modifier.padding(start = 34.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                        )
+                        VipStatusRow(account?.svip ?: KugouVipMembership("svip", "概念会员"))
                     }
-                    VipStatusRow(account?.tvip ?: KugouVipMembership("tvip", "畅听会员"))
-                    VipStatusRow(account?.svip ?: KugouVipMembership("svip", "概念会员"))
                 }
             }
         }
         if (loggedIn) item {
             Row(
-                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenHistory).padding(horizontal = 20.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenHistory).padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -218,7 +233,7 @@ fun MineScreen(
         item {
             TabRow(
                 selectedTabIndex = selectedPlaylistTab,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 containerColor = MaterialTheme.colorScheme.background,
             ) {
                 Tab(
@@ -244,7 +259,7 @@ fun MineScreen(
                 Text(
                     loadError ?: "此账号还没有歌单",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
                 )
             }
         }
@@ -253,7 +268,7 @@ fun MineScreen(
                 PlaylistRow(specialPlaylists[index], onOpenPlaylist)
             }
             if (specialPlaylists.isNotEmpty() && regularCreatedPlaylists.isNotEmpty()) item {
-                HorizontalDivider(Modifier.padding(start = 91.dp, end = 20.dp, top = 4.dp, bottom = 4.dp))
+                HorizontalDivider(Modifier.padding(start = 87.dp, end = 16.dp, top = 4.dp, bottom = 4.dp))
             }
             items(regularCreatedPlaylists.size) { index ->
                 PlaylistRow(regularCreatedPlaylists[index], onOpenPlaylist)
@@ -277,7 +292,7 @@ private fun EmptyPlaylistTab(message: String) {
     Text(
         message,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp),
     )
 }
 
@@ -285,7 +300,7 @@ private fun EmptyPlaylistTab(message: String) {
 private fun PlaylistRow(playlist: Playlist, onOpenPlaylist: (Playlist) -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().clickable { onOpenPlaylist(playlist) }
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PlaylistArtwork(playlist, Modifier.size(58.dp))
@@ -308,7 +323,6 @@ private fun PlaylistRow(playlist: Playlist, onOpenPlaylist: (Playlist) -> Unit) 
 
 @Composable
 private fun VipStatusRow(vip: KugouVipMembership) {
-    val contentColor = if (vip.active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -316,18 +330,36 @@ private fun VipStatusRow(vip: KugouVipMembership) {
         Icon(
             Icons.Rounded.CardGiftcard,
             contentDescription = null,
-            tint = contentColor,
+            tint = if (vip.active) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
             modifier = Modifier.size(22.dp),
         )
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(vip.displayName, style = MaterialTheme.typography.titleMedium, color = contentColor)
+            Text(vip.displayName, style = MaterialTheme.typography.titleMedium)
             Text(
                 if (vip.active) "到期时间 ${formatVipTime(vip.endTime)}" else "未领取",
                 style = MaterialTheme.typography.bodyMedium,
-                color = contentColor.copy(alpha = if (vip.active) 0.78f else 0.55f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Text(if (vip.active) "已生效" else "未开通", color = contentColor, style = MaterialTheme.typography.labelLarge)
+        if (vip.active) {
+            Badge(
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ) {
+                Text("已生效")
+            }
+        } else {
+            Badge(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            ) {
+                Text("未开通")
+            }
+        }
     }
 }
 

@@ -245,6 +245,19 @@ private data class KugouAlbumMetadata(
     val artworkUrl: String? = null,
 )
 
+/** KuGouMusicApi `artist_audios.js` sort：1=热度，2=最新（接口默认）。 */
+enum class ArtistSongSort(val apiValue: Int) { HOT(1), NEW(2) }
+
+/** KuGouMusicApi `artist_detail.js`（POST /kmr/v3/author）歌手详情。 */
+data class KugouArtistDetail(
+    val name: String = "",
+    val artworkUrl: String? = null,
+    val songCount: Int = 0,
+    val albumCount: Int = 0,
+    val fansCount: Int = 0,
+    val intro: String = "",
+)
+
 /** Native implementation of EchoMusic's QR login and lite song URL requests. */
 class KugouDirectClient(
     private val sessionRepository: SessionRepository,
@@ -642,10 +655,17 @@ class KugouDirectClient(
             headers = mapOf("content-type" to "application/x-www-form-urlencoded"),
             allowBusinessError = true,
         )
-        val claimMessage = findFirstString(claimed, "msg", "message", "error")
-        val claimSucceeded = claimed.optInt("status", 1) != 0 && claimed.optInt("error_code", 0) == 0
-        if (!claimSucceeded && listOf("已领取", "重复", "领取过", "already").none { claimMessage.contains(it, true) }) {
-            error(claimMessage.ifBlank { "VIP 领取失败" })
+        val claimMessage = findFirstString(claimed, "error_msg", "msg", "message", "error")
+        val errorCode = claimed.optInt("error_code", 0)
+        val claimSucceeded = claimed.optInt("status", 1) != 0 && errorCode == 0
+        val alreadyClaimed = errorCode == ALREADY_CLAIMED_ERROR_CODE ||
+            listOf("已领取", "重复", "领取过", "already").any { claimMessage.contains(it, true) }
+        Log.e(
+            "SonaVip",
+            "claim day=$day code=$errorCode status=${claimed.optString("status")} msg='$claimMessage'",
+        )
+        if (!claimSucceeded && !alreadyClaimed) {
+            error(claimMessage.ifBlank { "VIP 领取失败 (code=$errorCode)" })
         }
         runCatching {
             request(
@@ -841,49 +861,283 @@ class KugouDirectClient(
         extractList(response).mapNotNull(::mapSong).distinctBy { it.id }
     }
 
-    suspend fun loadArtistSongs(song: com.sona.music.model.Song): List<com.sona.music.model.Song> =
+    /** 专辑分类搜索（KuGouMusicApi `search.js` type=album → /v1/search/album）。 */
+    suspend fun searchAlbumResults(keyword: String): List<com.sona.music.model.Song> =
         withContext(Dispatchers.IO) {
-            if (song.artistId <= 0) return@withContext searchSongs(song.artist)
-            val now = System.currentTimeMillis() / 1000L
-            val body = JSONObject()
-                .put("appid", LITE_APP_ID.toInt())
-                .put("clientver", LITE_CLIENT_VERSION.toInt())
-                .put("mid", device.mid)
-                .put("clienttime", now)
-                .put("key", signParamsKey(now))
-                .put("author_id", song.artistId)
-                .put("pagesize", 50)
-                .put("page", 1)
-                .put("sort", 1)
-                .put("area_code", "all")
-                .toString()
             val response = request(
-                baseUrl = "https://openapi.kugou.com",
-                path = "/kmr/v1/audio_group/author",
+                baseUrl = "https://gateway.kugou.com",
+                path = "/v1/search/album",
+                customParams = mapOf(
+                    "category" to "1",
+                    "iscorrection" to "1",
+                    "keyword" to keyword,
+                    "page" to "1",
+                    "pagesize" to "20",
+                    "platform" to "AndroidFilter",
+                    "sorttype" to "0",
+                ),
+                signType = SignType.ANDROID,
+                headers = mapOf("x-router" to "complexsearch.kugou.com"),
+            )
+            extractList(response).mapNotNull(::mapAlbumSearchResult).distinctBy { it.albumId }
+        }
+
+    /** 艺术家分类搜索（KuGouMusicApi `search.js` type=author → /v1/search/author）。 */
+    suspend fun searchArtistResults(keyword: String): List<com.sona.music.model.Song> =
+        withContext(Dispatchers.IO) {
+            val response = request(
+                baseUrl = "https://gateway.kugou.com",
+                path = "/v1/search/author",
+                customParams = mapOf(
+                    "albumhide" to "0",
+                    "iscorrection" to "1",
+                    "keyword" to keyword,
+                    "nocollect" to "0",
+                    "page" to "1",
+                    "pagesize" to "20",
+                    "platform" to "AndroidFilter",
+                ),
+                signType = SignType.ANDROID,
+                headers = mapOf("x-router" to "complexsearch.kugou.com"),
+            )
+            extractList(response).mapNotNull(::mapArtistSearchResult).distinctBy { it.artistId to it.artist }
+        }
+
+    /** 歌单分类搜索（KuGouMusicApi `search.js` type=special → /v1/search/special）。 */
+    suspend fun searchPlaylistResults(keyword: String): List<com.sona.music.model.Playlist> =
+        withContext(Dispatchers.IO) {
+            val response = request(
+                baseUrl = "https://gateway.kugou.com",
+                path = "/v1/search/special",
+                customParams = mapOf(
+                    "albumhide" to "0",
+                    "iscorrection" to "1",
+                    "keyword" to keyword,
+                    "nocollect" to "0",
+                    "page" to "1",
+                    "pagesize" to "20",
+                    "platform" to "AndroidFilter",
+                ),
+                signType = SignType.ANDROID,
+                headers = mapOf("x-router" to "complexsearch.kugou.com"),
+            )
+            extractList(response).mapNotNull(::mapPlaylist).distinctBy { it.id }
+        }
+
+    private fun mapAlbumSearchResult(record: JSONObject): com.sona.music.model.Song? {
+        val albumId = firstLong(record, "albumid", "album_id", "album_audio_id")
+        val albumName = firstString(record, "albumname", "album_name", "name")
+        if (albumId <= 0 || albumName.isBlank()) return null
+        val artist = firstString(record, "singername", "author_name", "singer_name", "album_author", "artist_name", "singer")
+        val key = "album-$albumId"
+        return com.sona.music.model.Song(
+            id = key,
+            title = albumName,
+            artist = artist,
+            album = albumName,
+            duration = "",
+            accent = paletteColor(key),
+            albumId = albumId,
+            artistId = firstLong(record, "singerid", "author_id"),
+            albumArtist = artist,
+            releaseDate = normalizeDate(firstString(record, "publishtime", "publish_time")),
+            albumDescription = firstString(record, "intro", "album_intro", "description"),
+            artworkUrl = normalizeCover(
+                firstString(record, "imgurl", "cover", "pic", "sizable_cover", "img", "cd_url"),
+            ),
+        )
+    }
+
+    private fun mapArtistSearchResult(record: JSONObject): com.sona.music.model.Song? {
+        val artistId = firstLong(record, "singerid", "author_id", "id")
+        val name = firstString(record, "singername", "author_name", "name", "artist_name")
+        if (name.isBlank()) return null
+        val key = if (artistId > 0) "artist-$artistId" else "artist-${name.hashCode()}"
+        return com.sona.music.model.Song(
+            id = key,
+            title = name,
+            artist = name,
+            album = "",
+            duration = "",
+            accent = paletteColor(key),
+            artistId = artistId,
+            artworkUrl = normalizeCover(
+                firstString(record, "avatar", "imgurl", "pic", "image", "photo", "singer_img", "sizable_cover"),
+            ),
+        )
+    }
+
+    /** 分页结果：hasMore 用于滚动加载更多。 */
+    data class SongPage(val songs: List<com.sona.music.model.Song>, val hasMore: Boolean)
+
+    private val albumMetadataCache = java.util.concurrent.ConcurrentHashMap<Long, KugouAlbumMetadata>()
+    private val playlistTrackSources = java.util.concurrent.ConcurrentHashMap<String, PlaylistTrackSource>()
+
+    private enum class PlaylistTrackSource { PUBLIC, USER }
+
+    private fun com.sona.music.model.Song.matchesArtist(name: String): Boolean {
+        if (name.isBlank()) return true
+        if (artist.equals(name, true)) return true
+        return artist.split("/", "、", ",", "&", "＆", "|", "；", ";")
+            .any { it.trim().equals(name, true) }
+    }
+
+    suspend fun loadArtistSongPage(
+        song: com.sona.music.model.Song,
+        page: Int,
+        pageSize: Int = 200,
+        sort: ArtistSongSort = ArtistSongSort.NEW,
+    ): SongPage = withContext(Dispatchers.IO) {
+        if (song.artistId <= 0) {
+            if (page > 1) return@withContext SongPage(emptyList(), false)
+            val results = searchSongs(song.artist)
+            val matched = results.filter { it.matchesArtist(song.artist) }
+            return@withContext SongPage(matched.ifEmpty { results }, false)
+        }
+        val now = System.currentTimeMillis() / 1000L
+        val body = JSONObject()
+            .put("appid", LITE_APP_ID.toInt())
+            .put("clientver", LITE_CLIENT_VERSION.toInt())
+            .put("mid", device.mid)
+            .put("clienttime", now)
+            .put("key", signParamsKey(now))
+            .put("author_id", song.artistId)
+            .put("pagesize", pageSize)
+            .put("page", page)
+            .put("sort", sort.apiValue)
+            .put("area_code", "all")
+            .toString()
+        val response = request(
+            baseUrl = "https://openapi.kugou.com",
+            path = "/kmr/v1/audio_group/author",
+            customParams = emptyMap(),
+            signType = SignType.ANDROID,
+            method = "POST",
+            body = body,
+            headers = mapOf("x-router" to "openapi.kugou.com", "kg-tid" to "220"),
+        )
+        val records = extractList(response)
+        val songs = records.mapNotNull(::mapSong).distinctBy { it.id }
+        SongPage(songs, songs.isNotEmpty() && records.size >= pageSize)
+    }
+
+    /** 歌手专辑列表（KuGouMusicApi `artist_albums.js` → POST /kmr/v1/author/albums）。 */
+    suspend fun loadArtistAlbumPage(
+        song: com.sona.music.model.Song,
+        page: Int,
+        pageSize: Int = 30,
+    ): SongPage = withContext(Dispatchers.IO) {
+        if (song.artistId <= 0) {
+            if (page > 1) return@withContext SongPage(emptyList(), false)
+            val results = searchAlbumResults(song.artist)
+            val matched = results.filter { it.artist.equals(song.artist, true) }
+            return@withContext SongPage(matched.ifEmpty { results }, false)
+        }
+        val now = System.currentTimeMillis() / 1000L
+        val body = JSONObject()
+            .put("appid", LITE_APP_ID.toInt())
+            .put("clientver", LITE_CLIENT_VERSION.toInt())
+            .put("mid", device.mid)
+            .put("clienttime", now)
+            .put("key", signParamsKey(now))
+            .put("author_id", song.artistId)
+            .put("pagesize", pageSize)
+            .put("page", page)
+            .put("sort", 1)
+            .put("category", 1)
+            .put("area_code", "all")
+            .toString()
+        val response = request(
+            baseUrl = "https://openapi.kugou.com",
+            path = "/kmr/v1/author/albums",
+            customParams = emptyMap(),
+            signType = SignType.ANDROID,
+            method = "POST",
+            body = body,
+            headers = mapOf("x-router" to "openapi.kugou.com", "kg-tid" to "36"),
+        )
+        val records = extractList(response)
+        val albums = records.mapNotNull(::mapAlbumSearchResult)
+            .map { album -> if (album.artist.isBlank()) album.copy(artist = song.artist) else album }
+            .distinctBy { it.albumId }
+        SongPage(albums, albums.isNotEmpty() && records.size >= pageSize)
+    }
+
+    /** 歌手详情（KuGouMusicApi `artist_detail.js` → POST /kmr/v3/author）。 */
+    suspend fun loadArtistDetail(artistId: Long): KugouArtistDetail? = withContext(Dispatchers.IO) {
+        if (artistId <= 0) return@withContext null
+        val response = runCatching {
+            request(
+                baseUrl = "https://gateway.kugou.com",
+                path = "/kmr/v3/author",
                 customParams = emptyMap(),
                 signType = SignType.ANDROID,
                 method = "POST",
-                body = body,
-                headers = mapOf("x-router" to "openapi.kugou.com", "kg-tid" to "220"),
+                body = JSONObject().put("author_id", artistId).toString(),
+                headers = mapOf("x-router" to "openapi.kugou.com", "kg-tid" to "36"),
             )
-            extractList(response).mapNotNull(::mapSong).distinctBy { it.id }
+        }.getOrElse { error ->
+            Log.w("SonaKugou", "artist detail endpoint failed", error)
+            return@withContext null
         }
+        val detail = extractFirstObject(response) ?: return@withContext null
+        val intro = when (val longIntro = detail.opt("long_intro")) {
+            is JSONArray -> (0 until longIntro.length()).mapNotNull { index ->
+                longIntro.optJSONObject(index)?.optString("content").orEmpty().takeIf(String::isNotBlank)
+            }.joinToString("\n\n")
+            else -> firstString(detail, "long_intro", "intro", "profile")
+        }
+        KugouArtistDetail(
+            name = firstString(detail, "AuthorName", "author_name", "singername", "name"),
+            artworkUrl = normalizeCover(
+                firstString(detail, "sizable_avatar", "Avatar", "imgurl", "pic", "avatar", "image"),
+            ),
+            songCount = firstLong(detail, "AudioCount", "song_count", "songcount", "audio_count", "song_num").toInt(),
+            albumCount = firstLong(detail, "AlbumCount", "album_count", "albumcount", "album_num").toInt(),
+            fansCount = firstLong(detail, "FansNum", "fansnums", "fanscount", "fans_count", "fans_num").toInt(),
+            intro = intro,
+        )
+    }
 
-    suspend fun loadAlbumSongs(song: com.sona.music.model.Song): List<com.sona.music.model.Song> =
-        withContext(Dispatchers.IO) {
-            if (song.albumId <= 0) return@withContext searchSongs("${song.artist} ${song.album}")
-            val metadata = runCatching { loadAlbumMetadata(song.albumId) }
+    suspend fun loadAlbumSongPage(
+        song: com.sona.music.model.Song,
+        page: Int,
+        pageSize: Int = 30,
+    ): SongPage = withContext(Dispatchers.IO) {
+        if (song.albumId <= 0) {
+            if (page > 1) return@withContext SongPage(emptyList(), false)
+            return@withContext SongPage(searchAlbumTracks(song), false)
+        }
+        val metadata = if (page <= 1) {
+            runCatching { loadAlbumMetadata(song.albumId) }
                 .onFailure { Log.w("SonaKugou", "album detail endpoint failed", it) }
                 .getOrNull()
-            val direct = runCatching { loadAlbumTrackPages(song.albumId) }
-                .onFailure { Log.w("SonaKugou", "album endpoint failed; using Kugou search fallback", it) }
-                .getOrDefault(emptyList())
-            val tracks = if (direct.isNotEmpty()) direct else {
-                val searched = searchSongs("${song.artist} ${song.album}")
-                searched.filter { it.album.equals(song.album, true) }.ifEmpty { searched }
-            }
-            tracks.map { track -> track.withAlbumMetadata(metadata) }
+                ?.also { albumMetadataCache[song.albumId] = it }
+        } else {
+            albumMetadataCache[song.albumId]
         }
+        val records = runCatching { albumAudioRecords(song.albumId, page, pageSize) }
+            .onFailure { Log.w("SonaKugou", "album endpoint failed; using Kugou search fallback", it) }
+            .getOrNull()
+        if (records.isNullOrEmpty()) {
+            if (page <= 1) return@withContext SongPage(searchAlbumTracks(song), false)
+            return@withContext SongPage(emptyList(), false)
+        }
+        val songs = records.mapNotNull(::mapSong)
+            .distinctBy { it.id }
+            .map { it.withAlbumMetadata(metadata ?: KugouAlbumMetadata()) }
+        SongPage(songs, songs.isNotEmpty() && records.size >= pageSize)
+    }
+
+    /** 搜索兜底：只保留同名专辑，且优先同艺术家，避免不同歌手的同名专辑混入。 */
+    private suspend fun searchAlbumTracks(song: com.sona.music.model.Song): List<com.sona.music.model.Song> {
+        val searched = searchSongs("${song.artist} ${song.album}")
+        val albumMatched = searched.filter { it.album.equals(song.album, true) }
+        val artistMatched = albumMatched.filter {
+            it.matchesArtist(song.artist) || it.albumArtist.equals(song.artist, true)
+        }
+        return artistMatched.ifEmpty { albumMatched }.ifEmpty { searched }
+    }
 
     private fun loadAlbumMetadata(albumId: Long): KugouAlbumMetadata {
         val response = request(
@@ -914,34 +1168,22 @@ class KugouDirectClient(
         )
     }
 
-    private fun loadAlbumTrackPages(albumId: Long): List<com.sona.music.model.Song> {
-        val pageSize = 100
-        val songs = mutableListOf<com.sona.music.model.Song>()
-        val seen = mutableSetOf<String>()
-        for (page in 1..50) {
-            val response = request(
-                baseUrl = "https://gateway.kugou.com",
-                path = "/v1/album_audio/lite",
-                customParams = emptyMap(),
-                signType = SignType.ANDROID,
-                method = "POST",
-                body = JSONObject()
-                    .put("album_id", albumId)
-                    .put("is_buy", "")
-                    .put("page", page)
-                    .put("pagesize", pageSize)
-                    .toString(),
-                headers = mapOf("x-router" to "openapi.kugou.com", "kg-tid" to "255"),
-            )
-            val records = extractList(response)
-            if (records.isEmpty()) break
-            val previousSize = songs.size
-            records.mapNotNull(::mapSong).forEach { track ->
-                if (seen.add(track.id)) songs.add(track)
-            }
-            if (records.size < pageSize || songs.size == previousSize) break
-        }
-        return songs
+    private fun albumAudioRecords(albumId: Long, page: Int, pageSize: Int): List<JSONObject> {
+        val response = request(
+            baseUrl = "https://gateway.kugou.com",
+            path = "/v1/album_audio/lite",
+            customParams = emptyMap(),
+            signType = SignType.ANDROID,
+            method = "POST",
+            body = JSONObject()
+                .put("album_id", albumId)
+                .put("is_buy", "")
+                .put("page", page)
+                .put("pagesize", pageSize)
+                .toString(),
+            headers = mapOf("x-router" to "openapi.kugou.com", "kg-tid" to "255"),
+        )
+        return extractList(response)
     }
 
     private fun com.sona.music.model.Song.withAlbumMetadata(
@@ -980,50 +1222,102 @@ class KugouDirectClient(
             if (userTracks.size > publicTracks.size) userTracks else publicTracks
         }
 
-    private fun loadPublicPlaylistTrackPages(id: String): List<com.sona.music.model.Song> =
-        loadPlaylistTrackPages("public playlist") { page, pageSize ->
-            request(
-                baseUrl = "https://gateway.kugou.com",
-                path = "/pubsongs/v2/get_other_list_file_nofilt",
-                customParams = mapOf(
-                    "area_code" to "1",
-                    "begin_idx" to ((page - 1) * pageSize).toString(),
-                    "plat" to "1",
-                    "type" to "1",
-                    "mode" to "1",
-                    "personal_switch" to "1",
-                    "extend_fields" to "abtags,hot_cmt,popularization",
-                    "pagesize" to pageSize.toString(),
-                    "global_collection_id" to id,
-                ),
-                signType = SignType.ANDROID,
-            )
+    suspend fun loadPlaylistSongPage(
+        playlist: com.sona.music.model.Playlist,
+        page: Int,
+        pageSize: Int = 200,
+    ): SongPage = withContext(Dispatchers.IO) {
+        val session = sessionRepository.session()
+        val queryId = playlistTrackQueryId(playlist)
+        val knownSource = playlistTrackSources[queryId]
+        if (page <= 1 && knownSource == null) {
+            val publicRecords = runCatching {
+                extractPlaylistTrackList(publicPlaylistPage(queryId, 1, pageSize))
+            }.getOrElse { error -> if (session == null) throw error else emptyList() }
+            val userRecords = if (session != null) {
+                runCatching {
+                    extractPlaylistTrackList(
+                        userPlaylistPage(playlist.listId.ifBlank { playlist.id }, session, 1, pageSize),
+                    )
+                }.getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
+            if (publicRecords.isEmpty() && userRecords.isEmpty()) error("歌单加载失败")
+            val source = choosePlaylistTrackSource(playlist, publicRecords.size, userRecords.size, userRecords.isNotEmpty())
+            playlistTrackSources[queryId] = source
+            val records = if (source == PlaylistTrackSource.USER) userRecords else publicRecords
+            val songs = records.mapNotNull(::mapSong)
+            return@withContext SongPage(songs, songs.isNotEmpty() && records.size >= pageSize)
         }
+        val source = knownSource ?: PlaylistTrackSource.PUBLIC
+        val records = if (source == PlaylistTrackSource.USER && session != null) {
+            extractPlaylistTrackList(userPlaylistPage(playlist.listId.ifBlank { playlist.id }, session, page, pageSize))
+        } else {
+            extractPlaylistTrackList(publicPlaylistPage(queryId, page, pageSize))
+        }
+        val songs = records.mapNotNull(::mapSong)
+        SongPage(songs, songs.isNotEmpty() && records.size >= pageSize)
+    }
+
+    private fun choosePlaylistTrackSource(
+        playlist: com.sona.music.model.Playlist,
+        publicSize: Int,
+        userSize: Int,
+        hasUser: Boolean,
+    ): PlaylistTrackSource = when {
+        publicSize > 1 && playlist.songCount > 1 && publicSize >= playlist.songCount -> PlaylistTrackSource.PUBLIC
+        hasUser && userSize > publicSize -> PlaylistTrackSource.USER
+        publicSize > 0 -> PlaylistTrackSource.PUBLIC
+        else -> PlaylistTrackSource.USER
+    }
+
+    private fun publicPlaylistPage(id: String, page: Int, pageSize: Int): JSONObject = request(
+        baseUrl = "https://gateway.kugou.com",
+        path = "/pubsongs/v2/get_other_list_file_nofilt",
+        customParams = mapOf(
+            "area_code" to "1",
+            "begin_idx" to ((page - 1) * pageSize).toString(),
+            "plat" to "1",
+            "type" to "1",
+            "mode" to "1",
+            "personal_switch" to "1",
+            "extend_fields" to "abtags,hot_cmt,popularization",
+            "pagesize" to pageSize.toString(),
+            "global_collection_id" to id,
+        ),
+        signType = SignType.ANDROID,
+    )
+
+    private fun userPlaylistPage(listId: String, session: KugouSession, page: Int, pageSize: Int): JSONObject = request(
+        baseUrl = "https://gateway.kugou.com",
+        path = "/v4/get_list_all_file",
+        customParams = emptyMap(),
+        signType = SignType.ANDROID,
+        method = "POST",
+        body = JSONObject()
+            .put("listid", listId)
+            .put("userid", session.userId)
+            .put("area_code", 1)
+            .put("show_relate_goods", 0)
+            .put("pagesize", pageSize)
+            .put("allplatform", 1)
+            .put("show_cover", 1)
+            .put("type", 0)
+            .put("token", session.token)
+            .put("page", page)
+            .toString(),
+        headers = mapOf("x-router" to "cloudlist.service.kugou.com"),
+    )
+
+    private fun loadPublicPlaylistTrackPages(id: String): List<com.sona.music.model.Song> =
+        loadPlaylistTrackPages("public playlist") { page, pageSize -> publicPlaylistPage(id, page, pageSize) }
 
     private fun loadUserPlaylistTrackPages(
         listId: String,
         session: KugouSession,
     ): List<com.sona.music.model.Song> = loadPlaylistTrackPages("user playlist") { page, pageSize ->
-        request(
-            baseUrl = "https://gateway.kugou.com",
-            path = "/v4/get_list_all_file",
-            customParams = emptyMap(),
-            signType = SignType.ANDROID,
-            method = "POST",
-            body = JSONObject()
-                .put("listid", listId)
-                .put("userid", session.userId)
-                .put("area_code", 1)
-                .put("show_relate_goods", 0)
-                .put("pagesize", pageSize)
-                .put("allplatform", 1)
-                .put("show_cover", 1)
-                .put("type", 0)
-                .put("token", session.token)
-                .put("page", page)
-                .toString(),
-            headers = mapOf("x-router" to "cloudlist.service.kugou.com"),
-        )
+        userPlaylistPage(listId, session, page, pageSize)
     }
 
     private fun loadPlaylistTrackPages(
@@ -1247,12 +1541,18 @@ class KugouDirectClient(
         ).build()
         client.newCall(request).execute().use { response ->
             val text = response.body?.string().orEmpty()
-            if (session != null && detectAuthExpired(response.code, text)) {
+            val parsed = runCatching { JSONObject(text) }.getOrNull()
+            if (session != null && parsed != null && detectAuthExpired(parsed)) {
+                Log.w(
+                    "SonaAuth",
+                    "expire-hit path=$path http=${response.code} " +
+                        "errorCode=${parsed.optInt("error_code", 0)} msg=${parsed.optString("msg").take(80)}",
+                )
                 SessionExpiryBus.notifyExpired()
                 throw KugouAuthExpiredException()
             }
             check(response.isSuccessful) { "酷狗请求失败 ${response.code}: $text" }
-            val json = JSONObject(text)
+            val json = parsed ?: JSONObject(text)
             val errorCode = json.optInt("error_code", 0)
             check(
                 allowBusinessError ||
@@ -1264,14 +1564,9 @@ class KugouDirectClient(
         }
     }
 
-    /** Mirrors EchoMusic's `checkAuthExpiration`: `error_code == 20018` or a "登录已过期" message. */
-    private fun detectAuthExpired(httpCode: Int, text: String): Boolean {
-        if (httpCode == 401) return true
-        if (!text.contains("20018") && !text.contains("登录已过期")) return false
-        val json = runCatching { JSONObject(text) }.getOrNull() ?: return false
-        if (json.optInt("error_code", 0) == AUTH_EXPIRED_ERROR_CODE) return true
-        return json.optString("msg").contains("登录已过期")
-    }
+    /** See [isAuthExpiredPayload]. Runs only on an already-parsed body; healthy payloads never reach it. */
+    private fun detectAuthExpired(json: JSONObject): Boolean =
+        isAuthExpiredPayload(json.optInt("error_code", 0), json.optString("msg"))
 
     private fun sortedWebParams(params: Map<String, String>) = params.entries.sortedBy { it.key }.joinToString("") { "${it.key}=${it.value}" }
     private fun sortedAndroidParams(params: Map<String, String>) = params.entries.sortedBy { it.key }.joinToString("") { "${it.key}=${it.value}" }
@@ -2155,7 +2450,8 @@ class KugouDirectClient(
     }
 
     private companion object {
-        const val AUTH_EXPIRED_ERROR_CODE = 20018
+        /** Returned by `receive_vip_listen_song` when today's claim already went through. */
+        const val ALREADY_CLAIMED_ERROR_CODE = 131001
         const val LITE_APP_ID = "3116"
         const val LITE_CLIENT_VERSION = "11440"
         const val WX_APP_ID = "wx72b795aca60ad321"
@@ -2231,21 +2527,3 @@ class EchoCompatibleKugouGateway(
     }.joinToString(";")
 }
 
-class DailyVipCoordinator(
-    private val settingsRepository: SettingsRepository,
-    private val gateway: KugouGateway,
-    private val session: () -> KugouSession?,
-) {
-    suspend fun runIfNeeded(): Result<Unit> {
-        val today = LocalDate.now().toString()
-        if (!settingsRepository.settings.value.autoClaimVip) return Result.success(Unit)
-        if (session() == null || settingsRepository.lastVipClaimDate() == today) {
-            return Result.success(Unit)
-        }
-        return runCatching {
-            gateway.claimDayVip(today)
-            gateway.upgradeDayVip()
-            settingsRepository.setLastVipClaimDate(today)
-        }
-    }
-}

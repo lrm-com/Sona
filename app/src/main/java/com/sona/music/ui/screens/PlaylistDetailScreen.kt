@@ -6,39 +6,43 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.time.Instant
 import java.time.ZoneId
 import com.sona.music.model.Playlist
+import com.sona.music.model.PlaylistKind
 import com.sona.music.model.Song
-import com.sona.music.ui.components.PlaylistArtwork
-import com.sona.music.ui.components.SonaCircularProgressIndicator
-import com.sona.music.ui.components.SongRow
+import com.sona.music.ui.components.DetailListView
+import com.sona.music.ui.components.DetailTopBar
+import com.sona.music.ui.components.ExpandableText
+import com.sona.music.ui.components.ImmersiveCoverHeader
+import com.sona.music.ui.components.SongListItems
+import com.sona.music.ui.components.SongListSearchField
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -47,98 +51,127 @@ fun PlaylistDetailScreen(
     songs: List<Song>,
     isLoading: Boolean,
     error: String?,
+    isLoadingMore: Boolean = false,
+    hasMore: Boolean = false,
     sortLabel: String,
+    currentSongId: String? = null,
+    searchQuery: String = "",
+    onSearchQueryChange: (String) -> Unit = {},
     onBack: () -> Unit,
     onPlaySong: (Song) -> Unit,
     onMoreSong: (Song) -> Unit,
     onPlayAll: () -> Unit,
     onOpenSort: () -> Unit,
 ) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(bottom = 20.dp),
-    ) {
-        item {
-            TopAppBar(
-                title = { Text(playlist.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
-                    }
-                },
-            )
-        }
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                PlaylistArtwork(playlist, Modifier.size(124.dp))
-                Column(Modifier.weight(1f).padding(start = 16.dp)) {
-                    Text(playlist.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        playlistHeaderSubtitle(playlist, songs),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 6.dp),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    FlowRow(
-                        modifier = Modifier.padding(top = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        playlist.tags.take(3).forEach { tag ->
-                            DetailPill(tag)
-                        }
-                        if (playlist.playCount > 0) DetailPill("${compactCount(playlist.playCount)} 播放")
-                        if (playlist.collectCount > 0) DetailPill("${compactCount(playlist.collectCount)} 收藏")
-                    }
-                    Button(
-                        onClick = onPlayAll,
-                        enabled = songs.isNotEmpty(),
-                        modifier = Modifier.padding(top = 12.dp),
-                    ) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                        Text("播放")
-                    }
-                }
-            }
-        }
-        item {
-            PlaylistInfoBlock(playlist = playlist, songs = songs)
-        }
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("歌曲", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                TextButton(onClick = onOpenSort) {
-                    Icon(Icons.Rounded.Sort, contentDescription = null)
-                    Text(sortLabel)
-                }
-            }
-        }
-        if (isLoading) {
-            item {
-                Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                    SonaCircularProgressIndicator()
-                }
-            }
-        } else if (songs.isEmpty()) {
-            item {
-                Text(
-                    error ?: "这个歌单暂时没有可显示的歌曲",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+    val listState = rememberLazyListState()
+    val background = MaterialTheme.colorScheme.background
+    val isDefaultFavorite = playlist.title.contains("默认收藏")
+    val isLiked = playlist.kind == PlaylistKind.LIKED || playlist.title == "我喜欢"
+    val fallbackColor = when {
+        isDefaultFavorite -> MaterialTheme.colorScheme.tertiaryContainer.toArgb().toLong() and 0xFFFFFFFFL
+        isLiked -> MaterialTheme.colorScheme.errorContainer.toArgb().toLong() and 0xFFFFFFFFL
+        else -> playlist.accent
+    }
+    val fallbackIcon = when {
+        isDefaultFavorite -> Icons.Rounded.Star
+        isLiked -> Icons.Rounded.Favorite
+        else -> Icons.Rounded.MusicNote
+    }
+    Box(Modifier.fillMaxSize().background(background)) {
+        DetailListView(
+            songs = songs,
+            isLoading = isLoading,
+            isLoadingMore = isLoadingMore,
+            hasMore = hasMore,
+            error = error,
+            content = {
+                SongListItems(
+                    songs = songs,
+                    onClick = { index -> onPlaySong(songs[index]) },
+                    onMore = onMoreSong,
+                    showAlbumColumn = false,
+                    showDuration = false,
+                    highlightIndex = it,
                 )
-            }
-        }
-        items(songs.size) { index ->
-            SongRow(songs[index], onClick = { onPlaySong(songs[index]) }, showIndex = index + 1, onMore = { onMoreSong(songs[index]) })
-        }
+            },
+            modifier = Modifier.fillMaxSize(),
+            listState = listState,
+            currentSongId = currentSongId,
+            emptyText = "这个歌单暂时没有可显示的歌曲",
+            showAlbumColumn = false,
+            showDuration = false,
+            header = {
+                Column(Modifier.fillMaxWidth()) {
+                    ImmersiveCoverHeader(
+                        artworkUrl = playlist.artworkUrl,
+                        fallbackColor = fallbackColor,
+                        fallbackIcon = fallbackIcon,
+                        listState = listState,
+                    ) {
+                        Text(
+                            playlist.title,
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = Color.White,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (playlist.creatorName.isNotBlank()) {
+                            Text(
+                                playlist.creatorName,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = Color.White.copy(alpha = 0.86f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        FlowRow(
+                            modifier = Modifier.padding(top = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            playlist.tags.take(4).forEach { tag ->
+                                DetailPill(tag)
+                            }
+                            if (playlist.playCount > 0) DetailPill("${compactCount(playlist.playCount)} 播放")
+                            if (playlist.collectCount > 0) DetailPill("${compactCount(playlist.collectCount)} 收藏")
+                        }
+                        Box(Modifier.padding(top = 10.dp)) {
+                            Button(
+                                onClick = onPlayAll,
+                                enabled = songs.isNotEmpty(),
+                            ) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                                Text("播放")
+                            }
+                        }
+                    }
+                    PlaylistInfoBlock(playlist = playlist, songs = songs)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("歌曲", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                        TextButton(onClick = onOpenSort) {
+                            Icon(Icons.Rounded.Sort, contentDescription = null)
+                            Text(sortLabel)
+                        }
+                    }
+                }
+            },
+            stickyTop = {
+                SongListSearchField(
+                    query = searchQuery,
+                    onQueryChange = onSearchQueryChange,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    placeholder = "在歌单中搜索",
+                )
+            },
+        )
+        DetailTopBar(
+            listState = listState,
+            title = playlist.title,
+            onBack = onBack,
+        )
     }
 }
 
@@ -162,11 +195,10 @@ private fun PlaylistInfoBlock(playlist: Playlist, songs: List<Song>) {
         description.isBlank()
     ) return
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text("歌单信息", style = MaterialTheme.typography.titleLarge)
-        if (playlist.creatorName.isNotBlank()) PlaylistInfoLine("创建者", playlist.creatorName)
         val count = playlist.songCount.takeIf { it > 0 } ?: songs.size.takeIf { it > 0 }
         if (count != null) PlaylistInfoLine("歌曲数量", "$count 首")
         if (duration.isNotBlank()) PlaylistInfoLine("总时长", duration)
@@ -179,12 +211,12 @@ private fun PlaylistInfoBlock(playlist: Playlist, songs: List<Song>) {
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(top = 8.dp),
             )
-            Text(
+            ExpandableText(
                 description,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 5,
-                overflow = TextOverflow.Ellipsis,
+                collapsedLines = 5,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }
@@ -229,13 +261,6 @@ private fun DetailPill(text: String) {
         )
     }
 }
-
-private fun playlistHeaderSubtitle(playlist: Playlist, songs: List<Song>): String =
-    listOf(
-        playlist.creatorName.takeIf(String::isNotBlank),
-        (playlist.songCount.takeIf { it > 0 } ?: songs.size).takeIf { it > 0 }?.let { "$it 首歌曲" },
-        playlist.subtitle.takeIf { it.isNotBlank() && it !in setOf("创建歌单", "收藏歌单", "收藏", "我喜欢") },
-    ).filterNotNull().joinToString(" · ").ifBlank { playlist.subtitle }
 
 private fun compactCount(value: Long): String = when {
     value >= 100_000_000L -> "%.1f".format(value / 100_000_000.0).removeSuffix(".0") + "亿"

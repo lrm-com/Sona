@@ -44,7 +44,7 @@ fun HistoryScreen(
     ) {
         item {
             TopAppBar(
-                title = { Text("播放历史", style = MaterialTheme.typography.headlineMedium) },
+                title = { Text("播放历史", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
@@ -54,7 +54,7 @@ fun HistoryScreen(
         }
         item {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 6.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("歌曲", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
@@ -75,7 +75,7 @@ fun HistoryScreen(
                 Text(
                     error ?: "还没有播放历史",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
                 )
             }
         }

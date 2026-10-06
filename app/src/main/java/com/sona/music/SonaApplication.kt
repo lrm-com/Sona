@@ -2,7 +2,6 @@ package com.sona.music
 
 import android.app.Application
 import com.sona.music.data.CacheMaintenance
-import com.sona.music.data.DailyVipCoordinator
 import com.sona.music.data.EchoCompatibleKugouGateway
 import com.sona.music.data.KugouDirectClient
 import com.sona.music.data.OfflineContentRepository
@@ -22,15 +21,6 @@ class SonaApplication : Application() {
                 baseUrl = baseUrl,
                 session = sessionRepository::session,
                 device = sessionRepository::device,
-            )
-        }
-    }
-    val dailyVipCoordinator by lazy {
-        kugouGateway?.let { gateway ->
-            DailyVipCoordinator(
-                settingsRepository = settingsRepository,
-                gateway = gateway,
-                session = sessionRepository::session,
             )
         }
     }

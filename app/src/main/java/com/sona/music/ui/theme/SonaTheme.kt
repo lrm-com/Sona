@@ -17,17 +17,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.WindowCompat
 import com.sona.music.data.SeedTheme
 import com.sona.music.data.SonaSettings
+import com.sona.music.data.ThemeColorSource
 import com.sona.music.data.ThemeMode
+import kotlin.math.abs
+import kotlin.math.pow
 
 @Composable
-fun SonaTheme(settings: SonaSettings, content: @Composable () -> Unit) {
+fun SonaTheme(settings: SonaSettings, coverSeedColor: Int? = null, content: @Composable () -> Unit) {
     val dark = when (settings.themeMode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
@@ -36,9 +38,12 @@ fun SonaTheme(settings: SonaSettings, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val view = LocalView.current
     val colors = when {
-        settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val dynamic = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            enrichDynamicSurfaces(dynamic, dark)
+        settings.themeColorSource == ThemeColorSource.MONET &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
+        settings.themeColorSource == ThemeColorSource.COVER && coverSeedColor != null -> {
+            m3ColorScheme(Color(coverSeedColor), dark)
         }
         else -> seedScheme(settings.seedTheme, dark)
     }
@@ -96,174 +101,126 @@ private fun animateColorScheme(target: ColorScheme): ColorScheme {
     )
 }
 
-private data class SeedPalette(
-    val lightPrimary: Color,
-    val lightPrimaryContainer: Color,
-    val lightSecondary: Color,
-    val lightTertiary: Color,
-    val lightBackground: Color,
-    val darkPrimary: Color,
-    val darkPrimaryContainer: Color,
-    val darkSecondary: Color,
-    val darkTertiary: Color,
-    val darkBackground: Color,
-)
+private fun seedScheme(seed: SeedTheme, dark: Boolean): ColorScheme =
+    m3ColorScheme(Color(seed.argb), dark)
 
-private fun seedScheme(seed: SeedTheme, dark: Boolean): ColorScheme {
-    val palette = when (seed) {
-        SeedTheme.SKY -> SeedPalette(
-            lightPrimary = Color(0xFF176B91),
-            lightPrimaryContainer = Color(0xFFC9E7FF),
-            lightSecondary = Color(0xFF496370),
-            lightTertiary = Color(0xFF77536D),
-            lightBackground = Color(0xFFF5FAFE),
-            darkPrimary = Color(0xFF8ED1F5),
-            darkPrimaryContainer = Color(0xFF004D6B),
-            darkSecondary = Color(0xFFB5CAD5),
-            darkTertiary = Color(0xFFE6BAD7),
-            darkBackground = Color(0xFF0A141A),
+/**
+ * 以种子色生成 Material 3（与系统“莫奈取色”一致）色调体系配色。
+ * 所有角色严格按 M3 tone 表取值：primary 40/80、container 90/30、neutral 99/6 …
+ */
+private fun m3ColorScheme(seed: Color, dark: Boolean): ColorScheme {
+    val hsl = rgbToHsl(seed.red, seed.green, seed.blue)
+    val hue = hsl[0]
+    val chroma = hsl[1].coerceIn(0.36f, 0.90f)
+    val secondaryChroma = (chroma * 0.36f).coerceAtLeast(0.12f)
+    val tertiaryChroma = (chroma * 0.55f).coerceAtLeast(0.16f)
+    val neutralChroma = (chroma * 0.07f).coerceIn(0.018f, 0.055f)
+    val neutralVariantChroma = (chroma * 0.10f).coerceIn(0.025f, 0.075f)
+    val tertiaryHue = hue + 60f
+
+    fun tone(t: Float, c: Float) = hslToColor(hue, c, toneToLightness(t))
+    fun tertiaryTone(t: Float) = hslToColor(tertiaryHue, tertiaryChroma, toneToLightness(t))
+    fun neutral(t: Float) = hslToColor(hue, neutralChroma, toneToLightness(t))
+    fun neutralVariant(t: Float) = hslToColor(hue, neutralVariantChroma, toneToLightness(t))
+
+    return if (!dark) {
+        lightColorScheme(
+            primary = tone(40f, chroma),
+            onPrimary = Color.White,
+            primaryContainer = tone(90f, chroma * 0.45f),
+            onPrimaryContainer = tone(10f, chroma),
+            secondary = tone(40f, secondaryChroma),
+            onSecondary = Color.White,
+            secondaryContainer = tone(90f, secondaryChroma * 0.6f),
+            onSecondaryContainer = tone(10f, secondaryChroma),
+            tertiary = tertiaryTone(40f),
+            onTertiary = Color.White,
+            tertiaryContainer = tertiaryTone(90f),
+            onTertiaryContainer = tertiaryTone(10f),
+            background = neutral(99f),
+            onBackground = neutralVariant(10f),
+            surface = neutral(99f),
+            onSurface = neutralVariant(10f),
+            surfaceVariant = neutralVariant(90f),
+            onSurfaceVariant = neutralVariant(30f),
+            outline = neutralVariant(50f),
+            outlineVariant = neutralVariant(80f),
+            surfaceDim = neutral(87f),
+            surfaceBright = neutral(98f),
+            surfaceContainerLowest = neutral(100f),
+            surfaceContainerLow = neutral(96f),
+            surfaceContainer = neutral(94f),
+            surfaceContainerHigh = neutral(92f),
+            surfaceContainerHighest = neutral(90f),
+            surfaceTint = tone(40f, chroma),
         )
-        SeedTheme.MINT -> SeedPalette(
-            lightPrimary = Color(0xFF08765F),
-            lightPrimaryContainer = Color(0xFFA9F2D8),
-            lightSecondary = Color(0xFF45675D),
-            lightTertiary = Color(0xFF56682E),
-            lightBackground = Color(0xFFF3FBF7),
-            darkPrimary = Color(0xFF83D9BE),
-            darkPrimaryContainer = Color(0xFF005141),
-            darkSecondary = Color(0xFFACCFC3),
-            darkTertiary = Color(0xFFBDD48E),
-            darkBackground = Color(0xFF091511),
+    } else {
+        darkColorScheme(
+            primary = tone(80f, chroma),
+            onPrimary = tone(20f, chroma),
+            primaryContainer = tone(30f, chroma),
+            onPrimaryContainer = tone(90f, chroma * 0.45f),
+            secondary = tone(80f, secondaryChroma),
+            onSecondary = tone(20f, secondaryChroma),
+            secondaryContainer = tone(30f, secondaryChroma),
+            onSecondaryContainer = tone(90f, secondaryChroma * 0.6f),
+            tertiary = tertiaryTone(80f),
+            onTertiary = tertiaryTone(20f),
+            tertiaryContainer = tertiaryTone(30f),
+            onTertiaryContainer = tertiaryTone(90f),
+            background = neutral(6f),
+            onBackground = neutralVariant(90f),
+            surface = neutral(10f),
+            onSurface = neutralVariant(90f),
+            surfaceVariant = neutralVariant(22f),
+            onSurfaceVariant = neutralVariant(80f),
+            outline = neutralVariant(60f),
+            outlineVariant = neutralVariant(30f),
+            surfaceDim = neutral(6f),
+            surfaceBright = neutral(24f),
+            surfaceContainerLowest = neutral(4f),
+            surfaceContainerLow = neutral(10f),
+            surfaceContainer = neutral(12f),
+            surfaceContainerHigh = neutral(17f),
+            surfaceContainerHighest = neutral(22f),
+            surfaceTint = tone(80f, chroma),
         )
-        SeedTheme.ROSE -> SeedPalette(
-            lightPrimary = Color(0xFFA23455),
-            lightPrimaryContainer = Color(0xFFFFD9E1),
-            lightSecondary = Color(0xFF76565F),
-            lightTertiary = Color(0xFF80551F),
-            lightBackground = Color(0xFFFFF7F8),
-            darkPrimary = Color(0xFFFFB1C4),
-            darkPrimaryContainer = Color(0xFF821D3E),
-            darkSecondary = Color(0xFFE5BDC7),
-            darkTertiary = Color(0xFFF2BE79),
-            darkBackground = Color(0xFF1A0D11),
-        )
-        SeedTheme.VIOLET -> SeedPalette(
-            lightPrimary = Color(0xFF6C49A8),
-            lightPrimaryContainer = Color(0xFFEBDCFF),
-            lightSecondary = Color(0xFF665A70),
-            lightTertiary = Color(0xFF80515E),
-            lightBackground = Color(0xFFFCF8FF),
-            darkPrimary = Color(0xFFD4BBFF),
-            darkPrimaryContainer = Color(0xFF53318E),
-            darkSecondary = Color(0xFFD0C2DA),
-            darkTertiary = Color(0xFFF2B8C6),
-            darkBackground = Color(0xFF140E1A),
-        )
-        else -> generatedSeedPalette(Color(seed.argb))
     }
-    return if (dark) darkSeedScheme(palette) else lightSeedScheme(palette)
 }
 
-private fun generatedSeedPalette(seed: Color): SeedPalette {
-    val lightBackground = tone(seed, Color(0xFFFAFCFF), 0.045f)
-    val darkBackground = tone(seed, Color(0xFF101418), 0.10f)
-    return SeedPalette(
-        lightPrimary = seed,
-        lightPrimaryContainer = tone(seed, Color.White, 0.22f),
-        lightSecondary = tone(seed, Color(0xFF53605B), 0.38f),
-        lightTertiary = tone(seed, Color(0xFF73576B), 0.34f),
-        lightBackground = lightBackground,
-        darkPrimary = tone(Color.White, seed, 0.45f),
-        darkPrimaryContainer = tone(seed, Color.Black, 0.38f),
-        darkSecondary = tone(Color.White, seed, 0.56f),
-        darkTertiary = tone(Color.White, seed, 0.62f),
-        darkBackground = darkBackground,
-    )
+/** M3 tone(0..100) → HSL 亮度，1.15 次幂近似 HCT tone 曲线。 */
+private fun toneToLightness(tone: Float): Float =
+    (tone.coerceIn(0f, 100f) / 100f).pow(1.15f)
+
+private fun rgbToHsl(r: Float, g: Float, b: Float): FloatArray {
+    val max = maxOf(r, g, b)
+    val min = minOf(r, g, b)
+    val lightness = (max + min) / 2f
+    val delta = max - min
+    if (delta <= 0f) return floatArrayOf(0f, 0f, lightness)
+    val saturation = delta / (1f - abs(2f * lightness - 1f)).coerceAtLeast(0.0001f)
+    val hue = when (max) {
+        r -> ((g - b) / delta) % 6f
+        g -> (b - r) / delta + 2f
+        else -> (r - g) / delta + 4f
+    } * 60f
+    return floatArrayOf((hue + 360f) % 360f, saturation.coerceIn(0f, 1f), lightness)
 }
 
-private fun lightSeedScheme(palette: SeedPalette): ColorScheme {
-    val background = palette.lightBackground
-    return lightColorScheme(
-        primary = palette.lightPrimary,
-        onPrimary = Color.White,
-        primaryContainer = palette.lightPrimaryContainer,
-        onPrimaryContainer = palette.lightPrimary,
-        secondary = palette.lightSecondary,
-        onSecondary = Color.White,
-        secondaryContainer = tone(palette.lightSecondary, background, 0.15f),
-        onSecondaryContainer = palette.lightSecondary,
-        tertiary = palette.lightTertiary,
-        onTertiary = Color.White,
-        tertiaryContainer = tone(palette.lightTertiary, background, 0.15f),
-        onTertiaryContainer = palette.lightTertiary,
-        background = background,
-        onBackground = Color(0xFF151D1A),
-        surface = tone(palette.lightPrimary, background, 0.025f),
-        onSurface = Color(0xFF151D1A),
-        surfaceVariant = tone(palette.lightPrimary, background, 0.13f),
-        onSurfaceVariant = Color(0xFF3F4945),
-        outline = tone(palette.lightPrimary, Color(0xFF68736E), 0.12f),
-        outlineVariant = tone(palette.lightPrimary, background, 0.22f),
-        surfaceDim = tone(palette.lightPrimary, background, 0.12f),
-        surfaceBright = tone(Color.White, background, 0.78f),
-        surfaceContainerLowest = tone(Color.White, background, 0.82f),
-        surfaceContainerLow = tone(palette.lightPrimary, background, 0.055f),
-        surfaceContainer = tone(palette.lightPrimary, background, 0.085f),
-        surfaceContainerHigh = tone(palette.lightPrimary, background, 0.12f),
-        surfaceContainerHighest = tone(palette.lightPrimary, background, 0.17f),
-        surfaceTint = palette.lightPrimary,
-    )
+private fun hslToColor(hue: Float, saturation: Float, lightness: Float): Color {
+    val h = ((hue % 360f) + 360f) % 360f
+    val s = saturation.coerceIn(0f, 1f)
+    val l = lightness.coerceIn(0f, 1f)
+    val c = (1f - abs(2f * l - 1f)) * s
+    val x = c * (1f - abs((h / 60f) % 2f - 1f))
+    val m = l - c / 2f
+    val (r, g, b) = when {
+        h < 60f -> Triple(c, x, 0f)
+        h < 120f -> Triple(x, c, 0f)
+        h < 180f -> Triple(0f, c, x)
+        h < 240f -> Triple(0f, x, c)
+        h < 300f -> Triple(x, 0f, c)
+        else -> Triple(c, 0f, x)
+    }
+    return Color((r + m).coerceIn(0f, 1f), (g + m).coerceIn(0f, 1f), (b + m).coerceIn(0f, 1f))
 }
-
-private fun darkSeedScheme(palette: SeedPalette): ColorScheme {
-    val background = palette.darkBackground
-    return darkColorScheme(
-        primary = palette.darkPrimary,
-        onPrimary = Color(0xFF072019),
-        primaryContainer = palette.darkPrimaryContainer,
-        onPrimaryContainer = palette.darkPrimary,
-        secondary = palette.darkSecondary,
-        onSecondary = Color(0xFF182B25),
-        secondaryContainer = tone(palette.darkSecondary, background, 0.18f),
-        onSecondaryContainer = palette.darkSecondary,
-        tertiary = palette.darkTertiary,
-        onTertiary = Color(0xFF2A2111),
-        tertiaryContainer = tone(palette.darkTertiary, background, 0.17f),
-        onTertiaryContainer = palette.darkTertiary,
-        background = background,
-        onBackground = Color(0xFFE4EEE9),
-        surface = tone(palette.darkPrimary, background, 0.025f),
-        onSurface = Color(0xFFE4EEE9),
-        surfaceVariant = tone(palette.darkPrimary, background, 0.17f),
-        onSurfaceVariant = Color(0xFFBFCAC5),
-        outline = tone(palette.darkPrimary, Color(0xFF89938F), 0.12f),
-        outlineVariant = tone(palette.darkPrimary, background, 0.25f),
-        surfaceDim = background,
-        surfaceBright = tone(palette.darkPrimary, background, 0.19f),
-        surfaceContainerLowest = tone(Color.Black, background, 0.18f),
-        surfaceContainerLow = tone(palette.darkPrimary, background, 0.06f),
-        surfaceContainer = tone(palette.darkPrimary, background, 0.10f),
-        surfaceContainerHigh = tone(palette.darkPrimary, background, 0.14f),
-        surfaceContainerHighest = tone(palette.darkPrimary, background, 0.19f),
-        surfaceTint = palette.darkPrimary,
-    )
-}
-
-private fun enrichDynamicSurfaces(scheme: ColorScheme, dark: Boolean): ColorScheme {
-    val base = scheme.surface
-    return scheme.copy(
-        background = tone(scheme.primary, scheme.background, if (dark) 0.055f else 0.045f),
-        surface = tone(scheme.primary, base, if (dark) 0.035f else 0.025f),
-        surfaceVariant = tone(scheme.primary, base, if (dark) 0.18f else 0.13f),
-        surfaceContainerLowest = tone(scheme.primary, base, if (dark) 0.025f else 0.015f),
-        surfaceContainerLow = tone(scheme.primary, base, if (dark) 0.07f else 0.05f),
-        surfaceContainer = tone(scheme.primary, base, if (dark) 0.11f else 0.08f),
-        surfaceContainerHigh = tone(scheme.primary, base, if (dark) 0.15f else 0.12f),
-        surfaceContainerHighest = tone(scheme.primary, base, if (dark) 0.20f else 0.17f),
-        outlineVariant = tone(scheme.primary, scheme.outlineVariant, 0.16f),
-        surfaceTint = scheme.primary,
-    )
-}
-
-private fun tone(foreground: Color, background: Color, alpha: Float): Color =
-    foreground.copy(alpha = alpha).compositeOver(background)

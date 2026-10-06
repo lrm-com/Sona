@@ -480,7 +480,7 @@ private fun NowPlayingPage(
         modifier = Modifier
             .fillMaxSize()
             .padding(top = topInset, bottom = bottomInset)
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
         val coverSize = minOf(maxWidth, (maxHeight - 100.dp).coerceAtLeast(220.dp), 420.dp)
@@ -1227,7 +1227,7 @@ private fun PlayerIcon(
     description: String,
     onClick: () -> Unit = {},
     iconSize: Int = 28,
-    tint: Color = MaterialTheme.colorScheme.onSurface,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
     IconButton(onClick = onClick) {
         Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(iconSize.dp))
@@ -1257,18 +1257,18 @@ private fun QualityQuickSettings(
     availableQualities: Set<String>,
     onSelect: (AudioQuality) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
         Text(
             "偏好音质",
-            style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(bottom = 4.dp),
         )
         actual?.let {
             Text(
                 "当前播放：${it.label} · ${it.detail}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                modifier = Modifier.padding(bottom = 4.dp),
             )
         }
         AudioQuality.entries.forEach { quality ->
@@ -1276,10 +1276,9 @@ private fun QualityQuickSettings(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 60.dp)
+                    .heightIn(min = 48.dp)
                     .alpha(if (available) 1f else 0.42f)
-                    .clickable(enabled = available) { onSelect(quality) }
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                    .clickable(enabled = available) { onSelect(quality) },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(
@@ -1287,7 +1286,7 @@ private fun QualityQuickSettings(
                     onClick = { if (available) onSelect(quality) },
                     enabled = available,
                 )
-                Column(Modifier.padding(start = 10.dp)) {
+                Column(Modifier.padding(start = 8.dp)) {
                     Text(quality.label, style = MaterialTheme.typography.titleMedium)
                     Text(
                         when {
@@ -1316,22 +1315,21 @@ private fun EffectQuickSettings(
             .fillMaxWidth()
             .heightIn(max = 650.dp)
             .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, bottom = 18.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
     ) {
         Text(
             "音效",
-            style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.padding(vertical = 12.dp),
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(bottom = 4.dp),
         )
         AudioEffectMode.entries.forEach { effect ->
             val available = effect == AudioEffectMode.ORIGINAL || effect.apiValue in availableEffects
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 56.dp)
+                    .heightIn(min = 48.dp)
                     .alpha(if (available) 1f else 0.42f)
-                    .clickable(enabled = available) { onSelect(effect) }
-                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                    .clickable(enabled = available) { onSelect(effect) },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(
@@ -1339,7 +1337,7 @@ private fun EffectQuickSettings(
                     onClick = { if (available) onSelect(effect) },
                     enabled = available,
                 )
-                Column(Modifier.padding(start = 10.dp)) {
+                Column(Modifier.padding(start = 8.dp)) {
                     Text(effect.label, style = MaterialTheme.typography.titleMedium)
                     Text(
                         when {
@@ -1372,8 +1370,8 @@ private fun SleepTimerSheet(
     val sliderValue = if (active) {
         (remainingMs?.toFloat()?.div(60_000f) ?: 0f).coerceIn(0f, activeMaximum)
     } else durationMinutes
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Text("自动关闭", style = MaterialTheme.typography.headlineSmall)
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
+        Text("自动关闭", style = MaterialTheme.typography.titleLarge)
         Text(
             when {
                 waitingForTrackEnd -> "倒计时结束，听完当前歌曲后停止"
@@ -1382,7 +1380,7 @@ private fun SleepTimerSheet(
             },
             style = MaterialTheme.typography.titleMedium,
             color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(top = 22.dp),
+            modifier = Modifier.padding(top = 16.dp),
         )
         Slider(
             value = sliderValue,
@@ -1390,7 +1388,7 @@ private fun SleepTimerSheet(
             valueRange = if (active) 0f..activeMaximum else 5f..180f,
             steps = if (active) 0 else 34,
             enabled = !active,
-            modifier = Modifier.padding(top = 10.dp),
+            modifier = Modifier.padding(top = 8.dp),
         )
         FilledTonalButton(
             onClick = {
@@ -1401,7 +1399,7 @@ private fun SleepTimerSheet(
             Text(if (active) "停止" else "开始")
         }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 20.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -1438,10 +1436,13 @@ private fun LyricQuickSettings(
 ) {
     var showHighlightSheet by remember { mutableStateOf(false) }
     Column(
-        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
     ) {
-        Text("歌词设置", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(22.dp))
+        Text("歌词设置", style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.height(12.dp))
         SliderSetting(
             title = "字体大小",
             valueLabel = settings.lyricFontSize.toString(),
@@ -1483,12 +1484,12 @@ private fun LyricQuickSettings(
             checked = settings.lyricDistant,
             onCheckedChange = { enabled -> onUpdate { it.copy(lyricDistant = enabled) } },
         )
-        HorizontalDivider(Modifier.padding(vertical = 12.dp))
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { showHighlightSheet = true }
-                .padding(vertical = 14.dp),
+                .padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -1510,23 +1511,22 @@ private fun LyricQuickSettings(
             "歌词源 · 酷狗",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(vertical = 20.dp),
+            modifier = Modifier.padding(top = 12.dp),
         )
-        Spacer(Modifier.height(24.dp))
     }
     if (showHighlightSheet) {
         ModalBottomSheet(onDismissRequest = { showHighlightSheet = false }) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                Text("逐字高亮", style = MaterialTheme.typography.headlineSmall)
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
+                Text("逐字高亮", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 4.dp))
                 LyricAnimationMode.entries.forEach { mode ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .clickable {
                                 onUpdate { it.copy(lyricAnimationMode = mode) }
                                 showHighlightSheet = false
-                            }
-                            .padding(vertical = 12.dp),
+                            },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(
@@ -1539,7 +1539,7 @@ private fun LyricQuickSettings(
                         Text(
                             if (mode == LyricAnimationMode.AUTO) "自动" else "关闭",
                             style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(start = 12.dp),
+                            modifier = Modifier.padding(start = 8.dp),
                         )
                     }
                 }

@@ -42,17 +42,17 @@ fun AddToPlaylistSheet(
     Column(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 320.dp, max = 620.dp)
+            .heightIn(max = 620.dp)
             .verticalScroll(rememberScrollState())
-            .padding(bottom = 18.dp),
+            .padding(bottom = 16.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AlbumArtwork(song.accent, Modifier.size(56.dp), artworkUrl = song.artworkUrl)
-            Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                Text("添加到歌单", style = MaterialTheme.typography.headlineSmall)
+            AlbumArtwork(song.accent, Modifier.size(72.dp), artworkUrl = song.artworkUrl)
+            Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                Text("添加到歌单", style = MaterialTheme.typography.titleLarge)
                 Text(
                     song.title,
                     style = MaterialTheme.typography.bodyMedium,
@@ -67,7 +67,7 @@ fun AddToPlaylistSheet(
         when {
             !isLoggedIn -> {
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(
@@ -94,7 +94,7 @@ fun AddToPlaylistSheet(
                 Text(
                     "还没有歌单",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
                 )
             }
             else -> playlists.forEach { playlist ->
@@ -107,7 +107,7 @@ fun AddToPlaylistSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     PlaylistArtwork(playlist, Modifier.size(52.dp))
-                    Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                    Column(Modifier.weight(1f).padding(start = 16.dp)) {
                         Text(
                             playlist.title,
                             style = MaterialTheme.typography.titleMedium,

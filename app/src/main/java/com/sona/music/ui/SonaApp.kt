@@ -2,14 +2,16 @@ package com.sona.music.ui
 
 import android.content.Intent
 import android.util.Log
-import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Spring
@@ -20,11 +22,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -42,15 +46,19 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,14 +69,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sona.music.data.KugouAuthExpiredException
 import com.sona.music.data.KugouDirectClient
+import com.sona.music.data.KugouArtistDetail
+import com.sona.music.data.ArtistSongSort
+import com.sona.music.data.PagedSongLoader
 import com.sona.music.data.OfflineContentRepository
 import com.sona.music.data.AudioEffectMode
 import com.sona.music.data.AudioQuality
@@ -79,6 +92,7 @@ import com.sona.music.data.ResolvedSongStream
 import com.sona.music.data.SessionExpiryBus
 import com.sona.music.data.SessionRepository
 import com.sona.music.data.SettingsRepository
+import com.sona.music.data.ThemeColorSource
 import com.sona.music.model.LyricLine
 import com.sona.music.model.Playlist
 import com.sona.music.model.Song
@@ -90,7 +104,9 @@ import com.sona.music.ui.components.QueueSheet
 import com.sona.music.ui.components.SonaLinearProgressIndicator
 import com.sona.music.ui.components.SongActionSheet
 import com.sona.music.ui.components.SongPropertiesDialog
+import com.sona.music.ui.screens.AlbumView
 import com.sona.music.ui.screens.CacheScreen
+import com.sona.music.ui.screens.CollectionTab
 import com.sona.music.ui.screens.HomeScreen
 import com.sona.music.ui.screens.HistoryScreen
 import com.sona.music.ui.screens.LoginScreen
@@ -99,13 +115,16 @@ import com.sona.music.ui.screens.PlayerScreen
 import com.sona.music.ui.screens.PlaylistDetailScreen
 import com.sona.music.ui.screens.RecommendKind
 import com.sona.music.ui.screens.RecommendScreen
+import com.sona.music.ui.screens.SearchCategory
 import com.sona.music.ui.screens.SearchScreen
 import com.sona.music.ui.screens.SettingsScreen
 import com.sona.music.ui.screens.SongCollectionKind
 import com.sona.music.ui.screens.SongCollectionScreen
 import com.sona.music.ui.theme.SonaTheme
+import com.sona.music.ui.theme.extractCoverSeedColor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.random.Random
@@ -114,6 +133,8 @@ import java.time.LocalDate
 private enum class OverlayScreen { NONE, MINE, SETTINGS, CACHE, LOGIN, PLAYER, PLAYLIST, SEARCH, ARTIST, ALBUM, HISTORY, RECOMMEND }
 private enum class PlaylistSort { ADDED_DATE, NAME, ARTIST, ALBUM, DURATION }
 private enum class SortDirection { ASC, DESC }
+
+private val LocalBottomBarHeight = compositionLocalOf { mutableIntStateOf(0) }
 private data class SongActionTarget(val song: Song, val source: List<Song>)
 private data class OverlaySnapshot(
     val screen: OverlayScreen,
@@ -122,6 +143,19 @@ private data class OverlaySnapshot(
     val searchQuery: String,
     val recommendKind: RecommendKind,
 )
+
+private const val MAX_VIP_CLAIM_ATTEMPTS_PER_DAY = 3
+
+/** Material 3 标准缓动：cubic-bezier(0.2, 0, 0, 1)。 */
+private val M3StandardEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+/** 共享轴 X（M3 shared axis）：进入 300ms、退出 190ms。 */
+private val M3SlideIn = tween<IntOffset>(durationMillis = 300, easing = M3StandardEasing)
+private val M3SlideOut = tween<IntOffset>(durationMillis = 190, easing = M3StandardEasing)
+private val M3EnterFade = tween<Float>(durationMillis = 300, easing = M3StandardEasing)
+private val M3ExitFade = tween<Float>(durationMillis = 190, easing = M3StandardEasing)
+private val M3FadeThroughOut = tween<Float>(durationMillis = 120, easing = M3StandardEasing)
+private val M3FadeThroughIn = tween<Float>(durationMillis = 240, delayMillis = 80, easing = M3StandardEasing)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -160,6 +194,9 @@ fun SonaApp(
     val systemNextRequestCount by SonaPlaybackService.nextRequestCount.collectAsStateWithLifecycle()
     val systemPreviousRequestCount by SonaPlaybackService.previousRequestCount.collectAsStateWithLifecycle()
     var showQueue by rememberSaveable { mutableStateOf(false) }
+    val snackHostState = remember { SnackbarHostState() }
+    val bottomBarHeightPx = remember { mutableIntStateOf(0) }
+    var coverSeedColor by remember { mutableStateOf<Int?>(null) }
     var playbackSourceLabel by rememberSaveable { mutableStateOf(if (restoredSongs.isNotEmpty()) "上次播放" else "当前播放队列") }
     var loggedIn by rememberSaveable { mutableStateOf(sessionRepository.session() != null) }
     var account by remember { mutableStateOf(sessionRepository.account()) }
@@ -184,6 +221,9 @@ fun SonaApp(
     var playlistSongs by remember { mutableStateOf(emptyList<Song>()) }
     var playlistLoading by remember { mutableStateOf(false) }
     var playlistError by remember { mutableStateOf<String?>(null) }
+    var playlistHasMore by remember { mutableStateOf(false) }
+    var playlistLoadingMore by remember { mutableStateOf(false) }
+    var playlistSearchQuery by rememberSaveable { mutableStateOf("") }
     var playlistReloadKey by rememberSaveable { mutableStateOf(0) }
     var playlistSortName by rememberSaveable { mutableStateOf(PlaylistSort.ADDED_DATE.name) }
     var playlistSortDirectionName by rememberSaveable { mutableStateOf(SortDirection.DESC.name) }
@@ -199,8 +239,22 @@ fun SonaApp(
     var collectionSongs by remember { mutableStateOf(emptyList<Song>()) }
     var collectionLoading by remember { mutableStateOf(false) }
     var collectionError by remember { mutableStateOf<String?>(null) }
+    var collectionHasMore by remember { mutableStateOf(false) }
+    var collectionLoadingMore by remember { mutableStateOf(false) }
+    var collectionSearchQuery by rememberSaveable { mutableStateOf("") }
+    var collectionTabName by rememberSaveable { mutableStateOf(CollectionTab.SONGS.name) }
+    var collectionAlbumViewName by rememberSaveable { mutableStateOf(AlbumView.GRID.name) }
+    var collectionAlbums by remember { mutableStateOf(emptyList<Song>()) }
+    var collectionAlbumsLoading by remember { mutableStateOf(false) }
+    var collectionAlbumsError by remember { mutableStateOf<String?>(null) }
+    var collectionSortName by rememberSaveable { mutableStateOf(ArtistSongSort.NEW.name) }
+    var collectionArtistDetail by remember { mutableStateOf<KugouArtistDetail?>(null) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var searchCategoryName by rememberSaveable { mutableStateOf(SearchCategory.SONGS.name) }
     var searchResults by remember { mutableStateOf(emptyList<Song>()) }
+    var searchAlbumResults by remember { mutableStateOf(emptyList<Song>()) }
+    var searchArtistResults by remember { mutableStateOf(emptyList<Song>()) }
+    var searchPlaylistResults by remember { mutableStateOf(emptyList<Playlist>()) }
     var searchLoading by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
     var lyrics by remember { mutableStateOf(emptyList<LyricLine>()) }
@@ -210,9 +264,11 @@ fun SonaApp(
     var handledNextRequestCount by remember { mutableStateOf(systemNextRequestCount) }
     var handledPreviousRequestCount by remember { mutableStateOf(systemPreviousRequestCount) }
     val overlayHistory = remember { mutableStateListOf<OverlaySnapshot>() }
+    var navForwards by remember { mutableStateOf(true) }
     val startupShuffleSeed = remember { System.nanoTime().toInt() }
     val overlay = runCatching { OverlayScreen.valueOf(overlayName) }.getOrDefault(OverlayScreen.NONE)
     val recommendKind = runCatching { RecommendKind.valueOf(recommendKindName) }.getOrDefault(RecommendKind.DAILY)
+    val searchCategory = runCatching { SearchCategory.valueOf(searchCategoryName) }.getOrDefault(SearchCategory.SONGS)
     val visibleOverlay = when {
         overlay == OverlayScreen.PLAYER -> OverlayScreen.NONE
         overlay == OverlayScreen.PLAYLIST && selectedPlaylist == null -> OverlayScreen.NONE
@@ -249,6 +305,15 @@ fun SonaApp(
             PlaylistSort.DURATION -> if (playlistSortDirection == SortDirection.DESC) historySongs.sortedByDescending { parseDurationForSort(it.duration) } else historySongs.sortedBy { parseDurationForSort(it.duration) }
         }
     }
+    val visiblePlaylistSongs = remember(sortedPlaylistSongs, playlistSearchQuery) {
+        filterByQuery(sortedPlaylistSongs, playlistSearchQuery)
+    }
+    val visibleCollectionSongs = remember(collectionSongs, collectionSearchQuery) {
+        filterByQuery(collectionSongs, collectionSearchQuery)
+    }
+    val visibleCollectionAlbums = remember(collectionAlbums, collectionSearchQuery) {
+        filterByQuery(collectionAlbums, collectionSearchQuery)
+    }
 
     fun currentOverlaySnapshot() = OverlaySnapshot(
         screen = visibleOverlay,
@@ -266,6 +331,7 @@ fun SonaApp(
     ) {
         if (overlayHistory.size >= 80) overlayHistory.removeAt(0)
         overlayHistory.add(currentOverlaySnapshot())
+        navForwards = true
         when (target) {
             OverlayScreen.PLAYLIST -> selectedPlaylist = playlist
             OverlayScreen.ARTIST,
@@ -278,6 +344,7 @@ fun SonaApp(
     }
 
     fun navigateBack() {
+        navForwards = false
         if (overlayHistory.isEmpty()) {
             overlayName = OverlayScreen.NONE.name
             return
@@ -288,6 +355,10 @@ fun SonaApp(
         searchQuery = previous.searchQuery
         recommendKindName = previous.recommendKind.name
         overlayName = previous.screen.name
+    }
+
+    fun snack(message: String) {
+        scope.launch { snackHostState.showSnackbar(message) }
     }
 
     fun persistQueue() {
@@ -357,11 +428,21 @@ fun SonaApp(
     }
 
     LaunchedEffect(playbackError) {
-        playbackError?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+        playbackError?.let { snack(it) }
     }
 
     LaunchedEffect(Unit) {
-        SessionExpiryBus.tick.collect { showAuthExpiredDialog = true }
+        SessionExpiryBus.tick.collect { if (it > 0L) showAuthExpiredDialog = true }
+    }
+
+    LaunchedEffect(currentSong?.artworkUrl, settings.themeColorSource) {
+        if (settings.themeColorSource != ThemeColorSource.COVER) return@LaunchedEffect
+        val url = currentSong?.artworkUrl ?: return@LaunchedEffect
+        Log.e("CoverTheme", "effect: extracting $url")
+        extractCoverSeedColor(context, url)?.let {
+            Log.e("CoverTheme", "effect: seed=#${Integer.toHexString(it)}")
+            coverSeedColor = it
+        }
     }
 
     LaunchedEffect(loggedIn, userLibraryReloadKey) {
@@ -406,15 +487,22 @@ fun SonaApp(
     LaunchedEffect(loggedIn, settings.autoClaimVip) {
         val today = LocalDate.now().toString()
         val userId = sessionRepository.session()?.userId
-        if (!loggedIn || !settings.autoClaimVip || settingsRepository.lastVipClaimDate(userId) == today) {
-            return@LaunchedEffect
+        if (!loggedIn || !settings.autoClaimVip) return@LaunchedEffect
+        if (settingsRepository.lastVipClaimDate(userId) == today) return@LaunchedEffect
+        val attemptsToday = if (settingsRepository.vipClaimAttemptDate(userId) == today) {
+            settingsRepository.vipClaimAttemptCount(userId)
+        } else {
+            0
         }
+        if (attemptsToday >= MAX_VIP_CLAIM_ATTEMPTS_PER_DAY) return@LaunchedEffect
+        settingsRepository.recordVipClaimAttempt(today, userId)
         runCatching { kugouClient.claimDailyVip(today) }
             .onSuccess {
                 settingsRepository.setLastVipClaimDate(today, userId)
+                settingsRepository.clearVipClaimAttempt(userId)
                 userLibraryReloadKey++
             }
-            .onFailure { Log.w("SonaVip", "automatic daily VIP claim failed", it) }
+            .onFailure { Log.e("SonaVip", "daily VIP claim failed: ${it.message}") }
     }
 
     LaunchedEffect(loggedIn, homeReloadKey) {
@@ -464,35 +552,104 @@ fun SonaApp(
         playlistSongs = cachedSongs.orEmpty()
         playlistLoading = cachedSongs == null
         playlistError = null
-        val result = runCatching { kugouClient.loadPlaylistSongs(playlist) }
-        result.getOrNull()?.let { songs ->
-            playlistSongs = songs
+        playlistHasMore = false
+        playlistLoadingMore = false
+        val loader = PagedSongLoader(
+            fetchPage = { page, pageSize -> kugouClient.loadPlaylistSongPage(playlist, page, pageSize) },
+            pageSize = 200,
+            onPageLoaded = { snapshot, phase, error ->
+                playlistSongs = snapshot
+                playlistHasMore = phase == PagedSongLoader.Phase.FIRST || phase == PagedSongLoader.Phase.REMAINING
+                playlistLoadingMore = phase == PagedSongLoader.Phase.REMAINING
+                if (phase == PagedSongLoader.Phase.FIRST) playlistLoading = false
+                if (phase == PagedSongLoader.Phase.FAILED && snapshot.isEmpty()) {
+                    playlistError = error?.message ?: "歌单加载失败"
+                }
+            },
+        )
+        loader.run()
+        playlistLoading = false
+        playlistHasMore = false
+        playlistLoadingMore = false
+        if (loader.completed && playlistSongs.isNotEmpty()) {
             withContext(Dispatchers.IO) {
-                offlineContentRepository.savePlaylistSongs(userId, playlist, songs)
+                offlineContentRepository.savePlaylistSongs(userId, playlist, playlistSongs)
             }
         }
-        if (result.isFailure && cachedSongs == null) {
-            playlistError = result.exceptionOrNull()?.message ?: "歌单加载失败"
-        }
-        playlistLoading = false
     }
 
-    LaunchedEffect(overlayName, collectionSeedSong?.id) {
+    LaunchedEffect(overlayName, collectionSeedSong?.id, collectionSortName) {
         val seed = collectionSeedSong ?: return@LaunchedEffect
         val kind = when (overlay) {
             OverlayScreen.ARTIST -> SongCollectionKind.ARTIST
             OverlayScreen.ALBUM -> SongCollectionKind.ALBUM
             else -> return@LaunchedEffect
         }
+        val sort = runCatching { ArtistSongSort.valueOf(collectionSortName) }.getOrDefault(ArtistSongSort.NEW)
         collectionLoading = true
         collectionError = null
         collectionSongs = emptyList()
-        runCatching {
-            if (kind == SongCollectionKind.ARTIST) kugouClient.loadArtistSongs(seed)
-            else kugouClient.loadAlbumSongs(seed)
-        }.onSuccess { collectionSongs = it }
-            .onFailure { collectionError = it.message ?: "Songs load failed" }
+        collectionHasMore = false
+        collectionLoadingMore = false
+        coroutineScope {
+            launch {
+                collectionArtistDetail = if (kind == SongCollectionKind.ARTIST && seed.artistId > 0) {
+                    runCatching { kugouClient.loadArtistDetail(seed.artistId) }.getOrNull()
+                } else {
+                    null
+                }
+            }
+            val loader = PagedSongLoader(
+                fetchPage = { page, pageSize ->
+                    if (kind == SongCollectionKind.ARTIST) {
+                        kugouClient.loadArtistSongPage(seed, page, pageSize, sort)
+                    } else {
+                        kugouClient.loadAlbumSongPage(seed, page, pageSize)
+                    }
+                },
+                pageSize = if (kind == SongCollectionKind.ARTIST) 200 else 30,
+                onPageLoaded = { snapshot, phase, error ->
+                    collectionSongs = snapshot
+                    collectionHasMore = phase == PagedSongLoader.Phase.FIRST || phase == PagedSongLoader.Phase.REMAINING
+                    collectionLoadingMore = phase == PagedSongLoader.Phase.REMAINING
+                    if (phase == PagedSongLoader.Phase.FIRST) collectionLoading = false
+                    if (phase == PagedSongLoader.Phase.FAILED && snapshot.isEmpty()) {
+                        collectionError = error?.message ?: "Songs load failed"
+                    }
+                },
+            )
+            loader.run()
+        }
         collectionLoading = false
+        collectionHasMore = false
+        collectionLoadingMore = false
+    }
+
+    val collectionTab = runCatching { CollectionTab.valueOf(collectionTabName) }.getOrDefault(CollectionTab.SONGS)
+    val collectionAlbumView = runCatching { AlbumView.valueOf(collectionAlbumViewName) }.getOrDefault(AlbumView.GRID)
+
+    LaunchedEffect(overlayName, collectionSeedSong?.id, collectionTabName) {
+        if (collectionTab != CollectionTab.ALBUMS) return@LaunchedEffect
+        if (overlay != OverlayScreen.ARTIST) return@LaunchedEffect
+        val seed = collectionSeedSong ?: return@LaunchedEffect
+        if (collectionAlbums.isNotEmpty() || collectionAlbumsLoading) return@LaunchedEffect
+        collectionAlbumsLoading = true
+        collectionAlbumsError = null
+        val all = mutableListOf<Song>()
+        var page = 1
+        var more = true
+        while (more && page <= 10) {
+            val albumPage = runCatching { kugouClient.loadArtistAlbumPage(seed, page) }
+                .getOrElse { cause ->
+                    if (all.isEmpty()) collectionAlbumsError = cause.message ?: "专辑加载失败"
+                    null
+                } ?: break
+            all += albumPage.songs
+            more = albumPage.hasMore
+            page += 1
+        }
+        collectionAlbums = all
+        collectionAlbumsLoading = false
     }
 
     LaunchedEffect(currentSong?.id) {
@@ -511,6 +668,9 @@ fun SonaApp(
         searchQuery = clean
         if (clean.isBlank()) {
             searchResults = emptyList()
+            searchAlbumResults = emptyList()
+            searchArtistResults = emptyList()
+            searchPlaylistResults = emptyList()
             searchError = null
             return
         }
@@ -520,32 +680,34 @@ fun SonaApp(
         if (vipClaiming) return
         vipClaiming = true
         scope.launch {
-            runCatching { kugouClient.claimDailyVip(LocalDate.now().toString()) }
+            val today = LocalDate.now().toString()
+            val userId = sessionRepository.session()?.userId
+            settingsRepository.recordVipClaimAttempt(today, userId)
+            runCatching { kugouClient.claimDailyVip(today) }
                 .onSuccess { message ->
-                    settingsRepository.setLastVipClaimDate(
-                        LocalDate.now().toString(),
-                        sessionRepository.session()?.userId,
-                    )
-                    Toast.makeText(context, message.ifBlank { "VIP claimed" }, Toast.LENGTH_SHORT).show()
+                    settingsRepository.setLastVipClaimDate(today, userId)
+                    settingsRepository.clearVipClaimAttempt(userId)
+                    snack(message.ifBlank { "VIP claimed" })
                     userLibraryReloadKey++
                 }
                 .onFailure { error ->
                     val message = error.message.orEmpty()
-                    Toast.makeText(
-                        context,
+                    snack(
                         if (message.contains("claimed", true) || message.contains("repeat", true)) "VIP already claimed" else message.ifBlank { "VIP claim failed" },
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    )
                 }
             vipClaiming = false
         }
     }
 
-    LaunchedEffect(overlayName, searchQuery) {
+    LaunchedEffect(overlayName, searchQuery, searchCategoryName) {
         if (overlay != OverlayScreen.SEARCH) return@LaunchedEffect
         val clean = searchQuery.trim()
         if (clean.isBlank()) {
             searchResults = emptyList()
+            searchAlbumResults = emptyList()
+            searchArtistResults = emptyList()
+            searchPlaylistResults = emptyList()
             searchError = null
             searchLoading = false
             return@LaunchedEffect
@@ -553,8 +715,14 @@ fun SonaApp(
         delay(450)
         searchLoading = true
         searchError = null
-        runCatching { kugouClient.searchSongs(clean) }
-            .onSuccess { searchResults = it }
+        runCatching {
+            when (searchCategory) {
+                SearchCategory.SONGS -> searchResults = kugouClient.searchSongs(clean)
+                SearchCategory.PLAYLISTS -> searchPlaylistResults = kugouClient.searchPlaylistResults(clean)
+                SearchCategory.ALBUMS -> searchAlbumResults = kugouClient.searchAlbumResults(clean)
+                SearchCategory.ARTISTS -> searchArtistResults = kugouClient.searchArtistResults(clean)
+            }
+        }
             .onFailure { searchError = it.message ?: "Search failed" }
         searchLoading = false
     }
@@ -646,11 +814,9 @@ fun SonaApp(
                     client = kugouClient,
                 )
             } else {
-                Toast.makeText(
-                    context,
+                snack(
                     if (resolveAuthExpired) "登录已过期，请重新登录" else "网络不可用，且此歌曲没有完整缓存",
-                    Toast.LENGTH_SHORT,
-                ).show()
+                )
             }
         }
     }
@@ -662,25 +828,25 @@ fun SonaApp(
     fun playNext(song: Song) {
         val clean = sanitizeSongMetadata(song)
         if (currentSong?.id == clean.id) {
-            Toast.makeText(context, "Already playing", Toast.LENGTH_SHORT).show()
+            snack("Already playing")
             return
         }
         queue.indexOfFirst { it.id == clean.id }.takeIf { it >= 0 }?.let(queue::removeAt)
         val currentIndex = queue.indexOfFirst { it.id == currentSong?.id }
         queue.add(if (currentIndex >= 0) currentIndex + 1 else queue.size, clean)
         persistQueue()
-        Toast.makeText(context, "Added to play next", Toast.LENGTH_SHORT).show()
+        snack("Added to play next")
     }
 
     fun addToQueue(song: Song) {
         val clean = sanitizeSongMetadata(song)
         if (queue.any { it.id == clean.id }) {
-            Toast.makeText(context, "Already in queue", Toast.LENGTH_SHORT).show()
+            snack("Already in queue")
             return
         }
         queue.add(clean)
         persistQueue()
-        Toast.makeText(context, "Added to queue", Toast.LENGTH_SHORT).show()
+        snack("Added to queue")
     }
 
     fun addSongToPlaylist(song: Song, playlist: Playlist) {
@@ -703,7 +869,7 @@ fun SonaApp(
                     }
                 }
             }.getOrNull()
-            Toast.makeText(context, message ?: "添加到歌单失败，请稍后重试", Toast.LENGTH_SHORT).show()
+            snack(message ?: "添加到歌单失败，请稍后重试")
             addPlaylistLoading = false
             addPlaylistPendingId = null
             if (message != null) addPlaylistSong = null
@@ -729,9 +895,23 @@ fun SonaApp(
         val cleanSong = sanitizeSongMetadata(song)
         collectionSongs = emptyList()
         collectionError = null
+        collectionHasMore = false
+        collectionLoadingMore = false
+        collectionSearchQuery = ""
+        collectionArtistDetail = null
+        collectionTabName = CollectionTab.SONGS.name
+        collectionAlbumViewName = AlbumView.GRID.name
+        collectionAlbums = emptyList()
+        collectionAlbumsLoading = false
+        collectionAlbumsError = null
         actionTarget = null
         artistChoiceSong = null
         navigateTo(target, seedSong = cleanSong)
+    }
+
+    fun openPlaylist(playlist: Playlist) {
+        playlistSearchQuery = ""
+        navigateTo(OverlayScreen.PLAYLIST, playlist = playlist)
     }
 
     fun openArtist(song: Song) {
@@ -814,11 +994,29 @@ fun SonaApp(
         }
     }
 
-    SonaTheme(settings) {
-        CompositionLocalProvider(LocalWavyProgress provides settings.wavyProgress) {
+    SonaTheme(settings, coverSeedColor) {
+        CompositionLocalProvider(
+            LocalWavyProgress provides settings.wavyProgress,
+            LocalBottomBarHeight provides bottomBarHeightPx,
+        ) {
         AnimatedContent(
             targetState = visibleOverlay,
-            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+            transitionSpec = {
+                val fromHome = initialState == OverlayScreen.NONE || initialState == OverlayScreen.MINE
+                val toHome = targetState == OverlayScreen.NONE || targetState == OverlayScreen.MINE
+                if (fromHome && toHome) {
+                    // 顶层目的地（首页 ↔ 我的）：M3 fade-through，先退后进
+                    fadeIn(M3FadeThroughIn) togetherWith fadeOut(M3FadeThroughOut)
+                } else if (navForwards) {
+                    // 进详情：M3 shared axis X，新页面从右进入，旧页面左移退出
+                    (slideInHorizontally(M3SlideIn) { it / 4 } + fadeIn(M3EnterFade)) togetherWith
+                        (slideOutHorizontally(M3SlideOut) { -it / 5 } + fadeOut(M3ExitFade))
+                } else {
+                    // 返回：方向镜像
+                    (slideInHorizontally(M3SlideIn) { -it / 4 } + fadeIn(M3EnterFade)) togetherWith
+                        (slideOutHorizontally(M3SlideOut) { it / 5 } + fadeOut(M3ExitFade))
+                }
+            },
             label = "sonaScreen",
         ) { targetOverlay ->
         when (targetOverlay) {
@@ -849,7 +1047,7 @@ fun SonaApp(
                         userPlaylists = emptyList()
                         historyCount = 0
                         historySongs = emptyList()
-                        Toast.makeText(context, "已退出登录", Toast.LENGTH_SHORT).show()
+                        snack("已退出登录")
                     },
                     onClaimVip = ::claimVip,
                     vipClaiming = vipClaiming,
@@ -861,7 +1059,7 @@ fun SonaApp(
                         navigateTo(OverlayScreen.HISTORY)
                     },
                     onOpenPlaylist = {
-                        navigateTo(OverlayScreen.PLAYLIST, playlist = it)
+                        openPlaylist(it)
                     },
                 )
             }
@@ -901,6 +1099,7 @@ fun SonaApp(
                 client = kugouClient,
                 onBack = ::navigateBack,
                 onLogin = {
+                    SessionExpiryBus.reset()
                     loggedIn = true
                     account = sessionRepository.account()
                     navigateBack()
@@ -921,14 +1120,19 @@ fun SonaApp(
                 ) {
                     PlaylistDetailScreen(
                         playlist = playlist,
-                        songs = sortedPlaylistSongs,
+                        songs = visiblePlaylistSongs,
                         isLoading = playlistLoading,
                         error = playlistError,
+                        isLoadingMore = playlistLoadingMore,
+                        hasMore = playlistHasMore,
                         sortLabel = playlistSort.labelFor(playlistSortDirection),
+                        currentSongId = currentSong?.id,
+                        searchQuery = playlistSearchQuery,
+                        onSearchQueryChange = { playlistSearchQuery = it },
                         onBack = ::navigateBack,
-                        onPlaySong = { play(it, sortedPlaylistSongs, "${playlist.title}（歌单）") },
-                        onMoreSong = { showSongActions(it, sortedPlaylistSongs) },
-                        onPlayAll = { sortedPlaylistSongs.firstOrNull()?.let { song -> play(song, sortedPlaylistSongs, "${playlist.title}（歌单）") } },
+                        onPlaySong = { play(it, visiblePlaylistSongs, "${playlist.title}（歌单）") },
+                        onMoreSong = { showSongActions(it, visiblePlaylistSongs) },
+                        onPlayAll = { visiblePlaylistSongs.firstOrNull()?.let { song -> play(song, visiblePlaylistSongs, "${playlist.title}（歌单）") } },
                         onOpenSort = { showPlaylistSort = true },
                     )
                 }
@@ -947,14 +1151,22 @@ fun SonaApp(
             ) {
                 SearchScreen(
                     query = searchQuery,
+                    category = searchCategory,
                     results = searchResults,
+                    playlistResults = searchPlaylistResults,
+                    albumResults = searchAlbumResults,
+                    artistResults = searchArtistResults,
                     isLoading = searchLoading,
                     error = searchError,
                     onQueryChange = { searchQuery = it },
                     onSearch = ::search,
+                    onCategoryChange = { searchCategoryName = it.name },
                     onBack = ::navigateBack,
                     onPlaySong = { play(it, searchResults, "搜索：$searchQuery") },
                     onMoreSong = { showSongActions(it, searchResults) },
+                    onOpenPlaylist = { openPlaylist(it) },
+                    onOpenAlbum = { openCollection(it, OverlayScreen.ALBUM) },
+                    onOpenArtist = { openArtist(it) },
                 )
             }
             OverlayScreen.ARTIST,
@@ -974,23 +1186,38 @@ fun SonaApp(
                     SongCollectionScreen(
                         kind = if (targetOverlay == OverlayScreen.ARTIST) SongCollectionKind.ARTIST else SongCollectionKind.ALBUM,
                         seedSong = seed,
-                        songs = collectionSongs,
+                        songs = visibleCollectionSongs,
                         isLoading = collectionLoading,
                         error = collectionError,
+                        isLoadingMore = collectionLoadingMore,
+                        hasMore = collectionHasMore,
+                        currentSongId = currentSong?.id,
+                        songCount = collectionSongs.size,
+                        searchQuery = collectionSearchQuery,
+                        onSearchQueryChange = { collectionSearchQuery = it },
+                        tab = collectionTab,
+                        onTabChange = { collectionTabName = it.name },
+                        albums = visibleCollectionAlbums,
+                        albumsLoading = collectionAlbumsLoading,
+                        albumsError = collectionAlbumsError,
+                        albumCount = collectionArtistDetail?.albumCount?.takeIf { it > 0 } ?: collectionAlbums.size,
+                        albumView = collectionAlbumView,
+                        onAlbumViewChange = { collectionAlbumViewName = it.name },
+                        onOpenAlbum = { openCollection(it, OverlayScreen.ALBUM) },
                         onBack = ::navigateBack,
                         onPlaySong = {
                             play(
                                 it,
-                                collectionSongs,
+                                visibleCollectionSongs,
                                 if (targetOverlay == OverlayScreen.ARTIST) "${seed.artist}（艺术家）" else "${seed.album.ifBlank { "未知专辑" }}（专辑）",
                             )
                         },
-                        onMoreSong = { showSongActions(it, collectionSongs) },
+                        onMoreSong = { showSongActions(it, visibleCollectionSongs) },
                         onPlayAll = {
-                            collectionSongs.firstOrNull()?.let { song ->
+                            visibleCollectionSongs.firstOrNull()?.let { song ->
                                 play(
                                     song,
-                                    collectionSongs,
+                                    visibleCollectionSongs,
                                     if (targetOverlay == OverlayScreen.ARTIST) "${seed.artist}（艺术家）" else "${seed.album.ifBlank { "未知专辑" }}（专辑）",
                                 )
                             }
@@ -1075,7 +1302,7 @@ fun SonaApp(
                     onRefresh = { homeReloadKey++ },
                     onOpenSearch = { navigateTo(OverlayScreen.SEARCH) },
                     onOpenPlaylist = {
-                        navigateTo(OverlayScreen.PLAYLIST, playlist = it)
+                        openPlaylist(it)
                     },
                     onOpenProfile = { navigateTo(OverlayScreen.MINE) },
                     onOpenDailyRecommend = {
@@ -1163,7 +1390,7 @@ fun SonaApp(
                         },
                         onStartSleepTimer = { duration, finishCurrent ->
                             if (!SonaPlaybackService.startSleepTimer(duration, finishCurrent)) {
-                                Toast.makeText(context, "请先开始播放", Toast.LENGTH_SHORT).show()
+                                snack("请先开始播放")
                             }
                         },
                         onCancelSleepTimer = SonaPlaybackService::cancelSleepTimer,
@@ -1175,6 +1402,20 @@ fun SonaApp(
             }
         }
         }
+        }
+
+        Box(Modifier.fillMaxSize()) {
+            SnackbarHost(
+                hostState = snackHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(
+                        bottom = maxOf(
+                            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                            with(density) { bottomBarHeightPx.intValue.toDp() },
+                        ) + 12.dp,
+                    ),
+            )
         }
 
         if (showQueue && currentSong != null) {
@@ -1357,6 +1598,17 @@ private fun parseDurationForSort(value: String): Long {
     }
 }
 
+/** 详情页列表内搜索：匹配标题 / 歌手 / 专辑。 */
+private fun filterByQuery(songs: List<Song>, query: String): List<Song> {
+    val clean = query.trim()
+    if (clean.isEmpty()) return songs
+    return songs.filter { song ->
+        song.title.contains(clean, true) ||
+            song.artist.contains(clean, true) ||
+            song.album.contains(clean, true)
+    }
+}
+
 private fun splitArtistNames(value: String): List<String> =
     value
         .split(" / ", "/", "、", "，", ",", "&", " feat. ", " ft. ")
@@ -1372,18 +1624,17 @@ private fun ArtistChoiceSheet(
     onDismiss: () -> Unit,
 ) {
     val artists = splitArtistNames(song.artist)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Text("艺术家", style = MaterialTheme.typography.headlineSmall)
-        Spacer(Modifier.height(10.dp))
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text("艺术家", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 4.dp))
         artists.forEach { artist ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onSelect(artist) }
-                    .padding(vertical = 12.dp),
+                    .padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AlbumArtwork(song.accent, Modifier.size(56.dp), artworkUrl = song.artworkUrl)
+                AlbumArtwork(song.accent, Modifier.size(64.dp), artworkUrl = song.artworkUrl)
                 Text(
                     artist,
                     style = MaterialTheme.typography.titleLarge,
@@ -1394,7 +1645,7 @@ private fun ArtistChoiceSheet(
             }
         }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
             horizontalArrangement = Arrangement.End,
         ) {
             TextButton(onClick = onDismiss) { Text("取消") }
@@ -1413,25 +1664,25 @@ private fun PlaylistSortSheet(
     var pendingDirection by rememberSaveable { mutableStateOf(direction.name) }
     val currentSort = PlaylistSort.valueOf(pendingSort)
     val currentDirection = SortDirection.valueOf(pendingDirection)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Text("排序", style = MaterialTheme.typography.headlineSmall)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text("排序", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 4.dp))
         PlaylistSort.entries.forEach { sort ->
             Row(
-                modifier = Modifier.fillMaxWidth().clickable { pendingSort = sort.name }.padding(vertical = 14.dp),
+                modifier = Modifier.fillMaxWidth().clickable { pendingSort = sort.name }.padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(selected = currentSort == sort, onClick = { pendingSort = sort.name })
                 Text(sort.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 12.dp))
             }
         }
-        Spacer(Modifier.height(8.dp))
         Text(
             "顺序",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(top = 12.dp),
         )
         SingleChoiceSegmentedButtonRow(
-            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         ) {
             SortDirection.entries.forEachIndexed { index, item ->
                 SegmentedButton(
@@ -1447,10 +1698,10 @@ private fun PlaylistSortSheet(
             "默认按添加时间倒序排列，最新在前。",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(top = 14.dp, bottom = 8.dp),
+            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
         )
         Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
             horizontalArrangement = Arrangement.End,
         ) {
             TextButton(onClick = onDismiss) { Text("取消") }
@@ -1476,19 +1727,26 @@ private fun PlaybackChrome(
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            song?.let {
-                MiniPlayer(
-                    song = it,
-                    isPlaying = isPlaying,
-                    positionMs = positionMs,
-                    durationMs = durationMs,
-                    onOpen = onOpenPlayer,
-                    onBeginOpenDrag = onBeginOpenPlayerDrag,
-                    onDragOpen = onPlayerDrag,
-                    onEndOpenDrag = onEndOpenPlayerDrag,
-                    onToggle = onToggle,
-                    onQueue = onQueue,
-                )
+            val bottomBarHeight = LocalBottomBarHeight.current
+            Column(
+                modifier = Modifier.onGloballyPositioned {
+                    bottomBarHeight.intValue = it.size.height
+                },
+            ) {
+                song?.let {
+                    MiniPlayer(
+                        song = it,
+                        isPlaying = isPlaying,
+                        positionMs = positionMs,
+                        durationMs = durationMs,
+                        onOpen = onOpenPlayer,
+                        onBeginOpenDrag = onBeginOpenPlayerDrag,
+                        onDragOpen = onPlayerDrag,
+                        onEndOpenDrag = onEndOpenPlayerDrag,
+                        onToggle = onToggle,
+                        onQueue = onQueue,
+                    )
+                }
             }
         },
     ) { padding ->
@@ -1514,10 +1772,23 @@ private fun MiniPlayer(
     var verticalDrag by remember { mutableFloatStateOf(0f) }
     var dragStarted by remember { mutableStateOf(false) }
     Surface(
+        modifier = Modifier.navigationBarsPadding(),
         color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 3.dp,
     ) {
         Column {
+            Box(
+                modifier = Modifier.fillMaxWidth().height(16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                SonaLinearProgressIndicator(
+                    progress = {
+                        if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    wavy = isPlaying && LocalWavyProgress.current,
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1580,18 +1851,6 @@ private fun MiniPlayer(
             IconButton(onClick = onQueue) {
                 Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = "Queue")
             }
-            }
-            Box(
-                modifier = Modifier.fillMaxWidth().height(18.dp).padding(horizontal = 14.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                SonaLinearProgressIndicator(
-                    progress = {
-                        if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    wavy = isPlaying && LocalWavyProgress.current,
-                )
             }
         }
     }

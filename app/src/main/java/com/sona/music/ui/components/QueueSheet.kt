@@ -50,7 +50,7 @@ fun QueueSheet(
     val currentIndex = songs.indexOfFirst { it.id == currentSong.id }.coerceAtLeast(0)
     Column {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, bottom = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -90,12 +90,12 @@ fun QueueSheet(
                                 }
                             }
                         }
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AlbumArtwork(song.accent, Modifier.size(56.dp), artworkUrl = song.artworkUrl)
                     Column(
-                        modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                        modifier = Modifier.weight(1f).padding(start = 16.dp, end = 8.dp),
                     ) {
                         Text(
                             song.title,
@@ -119,7 +119,7 @@ fun QueueSheet(
                     )
                 }
             }
-            item { Spacer(Modifier.height(24.dp)) }
+            item { Spacer(Modifier.height(16.dp)) }
         }
     }
 }

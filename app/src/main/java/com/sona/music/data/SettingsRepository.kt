@@ -1,11 +1,17 @@
 package com.sona.music.data
 
 import android.content.Context
+import android.os.Build
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
+enum class ThemeColorSource(val label: String) {
+    MONET("莫奈"),
+    MANUAL("手动"),
+    COVER("封面"),
+}
 enum class LyricAnimationMode { AUTO, OFF }
 enum class PlaybackMode { SEQUENCE, LIST_LOOP, SINGLE_LOOP, SHUFFLE }
 enum class AudioQuality(val apiValue: String, val label: String) {
@@ -47,27 +53,27 @@ val AudioEffectMode.canGenerateFromOriginal: Boolean
         AudioEffectMode.DJ,
     )
 enum class SeedTheme(val argb: Long, val label: String) {
-    SKY(0xFF456179, "海空蓝"),
-    MINT(0xFF43665B, "薄荷绿"),
-    ROSE(0xFF81545D, "玫瑰红"),
-    VIOLET(0xFF67587A, "紫藤"),
-    JADE(0xFF2F6F68, "青玉"),
-    CYAN(0xFF176B75, "湖青"),
-    BLUE(0xFF345DA8, "晴蓝"),
-    INDIGO(0xFF5360A8, "靛蓝"),
-    GRAPE(0xFF7550A8, "葡萄紫"),
-    MAGENTA(0xFF98508A, "品红"),
-    CORAL(0xFFA6534A, "珊瑚"),
-    AMBER(0xFF8B6432, "琥珀"),
-    OLIVE(0xFF66722F, "橄榄"),
-    FOREST(0xFF3D6F3B, "森林"),
-    SLATE(0xFF58616D, "石板"),
-    CLAY(0xFF726055, "陶土"),
+    SKY(0xFF0B6BA8, "海空蓝"),
+    MINT(0xFF00997A, "薄荷绿"),
+    ROSE(0xFFC2185B, "玫瑰红"),
+    VIOLET(0xFF7B4DE0, "紫藤"),
+    JADE(0xFF0B8F73, "青玉"),
+    CYAN(0xFF00838F, "湖青"),
+    BLUE(0xFF2F63E0, "晴蓝"),
+    INDIGO(0xFF4A5BC9, "靛蓝"),
+    GRAPE(0xFF8B3FD1, "葡萄紫"),
+    MAGENTA(0xFFC9268C, "品红"),
+    CORAL(0xFFD9534F, "珊瑚"),
+    AMBER(0xFFC46B00, "琥珀"),
+    OLIVE(0xFF778500, "橄榄"),
+    FOREST(0xFF2F8F45, "森林"),
+    SLATE(0xFF4C6072, "石板"),
+    CLAY(0xFFA75F3F, "陶土"),
 }
 
 data class SonaSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val dynamicColor: Boolean = true,
+    val themeColorSource: ThemeColorSource = ThemeColorSource.MONET,
     val seedTheme: SeedTheme = SeedTheme.SKY,
     val cacheLimitMb: Int = 1024,
     val autoClaimVip: Boolean = true,
@@ -98,7 +104,8 @@ class SettingsRepository(context: Context) {
         _settings.value = next
         preferences.edit()
             .putString("theme_mode", next.themeMode.name)
-            .putBoolean("dynamic_color", next.dynamicColor)
+            .putString("theme_color_source", next.themeColorSource.name)
+            .putBoolean("dynamic_color", next.themeColorSource == ThemeColorSource.MONET)
             .putString("seed_theme", next.seedTheme.name)
             .putInt("cache_limit_mb", next.cacheLimitMb)
             .putBoolean("auto_claim_vip", next.autoClaimVip)
@@ -127,12 +134,47 @@ class SettingsRepository(context: Context) {
         preferences.edit().putString(vipClaimKey(userId), value).apply()
     }
 
+    fun vipClaimAttemptDate(userId: Long? = null): String? =
+        preferences.getString(vipClaimAttemptDateKey(userId), null)
+
+    fun vipClaimAttemptCount(userId: Long? = null): Int =
+        preferences.getInt(vipClaimAttemptCountKey(userId), 0)
+
+    /** Counted on every attempt, success or not, so a failing day cannot retry forever. */
+    fun recordVipClaimAttempt(date: String, userId: Long? = null) {
+        val count = if (vipClaimAttemptDate(userId) == date) vipClaimAttemptCount(userId) + 1 else 1
+        preferences.edit()
+            .putString(vipClaimAttemptDateKey(userId), date)
+            .putInt(vipClaimAttemptCountKey(userId), count)
+            .apply()
+    }
+
+    fun clearVipClaimAttempt(userId: Long? = null) {
+        preferences.edit()
+            .remove(vipClaimAttemptDateKey(userId))
+            .remove(vipClaimAttemptCountKey(userId))
+            .apply()
+    }
+
     private fun vipClaimKey(userId: Long?) =
         userId?.takeIf { it > 0 }?.let { "last_vip_claim_date_$it" } ?: "last_vip_claim_date"
 
+    private fun vipClaimAttemptDateKey(userId: Long?) =
+        userId?.takeIf { it > 0 }?.let { "vip_claim_attempt_date_$it" } ?: "vip_claim_attempt_date"
+
+    private fun vipClaimAttemptCountKey(userId: Long?) =
+        userId?.takeIf { it > 0 }?.let { "vip_claim_attempt_count_$it" } ?: "vip_claim_attempt_count"
+
     private fun load() = SonaSettings(
         themeMode = enumValueOrDefault(preferences.getString("theme_mode", null), ThemeMode.SYSTEM),
-        dynamicColor = preferences.getBoolean("dynamic_color", true),
+        themeColorSource = enumValueOrDefault(
+            preferences.getString("theme_color_source", null),
+            when {
+                !preferences.getBoolean("dynamic_color", true) -> ThemeColorSource.MANUAL
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> ThemeColorSource.MONET
+                else -> ThemeColorSource.MANUAL
+            },
+        ),
         seedTheme = enumValueOrDefault(preferences.getString("seed_theme", null), SeedTheme.SKY),
         cacheLimitMb = preferences.getInt("cache_limit_mb", 1024).coerceIn(256, 8192),
         autoClaimVip = preferences.getBoolean("auto_claim_vip", true),

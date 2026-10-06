@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -58,7 +59,7 @@ fun CacheScreen(
 
     LaunchedEffect(Unit) { usage = context.cacheUsage() }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
         TopAppBar(
             title = { Text("缓存管理") },
             navigationIcon = {
@@ -68,7 +69,7 @@ fun CacheScreen(
             },
         )
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Rounded.Storage, contentDescription = null)
@@ -106,8 +107,8 @@ fun CacheScreen(
                 }
             },
         )
-        HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("缓存上限", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 Text("${pendingLimit.toInt()} MB", color = MaterialTheme.colorScheme.primary)
@@ -137,7 +138,7 @@ fun CacheScreen(
 @Composable
 private fun CacheUsageRow(icon: ImageVector, title: String, bytes: Long, onClear: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))

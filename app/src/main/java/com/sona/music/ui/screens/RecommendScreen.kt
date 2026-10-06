@@ -66,7 +66,7 @@ fun RecommendScreen(
     ) {
         item {
             TopAppBar(
-                title = { Text(kind.title, style = MaterialTheme.typography.headlineMedium) },
+                title = { Text(kind.title, style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
@@ -83,7 +83,7 @@ fun RecommendScreen(
         }
         item {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 14.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RecommendCover(kind, Modifier.size(96.dp))
@@ -112,7 +112,7 @@ fun RecommendScreen(
         when {
             !isLoggedIn -> item {
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 34.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 34.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text("请先登录酷狗账号", style = MaterialTheme.typography.titleMedium)
@@ -134,7 +134,7 @@ fun RecommendScreen(
             }
             songs.isEmpty() -> item {
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 34.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 34.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(error ?: "${kind.title}暂无内容", style = MaterialTheme.typography.titleMedium)
@@ -150,13 +150,12 @@ fun RecommendScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 4.dp),
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Button(
                             onClick = onPlayAll,
-                            shape = RoundedCornerShape(22.dp),
-                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         ) {
                             Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                             Text("播放全部", modifier = Modifier.padding(start = 6.dp))
@@ -183,9 +182,16 @@ fun RecommendScreen(
 @Composable
 private fun RecommendCover(kind: RecommendKind, modifier: Modifier = Modifier) {
     val colors = when (kind) {
-        RecommendKind.DAILY -> listOf(Color(0xFF5B8DEF), Color(0xFF7C5CFC))
-        RecommendKind.PERSONAL_FM -> listOf(Color(0xFF22B8A6), Color(0xFF3D7DFF))
+        RecommendKind.DAILY -> listOf(
+            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.tertiaryContainer,
+        )
+        RecommendKind.PERSONAL_FM -> listOf(
+            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.secondaryContainer,
+        )
     }
+    val contentColor = MaterialTheme.colorScheme.onPrimaryContainer
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
@@ -195,14 +201,14 @@ private fun RecommendCover(kind: RecommendKind, modifier: Modifier = Modifier) {
         when (kind) {
             RecommendKind.DAILY -> Text(
                 text = LocalDate.now().dayOfMonth.toString(),
-                color = Color.White,
+                color = contentColor,
                 style = MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.Bold,
             )
             RecommendKind.PERSONAL_FM -> Icon(
                 Icons.Rounded.GraphicEq,
                 contentDescription = null,
-                tint = Color.White.copy(alpha = 0.92f),
+                tint = contentColor,
                 modifier = Modifier.size(44.dp),
             )
         }
