@@ -30,11 +30,7 @@ import kotlin.math.pow
 
 @Composable
 fun SonaTheme(settings: SonaSettings, coverSeedColor: Int? = null, content: @Composable () -> Unit) {
-    val dark = when (settings.themeMode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-    }
+    val dark = isSonaDarkTheme(settings)
     val context = LocalContext.current
     val view = LocalView.current
     val colors = when {
@@ -104,11 +100,22 @@ private fun animateColorScheme(target: ColorScheme): ColorScheme {
 private fun seedScheme(seed: SeedTheme, dark: Boolean): ColorScheme =
     m3ColorScheme(Color(seed.argb), dark)
 
+/** 当前是否处于暗色主题，播放页等局部换肤处需要与全局一致的判断。 */
+@Composable
+fun isSonaDarkTheme(settings: SonaSettings): Boolean = when (settings.themeMode) {
+    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    ThemeMode.LIGHT -> false
+    ThemeMode.DARK -> true
+}
+
 /**
- * 以种子色生成 Material 3（与系统“莫奈取色”一致）色调体系配色。
- * 所有角色严格按 M3 tone 表取值：primary 40/80、container 90/30、neutral 99/6 …
+ * 由单个种子色生成一整套 Material 3 配色。
+ *
+ * 与 coriander_player 的 `ColorScheme.fromImageProvider` 思路一致：不是只取一个主色，
+ * 而是让 primary/secondary/tertiary/neutral 全部由种子色派生，亮暗各一套。
+ * 播放页用它把整页换成"当前封面"的配色（见 PlayerBackdrop）。
  */
-private fun m3ColorScheme(seed: Color, dark: Boolean): ColorScheme {
+internal fun m3ColorScheme(seed: Color, dark: Boolean): ColorScheme {
     val hsl = rgbToHsl(seed.red, seed.green, seed.blue)
     val hue = hsl[0]
     val chroma = hsl[1].coerceIn(0.36f, 0.90f)

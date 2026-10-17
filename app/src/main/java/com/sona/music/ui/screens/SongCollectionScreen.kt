@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material3.Button
@@ -49,6 +50,9 @@ import com.sona.music.ui.components.SongListSearchField
 
 enum class SongCollectionKind { ARTIST, ALBUM }
 
+/** 「歌曲 / 专辑」分区标题行的固定高度：两个 Tab 共用，切 Tab 时布局不跳。 */
+private val CollectionSectionHeight = 56.dp
+
 /** 歌手页 Tab：歌曲 / 专辑。 */
 enum class CollectionTab { SONGS, ALBUMS }
 
@@ -78,12 +82,14 @@ fun SongCollectionScreen(
     albumView: AlbumView = AlbumView.GRID,
     onAlbumViewChange: (AlbumView) -> Unit = {},
     onOpenAlbum: (Song) -> Unit = {},
+    headerArtworkUrl: String? = null,
     onBack: () -> Unit,
     onPlaySong: (Song) -> Unit,
     onMoreSong: (Song) -> Unit,
     onPlayAll: () -> Unit,
 ) {
     val title = if (kind == SongCollectionKind.ARTIST) seedSong.artist else seedSong.album.ifBlank { "未知专辑" }
+    val isArtist = kind == SongCollectionKind.ARTIST
     val albumArtist = seedSong.albumArtist.ifBlank { seedSong.artist.takeIf { kind == SongCollectionKind.ALBUM }.orEmpty() }
         .ifBlank { songs.firstOrNull { it.albumArtist.isNotBlank() }?.albumArtist.orEmpty() }
     val releaseDate = seedSong.releaseDate.takeUnless { it.isBlank() || it == "0" }
@@ -91,9 +97,10 @@ fun SongCollectionScreen(
     val albumDescription = seedSong.albumDescription.ifBlank {
         songs.firstOrNull { it.albumDescription.isNotBlank() }?.albumDescription.orEmpty()
     }
-    val albumArtworkUrl = seedSong.artworkUrl ?: songs.firstOrNull { !it.artworkUrl.isNullOrBlank() }?.artworkUrl
+    val artworkFallback = seedSong.artworkUrl ?: songs.firstOrNull { !it.artworkUrl.isNullOrBlank() }?.artworkUrl
+    // 歌手页优先用歌手自定义头像（歌手详情接口的 sizable_avatar），而不是随机一首歌的专辑封面。
+    val albumArtworkUrl = if (isArtist) headerArtworkUrl ?: artworkFallback else artworkFallback
     val totalDuration = totalDurationLabel(songs)
-    val isArtist = kind == SongCollectionKind.ARTIST
     val showAlbums = isArtist && tab == CollectionTab.ALBUMS
     val subtitle = when {
         isLoading -> "正在从酷狗加载"
@@ -101,7 +108,11 @@ fun SongCollectionScreen(
         isArtist -> songCount.takeIf { it > 0 }?.let { "$it 首歌曲" }.orEmpty()
         else -> albumArtist
     }
-    val listState = rememberLazyListState()
+    // 歌曲 / 专辑 各自持有滚动状态：共用一个 listState 时切换 Tab 会把上一个 Tab 的
+    // 滚动偏移套到新内容上，标题、吸顶列头一起错位。
+    val songsListState = rememberLazyListState()
+    val albumsListState = rememberLazyListState()
+    val listState = if (showAlbums) albumsListState else songsListState
     val background = MaterialTheme.colorScheme.background
     val screenWidth = LocalConfiguration.current.screenWidthDp
     val albumColumns = (((screenWidth - 32) / 180).coerceAtLeast(2)).coerceAtMost(5)
@@ -185,7 +196,7 @@ fun SongCollectionScreen(
                     ImmersiveCoverHeader(
                         artworkUrl = albumArtworkUrl,
                         fallbackColor = seedSong.accent,
-                        fallbackIcon = Icons.Rounded.Album,
+                        fallbackIcon = if (isArtist) Icons.Rounded.Person else Icons.Rounded.Album,
                         listState = listState,
                     ) {
                         Text(
@@ -246,12 +257,25 @@ fun SongCollectionScreen(
                             }
                         }
                     }
-                    if (showAlbums) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("专辑", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    // 「歌曲」与「专辑」两栏用同一行结构 + 固定高度：
+                    // 之前一个是纯 Text、一个是带 IconButton 的 Row，高度差十几 dp，
+                    // 切 Tab 时整块内容会上下跳。
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp, bottom = 8.dp)
+                            .height(CollectionSectionHeight)
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (showAlbums) "专辑" else "歌曲",
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (showAlbums) {
                             if (albumCount > 0) {
                                 Text(
                                     "共 $albumCount 张",
@@ -270,12 +294,6 @@ fun SongCollectionScreen(
                                 )
                             }
                         }
-                    } else {
-                        Text(
-                            text = "歌曲",
-                            style = MaterialTheme.typography.titleLarge,
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
-                        )
                     }
                 }
             },

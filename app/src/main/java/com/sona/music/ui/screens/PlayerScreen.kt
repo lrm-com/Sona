@@ -82,6 +82,9 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import com.sona.music.ui.theme.SonaTypography
+import com.sona.music.ui.theme.isSonaDarkTheme
+import com.sona.music.ui.theme.m3ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
@@ -110,7 +113,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import com.sona.music.ui.components.detailArtworkUrl
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -177,6 +186,7 @@ fun PlayerScreen(
     BackHandler(onBack = onClose)
     PlayerBackdrop(
         song = song,
+        settings = settings,
         modifier = Modifier,
     ) {
         val immersive = settings.immersivePlayer
@@ -407,27 +417,62 @@ private fun PlayerOverlayControls(
 }
 
 @Composable
-private fun PlayerBackdrop(song: Song, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+private fun PlayerBackdrop(
+    song: Song,
+    settings: SonaSettings,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val background = MaterialTheme.colorScheme.background
+    val accent = Color(song.accent)
+    val dark = isSonaDarkTheme(settings)
+    // 与 coriander_player 一致：整页配色（含标题/副标题/控件文字色）由当前封面派生，
+    // 而不是沿用全局 onSurface —— 换封面时页面观感随之改变。
+    // 不在主题设置里强制开启 COVER 时，也能让播放页跟着封面走。
+    val coverScheme = remember(song.accent, dark) { m3ColorScheme(accent, dark) }
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(background),
     ) {
-        AlbumArtwork(
-            accent = song.accent,
-            modifier = Modifier
-                .fillMaxSize()
-                .blur(48.dp)
-                .alpha(0.06f),
-            iconScale = 0.72f,
-            artworkUrl = song.artworkUrl,
+        // 封面极小尺寸重采样后放大铺满，产生柔和模糊（全版本一致，
+        // 不用 Modifier.blur——它在 Android 11 及以下失效）。
+        AsyncImage(
+            model = ImageRequest.Builder(LocalContext.current)
+                .data(detailArtworkUrl(song.artworkUrl))
+                .size(24)
+                .crossfade(false)
+                .build(),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().alpha(0.55f),
         )
+        // 主色染色：统一成封面色系，向下淡入背景色，替代生硬的纯色覆盖。
         Box(
-            Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.90f)),
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0f to accent.copy(alpha = 0.42f),
+                    0.45f to accent.copy(alpha = 0.58f),
+                    1f to background,
+                ),
+            ),
         )
-        content()
+        // 顶部再压一层背景色，保证状态栏/标题区文字对比度。
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0f to background.copy(alpha = 0.55f),
+                    0.28f to Color.Transparent,
+                ),
+            ),
+        )
+        // 把封面派生的配色注入播放页；背景仍用全局 background，
+        // 避免整页被单一色调淹没。
+        MaterialTheme(
+            colorScheme = coverScheme.copy(background = background, surface = background),
+            typography = SonaTypography,
+            content = content,
+        )
     }
 }
 
@@ -496,6 +541,7 @@ private fun NowPlayingPage(
                     modifier = Modifier.fillMaxSize(),
                     iconScale = 0.52f,
                     artworkUrl = song.artworkUrl,
+                    clipCorners = false,
                 )
             }
             Column(

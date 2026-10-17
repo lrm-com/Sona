@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
@@ -48,6 +49,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import androidx.compose.ui.platform.LocalContext
 import com.sona.music.model.Playlist
 import com.sona.music.model.PlaylistKind
 import com.sona.music.model.Song
@@ -58,10 +61,13 @@ fun AlbumArtwork(
     modifier: Modifier = Modifier,
     iconScale: Float = 0.42f,
     artworkUrl: String? = null,
+    // 传 false 时不裁圆角，交给外层形状（如播放页 Surface 的 28dp）统一裁，
+    // 避免两层 clip 叠出锯齿/错位。
+    clipCorners: Boolean = true,
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(percent = 12))
+            .then(if (clipCorners) Modifier.clip(RoundedCornerShape(percent = 12)) else Modifier)
             .background(Color(accent)),
         contentAlignment = Alignment.Center,
     ) {
@@ -124,10 +130,28 @@ fun PlaylistArtwork(playlist: Playlist, modifier: Modifier = Modifier) {
     }
 }
 
+/** 详情页大图分辨率：酷狗模板默认 `{size}` → 400px，全屏拉伸会明显发糊。 */
+private const val DetailArtworkSize = 1080
+
+/** 只替换 URL 里的尺寸分段（`/400/`），避免误伤日期之类的数字路径。 */
+private val ArtworkSizeSegment = Regex("(?<=/)(?:240|400|500|750|1000)(?=/)")
+
+/** 详情页/播放页大图 URL：把酷狗模板的尺寸段换成高清值，避免拉伸发糊。 */
+fun detailArtworkUrl(url: String?): String? = url?.replace(ArtworkSizeSegment, DetailArtworkSize.toString())
+
 /**
- * 沉浸式封面头。传入 [listState] 时按 Auxio `DetailFragment.onOffsetChanged` 的
- * `outRatio = min(ratio*2,1)` 在折叠前半程淡出封面整体（内容另加轻微缩放），
- * 后半程才轮到顶栏标题浮入 —— 大标题不会一直挂到顶栏返回键下面。
+ * 沉浸式封面头（Apple Music 风格）。
+ *
+ * 分三层，从后往前叠：
+ * 1. 背景层 —— 同一张封面放大 + 高斯模糊铺满整块，再叠一层封面主色（[fallbackColor]）
+ *    染色，往下淡入背景色。这层替代了旧版"纯黑→背景色"的生硬渐变，模糊延伸出来的
+ *    是封面自身的色块，和列表区自然衔接。
+ * 2. 前景封面 —— 只占顶部约六成高度的清晰封面，底部用透明到背景色的遮罩收口。
+ * 3. 内容层 —— 标题 / 副标题 / 播放按钮，永远压在最上。
+ *
+ * 模糊走 `Modifier.blur`（API 31+ RenderEffect）。低版本没有系统级模糊，退化成
+ * "放大后重采样"——模糊的本质是低频化，放大再缩回去能丢掉一部分高频细节，
+ * 虽不如真高斯柔和，但比直接铺一张清晰图要糊得多，视觉可接受。
  */
 @Composable
 fun ImmersiveCoverHeader(
@@ -143,16 +167,43 @@ fun ImmersiveCoverHeader(
     } else {
         0f
     }
-    Box(modifier.fillMaxWidth().height(420.dp).graphicsLayer { alpha = 1f - outRatio }) {
+    // 封面主色，用来把模糊背景染成同色系，避免黑白封面把底部染脏。
+    val accent = Color(fallbackColor)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(420.dp)
+            .clip(RectangleShape)
+            .graphicsLayer { alpha = 1f - outRatio },
+    ) {
         if (!artworkUrl.isNullOrBlank()) {
+            BlurArtworkBackground(
+                artworkUrl = artworkUrl,
+                accent = accent,
+                modifier = Modifier.matchParentSize(),
+            )
             AsyncImage(
-                model = artworkUrl,
+                model = detailArtworkUrl(artworkUrl),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                // 清晰封面只占顶部，底部留出空间给模糊层透出来。
+                modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter).height(260.dp),
+            )
+            // 前景封面底部 → 背景的柔和过渡，接住清晰图与模糊层的交界。
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .height(260.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            0.45f to Color.Transparent,
+                            1f to accent.copy(alpha = 0.35f),
+                        ),
+                    ),
             )
         } else {
-            Box(Modifier.fillMaxSize().background(Color(fallbackColor))) {
+            Box(Modifier.fillMaxSize().background(accent)) {
                 Icon(
                     imageVector = fallbackIcon,
                     contentDescription = null,
@@ -161,17 +212,6 @@ fun ImmersiveCoverHeader(
                 )
             }
         }
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.45f),
-                    0.45f to Color.Black.copy(alpha = 0.5f),
-                    0.78f to Color.Black.copy(alpha = 0.78f),
-                    0.94f to MaterialTheme.colorScheme.background,
-                    1f to MaterialTheme.colorScheme.background,
-                ),
-            ),
-        )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -186,6 +226,48 @@ fun ImmersiveCoverHeader(
         )
     }
 }
+
+/**
+ * 模糊背景层：封面极小尺寸重采样 → 主色染色 → 底部淡入背景色。
+ *
+ * 模糊不用 `Modifier.blur`（需 API 31，Android 11 及以下直接失效、露出第二张清晰封面），
+ * 而是让 Coil 只解码约 24px 的缩略图再放大铺满——双线性插值天然产生柔和模糊，
+ * 全版本一致，且比 RenderEffect 更省。
+ */
+@Composable
+private fun BlurArtworkBackground(
+    artworkUrl: String,
+    accent: Color,
+    modifier: Modifier = Modifier,
+) {
+    val background = MaterialTheme.colorScheme.background
+    val context = LocalContext.current
+    Box(modifier) {
+        AsyncImage(
+            model = ImageRequest.Builder(context)
+                .data(detailArtworkUrl(artworkUrl))
+                .size(BlurSampleSize)
+                .crossfade(false)
+                .build(),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.matchParentSize(),
+        )
+        // 主色染色：让模糊背景统一成封面色系，往下逐步交给背景色。
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.verticalGradient(
+                    0f to accent.copy(alpha = 0.55f),
+                    0.5f to accent.copy(alpha = 0.72f),
+                    1f to background,
+                ),
+            ),
+        )
+    }
+}
+
+/** 模糊背景取样的缩略图边长（px）：越小越糊，24px 约等于 28dp 的高斯观感。 */
+private const val BlurSampleSize = 24
 
 @Composable
 fun SectionHeader(title: String, action: String? = null, onAction: (() -> Unit)? = null) {

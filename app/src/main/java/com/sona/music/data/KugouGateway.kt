@@ -940,17 +940,27 @@ class KugouDirectClient(
             albumId = albumId,
             artistId = firstLong(record, "singerid", "author_id"),
             albumArtist = artist,
-            releaseDate = normalizeDate(firstString(record, "publishtime", "publish_time")),
+            releaseDate = normalizeDate(firstString(record, "publish_date", "publishtime", "publish_time")),
             albumDescription = firstString(record, "intro", "album_intro", "description"),
             artworkUrl = normalizeCover(
-                firstString(record, "imgurl", "cover", "pic", "sizable_cover", "img", "cd_url"),
+                firstString(
+                    record,
+                    "sizable_cover",
+                    "imgurl",
+                    "cover",
+                    "pic",
+                    "img",
+                    "cd_url",
+                    "sizable_avatar",
+                ),
             ),
         )
     }
 
     private fun mapArtistSearchResult(record: JSONObject): com.sona.music.model.Song? {
-        val artistId = firstLong(record, "singerid", "author_id", "id")
-        val name = firstString(record, "singername", "author_name", "name", "artist_name")
+        // 酷狗 /v1/search/author 返回的是 AuthorId/AuthorName/Avatar（见 EchoMusic mapArtistMeta）。
+        val artistId = firstLong(record, "AuthorId", "author_id", "singerid", "singer_id", "id")
+        val name = firstString(record, "AuthorName", "author_name", "singername", "name", "artist_name", "singer_name")
         if (name.isBlank()) return null
         val key = if (artistId > 0) "artist-$artistId" else "artist-${name.hashCode()}"
         return com.sona.music.model.Song(
@@ -962,7 +972,18 @@ class KugouDirectClient(
             accent = paletteColor(key),
             artistId = artistId,
             artworkUrl = normalizeCover(
-                firstString(record, "avatar", "imgurl", "pic", "image", "photo", "singer_img", "sizable_cover"),
+                firstString(
+                    record,
+                    "Avatar",
+                    "sizable_avatar",
+                    "avatar",
+                    "imgurl",
+                    "pic",
+                    "image",
+                    "photo",
+                    "singer_img",
+                    "sizable_cover",
+                ),
             ),
         )
     }
@@ -1015,10 +1036,11 @@ class KugouDirectClient(
             method = "POST",
             body = body,
             headers = mapOf("x-router" to "openapi.kugou.com", "kg-tid" to "220"),
+            clienttime = now,
         )
         val records = extractList(response)
         val songs = records.mapNotNull(::mapSong).distinctBy { it.id }
-        SongPage(songs, songs.isNotEmpty() && records.size >= pageSize)
+        SongPage(songs, hasMoreRecords(response, records, page, pageSize))
     }
 
     /** 歌手专辑列表（KuGouMusicApi `artist_albums.js` → POST /kmr/v1/author/albums）。 */
@@ -1055,12 +1077,30 @@ class KugouDirectClient(
             method = "POST",
             body = body,
             headers = mapOf("x-router" to "openapi.kugou.com", "kg-tid" to "36"),
+            clienttime = now,
         )
         val records = extractList(response)
         val albums = records.mapNotNull(::mapAlbumSearchResult)
             .map { album -> if (album.artist.isBlank()) album.copy(artist = song.artist) else album }
             .distinctBy { it.albumId }
-        SongPage(albums, albums.isNotEmpty() && records.size >= pageSize)
+        SongPage(albums, hasMoreRecords(response, records, page, pageSize))
+    }
+
+    /**
+     * 是否还有下一页。
+     *
+     * 以前用 `已映射条数 >= pageSize` 判断，一旦有记录映射失败或被去重，
+     * 第一页就会被误判成"没有更多"，歌手页于是只显示一屏就停住。
+     * 优先用接口返回的 `total` 推算，缺 total 时才退回条数判断。
+     */
+    private fun hasMoreRecords(root: JSONObject, records: List<JSONObject>, page: Int, pageSize: Int): Boolean {
+        if (records.isEmpty()) return false
+        if (records.size >= pageSize) return true
+        val total = root.optLong("total", 0L).takeIf { it > 0 }
+            ?: root.optJSONObject("data")?.optLong("total", 0L)?.takeIf { it > 0 }
+            ?: 0L
+        if (total <= 0) return false
+        return page.toLong() * pageSize < total
     }
 
     /** 歌手详情（KuGouMusicApi `artist_detail.js` → POST /kmr/v3/author）。 */
@@ -1164,7 +1204,7 @@ class KugouDirectClient(
             },
             releaseDate = normalizeDate(firstString(detail, "publish_date", "publish_time", "publishtime")),
             description = firstString(detail, "intro", "album_intro", "description", "desc"),
-            artworkUrl = normalizeCover(firstString(detail, "sizable_cover", "cover", "pic", "img")),
+            artworkUrl = normalizeCover(firstString(detail, "sizable_cover", "pic", "img", "cover")),
         )
     }
 
@@ -1441,7 +1481,7 @@ class KugouDirectClient(
         }
 
     suspend fun recommendPlaylists(): List<com.sona.music.model.Playlist> = withContext(Dispatchers.IO) {
-        val now = (System.currentTimeMillis() / 1000L).toString()
+        val now = System.currentTimeMillis() / 1000L
         val special = JSONObject()
             .put("withtag", 1)
             .put("withsong", 1)
@@ -1475,6 +1515,7 @@ class KugouDirectClient(
             method = "POST",
             body = body,
             headers = mapOf("x-router" to "specialrec.service.kugou.com"),
+            clienttime = now,
         )
         extractList(response).mapNotNull(::mapPlaylist).distinctBy { it.id }
     }
@@ -1492,8 +1533,11 @@ class KugouDirectClient(
         acceptedErrorCodes: Set<Int> = emptySet(),
         clearDefaultParams: Boolean = false,
         allowBusinessError: Boolean = false,
+        clienttime: Long? = null,
     ): JSONObject {
-        val now = (System.currentTimeMillis() / 1000L).toString()
+        // 酷狗校验 query 与 body 的 clienttime 必须一致；跨秒会导致 "err signature"，
+        // 所以携带 clienttime/key 的 POST body 要把同一秒传进来。
+        val now = (clienttime ?: (System.currentTimeMillis() / 1000L)).toString()
         val session = sessionRepository.session()
         val requestDfid = customParams["dfid"]?.takeIf(String::isNotBlank) ?: device.dfid
         val baseParams = linkedMapOf<String, String>().apply {
@@ -1813,7 +1857,7 @@ class KugouDirectClient(
             songCount = firstLong(record, "song_count", "songcount", "count").toInt(),
             kind = kind,
             accent = paletteColor(id),
-            artworkUrl = normalizeCover(firstString(record, "pic", "imgurl", "cover", "img")),
+            artworkUrl = normalizeCover(firstString(record, "pic", "imgurl", "img", "cover")),
             description = description,
             createdAt = firstLong(record, "ctime", "create_time", "createtime", "list_create_time", "add_time"),
             updatedAt = firstLong(record, "mtime", "update_time", "updatetime", "modify_time", "list_update_time"),
@@ -2069,6 +2113,10 @@ class KugouDirectClient(
         add("KUGOU_API_MAC=${device.mac}")
     }.joinToString(";")
 
+    /**
+     * 专辑接口有时返回的是裸文件名（如 `cover: "20260319101420611881.jpg"`），
+     * 直接交给 Coil 只会得到一张永远加载不出来的图，这里只保留真正的 URL。
+     */
     private fun normalizeCover(value: String): String? = value
         .trim()
         .takeIf(String::isNotBlank)
@@ -2076,6 +2124,7 @@ class KugouDirectClient(
         ?.replace("http://", "https://")
         ?.replace("c1.kgimg.com", "imge.kugou.com")
         ?.let { if (it.startsWith("//")) "https:$it" else it }
+        ?.takeIf { it.startsWith("https://") }
 
     private fun formatDuration(seconds: Long): String {
         val safe = seconds.coerceAtLeast(0)

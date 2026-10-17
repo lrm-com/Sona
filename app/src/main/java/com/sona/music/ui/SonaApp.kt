@@ -1204,6 +1204,7 @@ fun SonaApp(
                         albumView = collectionAlbumView,
                         onAlbumViewChange = { collectionAlbumViewName = it.name },
                         onOpenAlbum = { openCollection(it, OverlayScreen.ALBUM) },
+                        headerArtworkUrl = collectionArtistDetail?.artworkUrl,
                         onBack = ::navigateBack,
                         onPlaySong = {
                             play(
