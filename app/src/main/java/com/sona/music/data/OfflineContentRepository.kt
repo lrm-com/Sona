@@ -87,6 +87,7 @@ class OfflineContentRepository(context: Context) {
         .put("accent", song.accent)
         .put("hash", song.hash)
         .put("qualityHashes", JSONObject(song.qualityHashes))
+        .put("artists", SongArtists.write(song.artists))
         .put("artistId", song.artistId)
         .put("albumId", song.albumId)
         .put("albumArtist", song.albumArtist)
@@ -112,6 +113,7 @@ class OfflineContentRepository(context: Context) {
                     .filterValues(String::isNotBlank)
             }.orEmpty(),
             artistId = item.optLong("artistId"),
+            artists = SongArtists.read(item),
             albumId = item.optLong("albumId"),
             albumArtist = item.optString("albumArtist"),
             releaseDate = item.optString("releaseDate"),

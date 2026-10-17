@@ -31,16 +31,16 @@ import androidx.compose.ui.platform.LocalDensity
  * 0f = 封面完整可见（顶栏全透明），1f = 封面滚出屏幕或列表已到底（顶栏实心）。
  *
  * 列表太短滚不到头时用 `canScrollForward` 兜底判成已折叠，
- * 否则标题永远停在半透明状态。
+ * 否则标题永远停在半透明状态。尚未滚动的短列表必须保持展开，不能隐藏头部内容。
  */
 @Composable
-fun rememberDetailCollapse(listState: LazyListState, headerHeight: Dp = 420.dp): Float {
+fun rememberDetailCollapse(listState: LazyListState, headerHeight: Dp = 440.dp): Float {
     val headerPx = with(LocalDensity.current) { headerHeight.roundToPx().toFloat() }
     return remember(listState, headerPx) {
         derivedStateOf {
             when {
                 listState.firstVisibleItemIndex > 0 -> 1f
-                !listState.canScrollForward -> 1f
+                !listState.canScrollForward && listState.firstVisibleItemScrollOffset > 0 -> 1f
                 else -> (listState.firstVisibleItemScrollOffset / headerPx).coerceIn(0f, 1f)
             }
         }
@@ -66,7 +66,7 @@ fun DetailTopBar(
     title: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    headerHeight: Dp = 420.dp,
+    headerHeight: Dp = 440.dp,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val progress = rememberDetailCollapse(listState, headerHeight).coerceIn(0f, 1f)

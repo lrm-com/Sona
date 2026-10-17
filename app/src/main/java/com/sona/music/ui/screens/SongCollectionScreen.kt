@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +43,7 @@ import com.sona.music.ui.components.AlbumArtwork
 import com.sona.music.ui.components.DetailListView
 import com.sona.music.ui.components.DetailTopBar
 import com.sona.music.ui.components.ExpandableText
+import com.sona.music.ui.components.DetailArtworkTheme
 import com.sona.music.ui.components.ImmersiveCoverHeader
 import com.sona.music.ui.components.ListEmptyState
 import com.sona.music.ui.components.SonaCircularProgressIndicator
@@ -83,6 +85,7 @@ fun SongCollectionScreen(
     onAlbumViewChange: (AlbumView) -> Unit = {},
     onOpenAlbum: (Song) -> Unit = {},
     headerArtworkUrl: String? = null,
+    onRetry: () -> Unit = {},
     onBack: () -> Unit,
     onPlaySong: (Song) -> Unit,
     onMoreSong: (Song) -> Unit,
@@ -98,8 +101,8 @@ fun SongCollectionScreen(
         songs.firstOrNull { it.albumDescription.isNotBlank() }?.albumDescription.orEmpty()
     }
     val artworkFallback = seedSong.artworkUrl ?: songs.firstOrNull { !it.artworkUrl.isNullOrBlank() }?.artworkUrl
-    // 歌手页优先用歌手自定义头像（歌手详情接口的 sizable_avatar），而不是随机一首歌的专辑封面。
-    val albumArtworkUrl = if (isArtist) headerArtworkUrl ?: artworkFallback else artworkFallback
+    // 歌手头像缺失时使用中性占位，绝不把歌曲的专辑封面当作歌手头像。
+    val albumArtworkUrl = if (isArtist) headerArtworkUrl?.takeIf { it.isNotBlank() } else artworkFallback
     val totalDuration = totalDurationLabel(songs)
     val showAlbums = isArtist && tab == CollectionTab.ALBUMS
     val subtitle = when {
@@ -113,197 +116,213 @@ fun SongCollectionScreen(
     val songsListState = rememberLazyListState()
     val albumsListState = rememberLazyListState()
     val listState = if (showAlbums) albumsListState else songsListState
-    val background = MaterialTheme.colorScheme.background
-    val screenWidth = LocalConfiguration.current.screenWidthDp
-    val albumColumns = (((screenWidth - 32) / 180).coerceAtLeast(2)).coerceAtMost(5)
-    val stickyContent: (@Composable () -> Unit)? = if (isArtist) {
-        {
-            Column(Modifier.fillMaxWidth()) {
-                TabRow(
-                    selectedTabIndex = tab.ordinal,
-                    containerColor = background,
-                    contentColor = MaterialTheme.colorScheme.primary,
-                ) {
-                    CollectionTab.entries.forEach { current ->
-                        Tab(
-                            selected = tab == current,
-                            onClick = { onTabChange(current) },
-                            text = { Text(if (current == CollectionTab.SONGS) "歌曲" else "专辑") },
-                        )
-                    }
-                }
-                SongListSearchField(
-                    query = searchQuery,
-                    onQueryChange = onSearchQueryChange,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                    placeholder = if (showAlbums) "在专辑中搜索" else "在歌曲中搜索",
-                )
-            }
-        }
-    } else {
-        null
-    }
-
-    Box(Modifier.fillMaxSize().background(background)) {
-        DetailListView(
-            songs = songs,
-            isLoading = isLoading,
-            isLoadingMore = isLoadingMore,
-            hasMore = hasMore,
-            error = error,
-            content = {
-                if (showAlbums) {
-                    when {
-                        albumsLoading && albums.isEmpty() -> item(key = "albums-loading") {
-                            Box(
-                                Modifier.fillMaxWidth().padding(vertical = 56.dp),
-                                contentAlignment = Alignment.Center,
-                            ) { SonaCircularProgressIndicator(Modifier.size(28.dp)) }
-                        }
-                        albums.isEmpty() -> item(key = "albums-empty") {
-                            ListEmptyState(
-                                message = albumsError ?: "没有找到相关专辑",
-                                subtitle = if (albumsError != null) "换个方式再试试" else "稍后再来看看",
+    DetailArtworkTheme(albumArtworkUrl) {
+        val background = MaterialTheme.colorScheme.background
+        val screenWidth = LocalConfiguration.current.screenWidthDp
+        val albumColumns = (((screenWidth - 32) / 180).coerceAtLeast(2)).coerceAtMost(5)
+        val stickyContent: (@Composable () -> Unit)? = if (isArtist) {
+            {
+                Column(Modifier.fillMaxWidth()) {
+                    TabRow(
+                        selectedTabIndex = tab.ordinal,
+                        containerColor = background,
+                        contentColor = MaterialTheme.colorScheme.primary,
+                    ) {
+                        CollectionTab.entries.forEach { current ->
+                            Tab(
+                                selected = tab == current,
+                                onClick = { onTabChange(current) },
+                                text = { Text(if (current == CollectionTab.SONGS) "歌曲" else "专辑") },
                             )
                         }
-                        albumView == AlbumView.GRID -> albumGridItems(albums, albumColumns, onOpenAlbum)
-                        else -> albumListItems(albums, onOpenAlbum)
                     }
-                } else {
-                    SongListItems(
-                        songs = songs,
-                        onClick = { index -> onPlaySong(songs[index]) },
-                        onMore = onMoreSong,
-                        showAlbumColumn = isArtist,
-                        showDuration = false,
-                        highlightIndex = it,
+                    SongListSearchField(
+                        query = searchQuery,
+                        onQueryChange = onSearchQueryChange,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        placeholder = if (showAlbums) "在专辑中搜索" else "在歌曲中搜索",
                     )
                 }
-            },
-            modifier = Modifier.fillMaxSize(),
-            listState = listState,
-            currentSongId = currentSongId,
-            emptyText = "暂时没有可显示的歌曲",
-            showColumnHeader = !showAlbums,
-            showAlbumColumn = isArtist,
-            showDuration = false,
-            empty = if (showAlbums) false else songs.isEmpty(),
-            showSkeleton = !showAlbums && isLoading && songs.isEmpty(),
-            showFooter = !showAlbums && songs.isNotEmpty(),
-            locateEnabled = !showAlbums,
-            header = {
-                Column(Modifier.fillMaxWidth()) {
-                    ImmersiveCoverHeader(
-                        artworkUrl = albumArtworkUrl,
-                        fallbackColor = seedSong.accent,
-                        fallbackIcon = if (isArtist) Icons.Rounded.Person else Icons.Rounded.Album,
-                        listState = listState,
-                    ) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = Color.White,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (subtitle.isNotBlank()) {
-                            Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = Color.White.copy(alpha = 0.86f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Box(Modifier.padding(top = 10.dp)) {
-                            Button(
-                                onClick = onPlayAll,
-                                enabled = songs.isNotEmpty(),
-                            ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                                Text("播放")
+            }
+        } else {
+            null
+        }
+
+        Box(Modifier.fillMaxSize().background(background)) {
+            DetailListView(
+                songs = songs,
+                isLoading = isLoading,
+                isLoadingMore = isLoadingMore,
+                hasMore = hasMore,
+                error = if (showAlbums) null else error,
+                onRetry = onRetry,
+                content = {
+                    if (showAlbums) {
+                        if (albumsError != null) {
+                            item(key = "albums-error") {
+                                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                    Text(albumsError, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    TextButton(onClick = onRetry) { Text("重试") }
+                                }
                             }
                         }
-                    }
-                    if (kind == SongCollectionKind.ALBUM) {
-                        val hasAlbumInfo = releaseDate.isNotBlank() ||
-                            totalDuration.isNotBlank() ||
-                            albumDescription.isNotBlank() ||
-                            songs.isNotEmpty()
-                        if (hasAlbumInfo) {
-                            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                                Text(
-                                    "专辑信息",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    modifier = Modifier.padding(bottom = 8.dp),
+                        when {
+                            albumsLoading && albums.isEmpty() -> item(key = "albums-loading") {
+                                Box(
+                                    Modifier.fillMaxWidth().padding(vertical = 56.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) { SonaCircularProgressIndicator(Modifier.size(28.dp)) }
+                            }
+                            albums.isEmpty() -> item(key = "albums-empty") {
+                                ListEmptyState(
+                                    message = albumsError ?: "没有找到相关专辑",
+                                    subtitle = if (albumsError != null) "换个方式再试试" else "稍后再来看看",
                                 )
-                                if (songs.isNotEmpty()) AlbumInfoLine("歌曲数量", "$songCount 首")
-                                if (totalDuration.isNotBlank()) AlbumInfoLine("总时长", totalDuration)
-                                if (releaseDate.isNotBlank()) AlbumInfoLine("发行日期", releaseDate)
-                                if (albumDescription.isNotBlank()) {
+                            }
+                            albumView == AlbumView.GRID -> albumGridItems(albums, albumColumns, onOpenAlbum)
+                            else -> albumListItems(albums, onOpenAlbum)
+                        }
+                        if (albumsLoading && albums.isNotEmpty()) {
+                            item(key = "albums-loading-more") {
+                                Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                    SonaCircularProgressIndicator(Modifier.size(24.dp))
+                                }
+                            }
+                        }
+                    } else {
+                        SongListItems(
+                            songs = songs,
+                            onClick = { index -> onPlaySong(songs[index]) },
+                            onMore = onMoreSong,
+                            showAlbumColumn = isArtist,
+                            showDuration = false,
+                            highlightIndex = it,
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+                listState = listState,
+                currentSongId = currentSongId,
+                emptyText = "暂时没有可显示的歌曲",
+                showColumnHeader = !showAlbums,
+                showAlbumColumn = isArtist,
+                showDuration = false,
+                empty = if (showAlbums) false else songs.isEmpty(),
+                showSkeleton = !showAlbums && isLoading && songs.isEmpty(),
+                showFooter = !showAlbums && songs.isNotEmpty(),
+                locateEnabled = !showAlbums,
+                header = {
+                    Column(Modifier.fillMaxWidth()) {
+                        ImmersiveCoverHeader(
+                            fallbackIcon = if (isArtist) Icons.Rounded.Person else Icons.Rounded.Album,
+                            listState = listState,
+                        ) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = Color.White,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (subtitle.isNotBlank()) {
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = Color.White.copy(alpha = 0.86f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Box(Modifier.padding(top = 10.dp)) {
+                                Button(
+                                    onClick = onPlayAll,
+                                    enabled = songs.isNotEmpty(),
+                                ) {
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                                    Text("播放")
+                                }
+                            }
+                        }
+                        if (kind == SongCollectionKind.ALBUM) {
+                            val hasAlbumInfo = releaseDate.isNotBlank() ||
+                                totalDuration.isNotBlank() ||
+                                albumDescription.isNotBlank() ||
+                                songs.isNotEmpty()
+                            if (hasAlbumInfo) {
+                                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
                                     Text(
-                                        "专辑介绍",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
+                                        "专辑信息",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        modifier = Modifier.padding(bottom = 8.dp),
                                     )
-                                    ExpandableText(
-                                        albumDescription,
+                                    if (songs.isNotEmpty()) AlbumInfoLine("歌曲数量", "$songCount 首")
+                                    if (totalDuration.isNotBlank()) AlbumInfoLine("总时长", totalDuration)
+                                    if (releaseDate.isNotBlank()) AlbumInfoLine("发行日期", releaseDate)
+                                    if (albumDescription.isNotBlank()) {
+                                        Text(
+                                            "专辑介绍",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
+                                        )
+                                        ExpandableText(
+                                            albumDescription,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            collapsedLines = 5,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        // 「歌曲」与「专辑」两栏用同一行结构 + 固定高度：
+                        // 之前一个是纯 Text、一个是带 IconButton 的 Row，高度差十几 dp，
+                        // 切 Tab 时整块内容会上下跳。
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 12.dp, bottom = 8.dp)
+                                .height(CollectionSectionHeight)
+                                .padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = if (showAlbums) "专辑" else "歌曲",
+                                style = MaterialTheme.typography.titleLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (showAlbums) {
+                                if (albumCount > 0) {
+                                    Text(
+                                        "共 $albumCount 张",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        collapsedLines = 5,
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier.padding(end = 4.dp),
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    onAlbumViewChange(if (albumView == AlbumView.GRID) AlbumView.LIST else AlbumView.GRID)
+                                }) {
+                                    Icon(
+                                        imageVector = if (albumView == AlbumView.GRID) Icons.Rounded.ViewList else Icons.Rounded.GridView,
+                                        contentDescription = if (albumView == AlbumView.GRID) "列表视图" else "网格视图",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }
                         }
                     }
-                    // 「歌曲」与「专辑」两栏用同一行结构 + 固定高度：
-                    // 之前一个是纯 Text、一个是带 IconButton 的 Row，高度差十几 dp，
-                    // 切 Tab 时整块内容会上下跳。
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 12.dp, bottom = 8.dp)
-                            .height(CollectionSectionHeight)
-                            .padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = if (showAlbums) "专辑" else "歌曲",
-                            style = MaterialTheme.typography.titleLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (showAlbums) {
-                            if (albumCount > 0) {
-                                Text(
-                                    "共 $albumCount 张",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(end = 4.dp),
-                                )
-                            }
-                            IconButton(onClick = {
-                                onAlbumViewChange(if (albumView == AlbumView.GRID) AlbumView.LIST else AlbumView.GRID)
-                            }) {
-                                Icon(
-                                    imageVector = if (albumView == AlbumView.GRID) Icons.Rounded.ViewList else Icons.Rounded.GridView,
-                                    contentDescription = if (albumView == AlbumView.GRID) "列表视图" else "网格视图",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            stickyTop = stickyContent,
-        )
-        DetailTopBar(
-            listState = listState,
-            title = title,
-            onBack = onBack,
-        )
+                },
+                stickyTop = stickyContent,
+            )
+            DetailTopBar(
+                listState = listState,
+                title = title,
+                onBack = onBack,
+            )
+        }
     }
 }
 

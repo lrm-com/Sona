@@ -36,6 +36,7 @@ class PlaybackQueueRepository(context: Context) {
                                 qualities.keys().asSequence().associateWith(qualities::optString).filterValues(String::isNotBlank)
                             }.orEmpty(),
                             artistId = item.optLong("artistId"),
+                            artists = SongArtists.read(item),
                             albumId = item.optLong("albumId"),
                             albumArtist = item.optString("albumArtist"),
                             releaseDate = item.optString("releaseDate"),
@@ -71,6 +72,7 @@ class PlaybackQueueRepository(context: Context) {
                     .put("accent", song.accent)
                     .put("hash", song.hash)
                     .put("qualityHashes", JSONObject(song.qualityHashes))
+                    .put("artists", SongArtists.write(song.artists))
                     .put("artistId", song.artistId)
                     .put("albumId", song.albumId)
                     .put("albumArtist", song.albumArtist)

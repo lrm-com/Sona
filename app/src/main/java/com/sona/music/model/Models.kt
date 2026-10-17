@@ -1,5 +1,7 @@
 package com.sona.music.model
 
+data class SongArtist(val id: Long, val name: String, val artworkUrl: String? = null)
+
 data class Song(
     val id: String,
     val title: String,
@@ -18,6 +20,7 @@ data class Song(
     val streamUrl: String? = null,
     val artworkUrl: String? = null,
     val addedAt: Long = 0,
+    val artists: List<SongArtist> = emptyList(),
 )
 
 data class LyricLine(
