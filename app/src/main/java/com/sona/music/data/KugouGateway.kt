@@ -3,6 +3,7 @@ package com.sona.music.data
 import android.content.Context
 import android.util.Base64
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -1003,44 +1004,82 @@ class KugouDirectClient(
             .any { it.trim().equals(name, true) }
     }
 
+    private val resolvedArtistCache = java.util.concurrent.ConcurrentHashMap<String, com.sona.music.model.SongArtist>()
+
+    /** Resolve identity once before either artist tab can issue requests. Never substitute song search. */
+    suspend fun resolveArtist(song: com.sona.music.model.Song): com.sona.music.model.Song = withContext(Dispatchers.IO) {
+        val name = song.artist.trim()
+        require(name.isNotBlank() && name != "未知歌手") { "缺少可识别的歌手信息" }
+        val known = song.artists.singleOrNull { it.name.equals(name, true) && it.id > 0 }
+        if (known != null) return@withContext song.copy(artistId = known.id)
+        if (song.artistId > 0) return@withContext if (song.id.startsWith("artist-") && song.artists.isEmpty()) {
+            song.copy(artists = listOf(com.sona.music.model.SongArtist(song.artistId, name, song.artworkUrl)))
+        } else song
+        val cacheKey = "${song.mixSongId}:$name"
+        resolvedArtistCache[cacheKey]?.let { return@withContext song.copy(artistId = it.id, artists = song.artists + it) }
+        var authors = song.artists
+        if (song.mixSongId > 0) {
+            try {
+                // EchoMusic api/music.ts getSongMetadata -> server module/krm_audio.js.
+                val response = request(
+                    baseUrl = "https://gateway.kugou.com",
+                    path = "/kmr/v2/audio",
+                    customParams = emptyMap(),
+                    signType = SignType.ANDROID,
+                    method = "POST",
+                    body = JSONObject()
+                        .put("data", JSONArray().put(JSONObject().put("entity_id", song.mixSongId)))
+                        .put("fields", "album_info,base,authors.base").toString(),
+                    headers = mapOf("x-router" to "openapi.kugou.com", "KG-TID" to "238"),
+                )
+                authors = extractList(response).flatMap(SongArtists::read).map {
+                    it.copy(artworkUrl = normalizeCover(it.artworkUrl.orEmpty()))
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                Log.w("SonaKugou", "Artist metadata resolution failed; trying exact author search", error)
+            }
+        }
+        val author = authors.singleOrNull { it.id > 0 && it.name.equals(name, true) }
+            ?: searchArtistResults(name).filter { it.artistId > 0 && it.artist.trim().equals(name, true) }
+                .distinctBy { it.artistId }.singleOrNull()?.let {
+                    com.sona.music.model.SongArtist(it.artistId, it.artist, it.artworkUrl)
+                }
+            ?: error("无法确定“$name”的歌手身份，请稍后重试")
+        if (resolvedArtistCache.size >= 512) resolvedArtistCache.clear()
+        resolvedArtistCache[cacheKey] = author
+        song.copy(artistId = author.id, artists = authors.filterNot { it.name.equals(author.name, true) } + author)
+    }
+
     suspend fun loadArtistSongPage(
         song: com.sona.music.model.Song,
         page: Int,
-        pageSize: Int = 200,
+        pageSize: Int = 100,
         sort: ArtistSongSort = ArtistSongSort.NEW,
     ): SongPage = withContext(Dispatchers.IO) {
-        if (song.artistId <= 0) {
-            if (page > 1) return@withContext SongPage(emptyList(), false)
-            val results = searchSongs(song.artist)
-            val matched = results.filter { it.matchesArtist(song.artist) }
-            return@withContext SongPage(matched.ifEmpty { results }, false)
-        }
-        val now = System.currentTimeMillis() / 1000L
-        val body = JSONObject()
-            .put("appid", LITE_APP_ID.toInt())
-            .put("clientver", LITE_CLIENT_VERSION.toInt())
-            .put("mid", device.mid)
-            .put("clienttime", now)
-            .put("key", signParamsKey(now))
-            .put("author_id", song.artistId)
-            .put("pagesize", pageSize)
-            .put("page", page)
-            .put("sort", sort.apiValue)
-            .put("area_code", "all")
-            .toString()
+        require(song.artistId > 0) { "尚未解析歌手身份，请重试" }
+        // EchoMusic server@ba3645f: artist_audios_new.js. Unlike v1 this includes authors[].base.
         val response = request(
-            baseUrl = "https://openapi.kugou.com",
-            path = "/kmr/v1/audio_group/author",
-            customParams = emptyMap(),
+            baseUrl = "https://gateway.kugou.com",
+            path = "/openapi/kmr/v2/audio_group/author",
+            customParams = mapOf(
+                "author_id" to song.artistId.toString(),
+                "area_code" to "all",
+                "sort" to sort.apiValue.toString(),
+                "page" to page.toString(),
+                "pagesize" to pageSize.coerceIn(1, 100).toString(),
+                "replace_api_version" to "1",
+                "mvdata_need" to "1",
+                "show_audio_honor" to "1",
+                "show_audio_tag" to "1",
+                "replace_need" to "1",
+            ),
             signType = SignType.ANDROID,
-            method = "POST",
-            body = body,
-            headers = mapOf("x-router" to "openapi.kugou.com", "kg-tid" to "220"),
-            clienttime = now,
+            headers = mapOf("kg-tid" to "36"),
         )
         val records = extractList(response)
         val songs = records.mapNotNull(::mapSong).distinctBy { it.id }
-        SongPage(songs, hasMoreRecords(response, records, page, pageSize))
+        SongPage(songs, hasMoreRecords(response, records, page, pageSize.coerceIn(1, 100)))
     }
 
     /** 歌手专辑列表（KuGouMusicApi `artist_albums.js` → POST /kmr/v1/author/albums）。 */
@@ -1049,19 +1088,8 @@ class KugouDirectClient(
         page: Int,
         pageSize: Int = 30,
     ): SongPage = withContext(Dispatchers.IO) {
-        if (song.artistId <= 0) {
-            if (page > 1) return@withContext SongPage(emptyList(), false)
-            val results = searchAlbumResults(song.artist)
-            val matched = results.filter { it.artist.equals(song.artist, true) }
-            return@withContext SongPage(matched.ifEmpty { results }, false)
-        }
-        val now = System.currentTimeMillis() / 1000L
+        require(song.artistId > 0) { "尚未解析歌手身份，请重试" }
         val body = JSONObject()
-            .put("appid", LITE_APP_ID.toInt())
-            .put("clientver", LITE_CLIENT_VERSION.toInt())
-            .put("mid", device.mid)
-            .put("clienttime", now)
-            .put("key", signParamsKey(now))
             .put("author_id", song.artistId)
             .put("pagesize", pageSize)
             .put("page", page)
@@ -1070,14 +1098,13 @@ class KugouDirectClient(
             .put("area_code", "all")
             .toString()
         val response = request(
-            baseUrl = "https://openapi.kugou.com",
+            baseUrl = "https://gateway.kugou.com",
             path = "/kmr/v1/author/albums",
             customParams = emptyMap(),
             signType = SignType.ANDROID,
             method = "POST",
             body = body,
             headers = mapOf("x-router" to "openapi.kugou.com", "kg-tid" to "36"),
-            clienttime = now,
         )
         val records = extractList(response)
         val albums = records.mapNotNull(::mapAlbumSearchResult)
@@ -1117,6 +1144,7 @@ class KugouDirectClient(
                 headers = mapOf("x-router" to "openapi.kugou.com", "kg-tid" to "36"),
             )
         }.getOrElse { error ->
+            if (error is CancellationException) throw error
             Log.w("SonaKugou", "artist detail endpoint failed", error)
             return@withContext null
         }
@@ -1701,16 +1729,19 @@ class KugouDirectClient(
             firstString(record, "SongName", "FileName", "songname", "audio_name", "filename", "name").isBlank() &&
                 firstString(it, "SongName", "FileName", "songname", "audio_name", "filename", "name").isNotBlank()
         } ?: record
+        val artists = SongArtists.read(source).map { it.copy(artworkUrl = normalizeCover(it.artworkUrl.orEmpty())) }
         val base = source.optJSONObject("base")
         val audio = source.optJSONObject("audio_info")
         val album = source.optJSONObject("album_info") ?: source.optJSONObject("albuminfo")
         val trans = source.optJSONObject("trans_param")
+            ?: source.optJSONObject("copyright")?.optJSONObject("trans_param_departed")
         val rawTitle = firstString(source, "SongName", "FileName", "songname", "audio_name", "filename", "name")
             .ifBlank { firstString(base, "audio_name", "songname") }
-            .ifBlank { firstString(audio, "filename", "songname", "name") }
+            .ifBlank { firstString(audio, "audio_name", "filename", "songname", "name") }
         if (rawTitle.isBlank()) return null
         val parsedFromTitle = parseFilename(rawTitle)
-        val artist = firstArtistName(source)
+        val artist = artists.joinToString(", ") { it.name }
+            .ifBlank { firstArtistName(source) }
             .ifBlank { audio?.let(::firstArtistName).orEmpty() }
             .ifBlank { firstString(source, "SingerName", "author_name", "singername", "singer", "AuthorName") }
             .ifBlank { firstString(base, "author_name", "AuthorName") }
@@ -1720,12 +1751,16 @@ class KugouDirectClient(
         val hash = firstString(source, "FileHash", "hash", "hash_128")
             .ifBlank { firstString(base, "hash", "hash_128") }
             .ifBlank { firstString(audio, "hash", "hash_128") }
-        val id = firstLong(source, "MixSongID", "mixsongid", "album_audio_id", "audio_id", "Audioid")
-            .takeIf { it > 0 }
-            ?: firstLong(base, "mixsongid", "album_audio_id", "audio_id").takeIf { it > 0 }
+        val mixId = firstLong(source, "MixSongID", "mixsongid", "album_audio_id").takeIf { it > 0 }
+            ?: firstLong(base, "mixsongid", "album_audio_id").takeIf { it > 0 }
+            ?: firstLong(audio, "album_audio_id", "mixsongid").takeIf { it > 0 }
+        // audio_id is not album_audio_id: never send it to the metadata completion endpoint.
+        val id = mixId ?: firstLong(source, "audio_id", "Audioid").takeIf { it > 0 }
+            ?: firstLong(base, "audio_id").takeIf { it > 0 }
+            ?: firstLong(audio, "audio_id").takeIf { it > 0 }
         val durationSeconds = firstLong(source, "Duration", "time_length").takeIf { it > 0 }
             ?: (firstLong(source, "timelen", "timelength", "duration").takeIf { it > 0 }
-                ?: firstLong(audio, "duration_128", "duration")) / 1000L
+                ?: firstLong(audio, "timelength", "duration_128", "duration")) / 1000L
         val albumName = firstString(source, "AlbumName", "album_name", "albumname")
             .ifBlank { firstString(album, "album_name", "albumname", "name") }
             .ifBlank { firstString(base, "album_name", "albumname") }
@@ -1751,7 +1786,7 @@ class KugouDirectClient(
         val cover = firstString(source, "Image", "album_sizable_cover", "sizable_cover", "cover", "pic", "img")
             .ifBlank { firstString(trans, "union_cover") }
             .ifBlank { firstString(album, "sizable_cover", "cover") }
-            .ifBlank { firstString(audio, "img") }
+            .ifBlank { firstString(audio, "img", "cover", "sizable_cover") }
         val stableId = id?.toString() ?: hash.takeIf(String::isNotBlank) ?: "$artist-$rawTitle"
         return com.sona.music.model.Song(
             id = stableId,
@@ -1762,9 +1797,10 @@ class KugouDirectClient(
             accent = paletteColor(stableId),
             hash = hash,
             qualityHashes = extractQualityHashes(source, audio),
-            artistId = firstArtistId(source)
-                .takeIf { it > 0 }
-                ?: firstLong(source, "author_id", "AuthorId", "singer_id", "singerid"),
+            artists = artists,
+            artistId = artists.firstOrNull { it.id > 0 }?.id
+                ?: firstLong(source, "author_id", "AuthorId", "singer_id", "singerid").takeIf { it > 0 }
+                ?: firstLong(audio, "author_id", "AuthorId", "singer_id", "singerid"),
             albumId = firstLong(source, "AlbumID", "AlbumId", "album_id", "albumid")
                 .takeIf { it > 0 }
                 ?: firstLong(album, "id", "album_id", "albumid").takeIf { it > 0 }
@@ -1773,7 +1809,7 @@ class KugouDirectClient(
             albumArtist = cleanupSongText(albumArtist),
             releaseDate = releaseDate,
             albumDescription = albumDescription,
-            mixSongId = id ?: 0,
+            mixSongId = mixId ?: 0,
             artworkUrl = normalizeCover(cover),
             addedAt = firstTimestamp(record, "add_time", "addtime", "collect_time", "collecttime", "listen_time", "last_play_time", "lastplaytime")
                 .takeIf { it > 0 }
@@ -1963,18 +1999,6 @@ class KugouDirectClient(
             if (dateTime != null) return dateTime.atZone(java.time.ZoneId.systemDefault()).toEpochSecond()
             runCatching { java.time.LocalDate.parse(normalized) }.getOrNull()?.let { date ->
                 return date.atStartOfDay(java.time.ZoneId.systemDefault()).toEpochSecond()
-            }
-        }
-        return 0
-    }
-
-    private fun firstArtistId(record: JSONObject): Long {
-        val arrays = listOf("authors", "singers", "SingerInfo").mapNotNull(record::optJSONArray)
-        arrays.forEach { array ->
-            repeat(array.length()) { index ->
-                firstLong(array.optJSONObject(index), "author_id", "AuthorId", "id", "singer_id")
-                    .takeIf { it > 0 }
-                    ?.let { return it }
             }
         }
         return 0

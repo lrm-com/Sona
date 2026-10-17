@@ -40,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -91,6 +92,7 @@ fun DetailListView(
     showSkeleton: Boolean = isLoading && songs.isEmpty(),
     showFooter: Boolean = songs.isNotEmpty(),
     locateEnabled: Boolean = true,
+    onRetry: (() -> Unit)? = null,
 ) {
     val background = MaterialTheme.colorScheme.background
     val currentSongIndex = currentSongId?.let { id -> songs.indexOfFirst { it.id == id } } ?: -1
@@ -138,8 +140,16 @@ fun DetailListView(
                     )
                 }
             }
+            if (error != null) {
+                item(key = "detail-load-error") {
+                    androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        if (!empty) Text("部分内容未加载：$error", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        onRetry?.let { retry -> TextButton(onClick = retry) { Text("重试") } }
+                    }
+                }
+            }
             content(highlightIndex.value)
-            if (showFooter) {
+            if (showFooter && error == null) {
                 item(key = "footer") {
                     ListFooter(isLoadingMore = isLoadingMore, hasMore = hasMore)
                 }

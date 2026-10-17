@@ -94,9 +94,18 @@ class PagedSongLoader(
                 val added = append(page.songs)
                 if (aborted) return
                 emit(Phase.REMAINING)
-                if (page.songs.isEmpty() || added == 0 || !page.hasMore) return
+                if (!page.hasMore) return
+                if (page.songs.isEmpty() || added == 0) {
+                    lastError = IllegalStateException("分页未返回新增内容，列表尚未加载完整")
+                    fail()
+                    return
+                }
             }
             nextPage += batch.size
+        }
+        if (!aborted) {
+            lastError = IllegalStateException("已达到分页安全上限，列表尚未加载完整")
+            fail()
         }
     }
 

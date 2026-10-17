@@ -124,6 +124,7 @@ import com.sona.music.ui.theme.SonaTheme
 import com.sona.music.ui.theme.extractCoverSeedColor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -245,9 +246,12 @@ fun SonaApp(
     var collectionTabName by rememberSaveable { mutableStateOf(CollectionTab.SONGS.name) }
     var collectionAlbumViewName by rememberSaveable { mutableStateOf(AlbumView.GRID.name) }
     var collectionAlbums by remember { mutableStateOf(emptyList<Song>()) }
+    var collectionAlbumsComplete by remember { mutableStateOf(false) }
     var collectionAlbumsLoading by remember { mutableStateOf(false) }
     var collectionAlbumsError by remember { mutableStateOf<String?>(null) }
     var collectionSortName by rememberSaveable { mutableStateOf(ArtistSongSort.NEW.name) }
+    var collectionResolvedArtist by remember { mutableStateOf<Song?>(null) }
+    var collectionRetryKey by remember { mutableStateOf(0) }
     var collectionArtistDetail by remember { mutableStateOf<KugouArtistDetail?>(null) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var searchCategoryName by rememberSaveable { mutableStateOf(SearchCategory.SONGS.name) }
@@ -578,8 +582,8 @@ fun SonaApp(
         }
     }
 
-    LaunchedEffect(overlayName, collectionSeedSong?.id, collectionSortName) {
-        val seed = collectionSeedSong ?: return@LaunchedEffect
+    LaunchedEffect(overlayName, collectionSeedSong, collectionSortName, collectionRetryKey) {
+        val originalSeed = collectionSeedSong ?: return@LaunchedEffect
         val kind = when (overlay) {
             OverlayScreen.ARTIST -> SongCollectionKind.ARTIST
             OverlayScreen.ALBUM -> SongCollectionKind.ALBUM
@@ -591,10 +595,29 @@ fun SonaApp(
         collectionSongs = emptyList()
         collectionHasMore = false
         collectionLoadingMore = false
+        collectionResolvedArtist = null
+        collectionArtistDetail = null
+        // Back navigation can restore a different seed without going through openCollection.
+        collectionAlbums = emptyList()
+        collectionAlbumsComplete = false
+        collectionAlbumsError = null
+        val seed = try {
+            if (kind == SongCollectionKind.ARTIST) kugouClient.resolveArtist(originalSeed) else originalSeed
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            collectionError = error.message ?: "歌手身份解析失败，请重试"
+            collectionAlbumsError = collectionError
+            collectionLoading = false
+            return@LaunchedEffect
+        }
+        collectionResolvedArtist = seed.takeIf { kind == SongCollectionKind.ARTIST }
         coroutineScope {
             launch {
                 collectionArtistDetail = if (kind == SongCollectionKind.ARTIST && seed.artistId > 0) {
-                    runCatching { kugouClient.loadArtistDetail(seed.artistId) }.getOrNull()
+                    try { kugouClient.loadArtistDetail(seed.artistId) } catch (error: Exception) {
+                        if (error is CancellationException) throw error
+                        null
+                    }
                 } else {
                     null
                 }
@@ -607,13 +630,13 @@ fun SonaApp(
                         kugouClient.loadAlbumSongPage(seed, page, pageSize)
                     }
                 },
-                pageSize = if (kind == SongCollectionKind.ARTIST) 200 else 30,
+                pageSize = if (kind == SongCollectionKind.ARTIST) 100 else 30,
                 onPageLoaded = { snapshot, phase, error ->
                     collectionSongs = snapshot
                     collectionHasMore = phase == PagedSongLoader.Phase.FIRST || phase == PagedSongLoader.Phase.REMAINING
                     collectionLoadingMore = phase == PagedSongLoader.Phase.REMAINING
                     if (phase == PagedSongLoader.Phase.FIRST) collectionLoading = false
-                    if (phase == PagedSongLoader.Phase.FAILED && snapshot.isEmpty()) {
+                    if (phase == PagedSongLoader.Phase.FAILED) {
                         collectionError = error?.message ?: "Songs load failed"
                     }
                 },
@@ -628,28 +651,35 @@ fun SonaApp(
     val collectionTab = runCatching { CollectionTab.valueOf(collectionTabName) }.getOrDefault(CollectionTab.SONGS)
     val collectionAlbumView = runCatching { AlbumView.valueOf(collectionAlbumViewName) }.getOrDefault(AlbumView.GRID)
 
-    LaunchedEffect(overlayName, collectionSeedSong?.id, collectionTabName) {
+    LaunchedEffect(overlayName, collectionResolvedArtist, collectionTabName, collectionRetryKey) {
         if (collectionTab != CollectionTab.ALBUMS) return@LaunchedEffect
         if (overlay != OverlayScreen.ARTIST) return@LaunchedEffect
-        val seed = collectionSeedSong ?: return@LaunchedEffect
-        if (collectionAlbums.isNotEmpty() || collectionAlbumsLoading) return@LaunchedEffect
+        val seed = collectionResolvedArtist ?: return@LaunchedEffect
+        if (collectionAlbumsComplete) return@LaunchedEffect
         collectionAlbumsLoading = true
+        collectionAlbumsComplete = false
         collectionAlbumsError = null
         val all = mutableListOf<Song>()
         var page = 1
         var more = true
-        while (more && page <= 10) {
-            val albumPage = runCatching { kugouClient.loadArtistAlbumPage(seed, page) }
-                .getOrElse { cause ->
-                    if (all.isEmpty()) collectionAlbumsError = cause.message ?: "专辑加载失败"
-                    null
-                } ?: break
-            all += albumPage.songs
-            more = albumPage.hasMore
-            page += 1
+        val seen = mutableSetOf<String>()
+        try {
+            while (more) {
+                val albumPage = kugouClient.loadArtistAlbumPage(seed, page)
+                val added = albumPage.songs.filter { seen.add(it.albumId.takeIf { id -> id > 0 }?.toString() ?: it.id) }
+                all += added
+                collectionAlbums = all.toList()
+                more = albumPage.hasMore
+                check(!more || added.isNotEmpty()) { "专辑分页没有返回新增内容，列表尚未加载完整" }
+                page += 1
+            }
+            collectionAlbumsComplete = true
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            collectionAlbumsError = error.message ?: "专辑未加载完整，请重试"
+        } finally {
+            collectionAlbumsLoading = false
         }
-        collectionAlbums = all
-        collectionAlbumsLoading = false
     }
 
     LaunchedEffect(currentSong?.id) {
@@ -899,9 +929,11 @@ fun SonaApp(
         collectionLoadingMore = false
         collectionSearchQuery = ""
         collectionArtistDetail = null
+        collectionResolvedArtist = null
         collectionTabName = CollectionTab.SONGS.name
         collectionAlbumViewName = AlbumView.GRID.name
         collectionAlbums = emptyList()
+        collectionAlbumsComplete = false
         collectionAlbumsLoading = false
         collectionAlbumsError = null
         actionTarget = null
@@ -925,7 +957,9 @@ fun SonaApp(
     }
 
     fun openArtistName(song: Song, artist: String) {
-        openCollection(song.copy(artist = artist, artistId = 0), OverlayScreen.ARTIST)
+        openCollection(song.copy(artist = artist, artistId = song.artists.singleOrNull {
+            it.name.equals(artist, true) && it.id > 0
+        }?.id ?: 0), OverlayScreen.ARTIST)
     }
 
     fun shareSong(song: Song) {
@@ -1204,7 +1238,16 @@ fun SonaApp(
                         albumView = collectionAlbumView,
                         onAlbumViewChange = { collectionAlbumViewName = it.name },
                         onOpenAlbum = { openCollection(it, OverlayScreen.ALBUM) },
-                        headerArtworkUrl = collectionArtistDetail?.artworkUrl,
+                        headerArtworkUrl = collectionArtistDetail?.artworkUrl?.takeIf { it.isNotBlank() }
+                            ?: collectionResolvedArtist?.artists?.firstOrNull {
+                                it.id == collectionResolvedArtist?.artistId
+                            }?.artworkUrl,
+                        onRetry = {
+                            collectionAlbums = emptyList()
+                            collectionAlbumsComplete = false
+                            collectionAlbumsError = null
+                            collectionRetryKey += 1
+                        },
                         onBack = ::navigateBack,
                         onPlaySong = {
                             play(
