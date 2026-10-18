@@ -78,18 +78,20 @@ class PlayerReturnLayoutTest {
             scope.launch { ui.pager.scrollToPage(0) }
         }
         compose.waitForIdle()
-        // Populate a real retained ScrollState through the actual info-page scroll container.
-        compose.runOnIdle { scope.launch { ui.infoScroll.scrollTo(80) } }
-        compose.waitForIdle()
+        // Bring the real album action into the viewport before injecting a physical tap.
+        // A fixed 80px scroll leaves this card off-screen on the small Robolectric display.
+        val albumAction = compose.onNodeWithText(song.album).performScrollTo().assertIsDisplayed()
+        val albumBounds = albumAction.fetchSemanticsNode().boundsInRoot
         var offset = 0
         compose.runOnIdle { offset = ui.infoScroll.value; assertTrue(offset > 0) }
-        compose.onNodeWithText(song.album).performClick()
+        albumAction.performClick()
         compose.onNodeWithText("ALBUM").assertIsDisplayed()
         compose.onNodeWithText("nested artist").performClick()
         compose.onNodeWithText("back").performClick()
         compose.runOnIdle { assertFalse(sheet.visible); assertEquals(OverlayScreen.ALBUM, stack.current.screen) }
         compose.onNodeWithText("back").performClick()
-        compose.onNodeWithTag("player-info").assertIsDisplayed()
+        val returnedBounds = compose.onNodeWithText(song.album).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertEquals(albumBounds.top, returnedBounds.top, 1f)
         compose.runOnIdle {
             assertTrue(sheet.visible)
             assertEquals(0, ui.pager.currentPage)
