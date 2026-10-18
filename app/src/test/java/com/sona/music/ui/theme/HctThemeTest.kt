@@ -1,6 +1,8 @@
 package com.sona.music.ui.theme
 
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.ColorScheme
+import com.sona.music.data.SeedTheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.sona.music.color.hct.Hct
@@ -34,18 +36,47 @@ class HctThemeTest {
         }
     }
 
-    @Test fun amoledAffectsOnlyDarkGlobalLowestLayersNotRaisedContainersOrSourcePalette() {
+    @Test fun amoledUnifiesRaisedSurfacesWithoutLosingAccentsOrLayering() {
         val palette = darkColorScheme(primary = Color.Red, secondary = Color.Green, surfaceContainerHigh = Color(0xFF334455))
-        val normal = globalSurfaceScheme(palette, true, false)
         val amoled = globalSurfaceScheme(palette, true, true)
         assertEquals(Color.Black, amoled.background)
         assertEquals(Color.Black, amoled.surface)
+        assertEquals(Color.Black, amoled.surfaceContainerLowest)
         assertEquals(palette.primary, amoled.primary)
         assertEquals(palette.secondary, amoled.secondary)
-        assertEquals(palette.surfaceContainerHigh, amoled.surfaceContainerHigh)
-        assertEquals(normal.surfaceContainer, amoled.surfaceContainer)
+        assertEquals(palette.tertiary, amoled.tertiary)
+        assertEquals(Color.Transparent, amoled.surfaceTint)
+        allSurfaces(amoled).forEach { color ->
+            assertEquals(color.red, color.green, 0.005f)
+            assertEquals(color.green, color.blue, 0.005f)
+        }
+        val levels = listOf(amoled.surfaceContainerLowest, amoled.surfaceContainerLow,
+            amoled.surfaceContainer, amoled.surfaceContainerHigh, amoled.surfaceContainerHighest)
+            .map { Hct.fromInt(it.toArgb()).tone }
+        levels.zipWithNext().forEach { (low, high) -> assertTrue(high > low) }
         assertEquals(globalSurfaceScheme(palette, false, false).background, globalSurfaceScheme(palette, false, true).background)
     }
+
+    @Test fun normalSurfacesStaySoftForEverySeedAndBothModes() {
+        for (seed in SeedTheme.entries) for (dark in listOf(false, true)) {
+            val source = m3ColorScheme(Color(seed.argb), dark)
+            val colors = globalSurfaceScheme(source, dark, false)
+            assertEquals(source.primary, colors.primary)
+            assertEquals(source.secondary, colors.secondary)
+            assertEquals(source.tertiary, colors.tertiary)
+            assertEquals(if (dark) 14.0 else 96.0, Hct.fromInt(colors.background.toArgb()).tone, 0.6)
+            assertTrue(Hct.fromInt(colors.background.toArgb()).chroma < 4.0)
+            allSurfaces(colors).forEach {
+                assertTrue("Strong tint for ${seed.name}: $it", Hct.fromInt(it.toArgb()).chroma < 9.5)
+            }
+            assertTrue(contrast(colors.onSurface, colors.surfaceContainerHighest) > 7.0)
+        }
+    }
+
+    private fun allSurfaces(c: ColorScheme) = listOf(c.background, c.surface, c.surfaceDim,
+        c.surfaceBright, c.surfaceVariant, c.surfaceContainerLowest, c.surfaceContainerLow,
+        c.surfaceContainer, c.surfaceContainerHigh, c.surfaceContainerHighest,
+        c.primaryContainer, c.secondaryContainer, c.tertiaryContainer)
 
     private fun contrast(a: Color, b: Color): Double {
         val aY = ColorUtils.xyzFromArgb(a.toArgb())[1] / 100.0

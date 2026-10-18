@@ -102,6 +102,8 @@ import com.sona.music.model.LyricLine
 import com.sona.music.model.Playlist
 import com.sona.music.model.Song
 import com.sona.music.playback.SonaPlaybackService
+import com.sona.music.ui.components.PlayerArtworkTheme
+import com.sona.music.ui.components.DetailArtworkTheme
 import com.sona.music.ui.components.PlayerSheetOverlay
 import com.sona.music.ui.components.AlbumArtwork
 import com.sona.music.ui.components.AddToPlaylistSheet
@@ -176,6 +178,7 @@ fun SonaApp(
     val queue = remember { mutableStateListOf<Song>().apply { addAll(restoredSongs) } }
     var playerContainerHeightPx by remember { mutableFloatStateOf(screenHeightPx) }
     val playerSheet = rememberPlayerSheetState(playerContainerHeightPx, density.density)
+    val playerUiState = rememberPlayerUiState()
     val showPlayerSheet = playerSheet.visible
     var currentSong by remember {
         mutableStateOf(restoredSongs.firstOrNull { it.id == restoredQueue.currentSongId })
@@ -246,17 +249,20 @@ fun SonaApp(
         recommend: RecommendKind? = null,
     ) {
         navForwards = true
-        navigation.push(PageEntry(target, playlist, seedSong, recommend ?: RecommendKind.DAILY))
+        val returnToPlayer = playerSheet.visible && !playerSheet.closing && currentSong != null
+        if (playerSheet.visible) playerSheet.hideImmediately()
+        navigation.push(PageEntry(target, playlist, seedSong, recommend ?: RecommendKind.DAILY, returnToPlayer = returnToPlayer))
             ?.let { pageStateHolder.removeState(it.id) }
     }
 
     fun navigateBack() {
         navForwards = false
-        navigation.back()
+        if (navigation.back() && currentSong != null) playerSheet.open()
     }
 
     fun resetAccountPages(screen: OverlayScreen) {
         val oldEntries = navigation.entries
+        playerSheet.hideImmediately()
         accountActionJob.cancel()
         accountEpoch++
         navigation.reset(screen)
@@ -289,6 +295,19 @@ fun SonaApp(
 
     fun snack(message: String) {
         scope.launch { snackHostState.showSnackbar(message) }
+    }
+
+    fun syncPlaybackContext(mode: PlaybackMode = settingsRepository.settings.value.playbackMode) {
+        val latest = settingsRepository.settings.value
+        SonaPlaybackService.setPlaybackContext(
+            queue = queue.toList(), currentSongId = currentSong?.id.orEmpty(), mode = mode,
+            quality = latest.audioQuality.apiValue, effect = latest.audioEffect.apiValue, client = kugouClient,
+        )
+    }
+
+    fun setPlaybackMode(mode: PlaybackMode) {
+        settingsRepository.update { it.copy(playbackMode = mode) }
+        syncPlaybackContext(mode)
     }
 
     fun persistQueue() {
@@ -538,6 +557,7 @@ fun SonaApp(
         val currentIndex = queue.indexOfFirst { it.id == currentSong?.id }
         queue.add(if (currentIndex >= 0) currentIndex + 1 else queue.size, clean)
         persistQueue()
+        syncPlaybackContext()
         snack("Added to play next")
     }
 
@@ -549,6 +569,7 @@ fun SonaApp(
         }
         queue.add(clean)
         persistQueue()
+        syncPlaybackContext()
         snack("Added to queue")
     }
 
@@ -1066,6 +1087,7 @@ fun SonaApp(
             if (sheetSong != null) {
                 PlayerSheetOverlay(offsetPx = { playerSheet.offsetPx }) {
                     PlayerScreen(
+                        uiState = playerUiState,
                         song = sheetSong,
                         isPlaying = isPlaying,
                         positionMs = playbackPositionMs,
@@ -1094,17 +1116,7 @@ fun SonaApp(
                         onSheetDragEnd = playerSheet::finishDismissDrag,
                         onSheetDragCancel = playerSheet::cancelDrag,
                         onQueue = { showQueue = true },
-                        onCyclePlaybackMode = {
-                            settingsRepository.update { it.copy(playbackMode = it.playbackMode.next()) }
-                            SonaPlaybackService.setPlaybackContext(
-                                queue = queue.toList(),
-                                currentSongId = currentSong?.id.orEmpty(),
-                                mode = settings.playbackMode.next(),
-                                quality = settings.audioQuality.apiValue,
-                                effect = settings.audioEffect.apiValue,
-                                client = kugouClient,
-                            )
-                        },
+                        onCyclePlaybackMode = { setPlaybackMode(settingsRepository.settings.value.playbackMode.next()) },
                         onSelectAudioQuality = { quality ->
                             settingsRepository.update { it.copy(audioQuality = quality) }
                             play(sheetSong, sourceLabel = playbackSourceLabel, qualityOverride = quality, startPositionMs = playbackPositionMs)
@@ -1114,15 +1126,12 @@ fun SonaApp(
                             play(sheetSong, sourceLabel = playbackSourceLabel, effectOverride = effect, startPositionMs = playbackPositionMs)
                         },
                         onOpenArtist = {
-                            playerSheet.hideImmediately()
                             openArtist(sheetSong)
                         },
                         onOpenArtistName = { artist ->
-                            playerSheet.hideImmediately()
                             openArtistName(sheetSong, artist)
                         },
                         onOpenAlbum = {
-                            playerSheet.hideImmediately()
                             openCollection(sheetSong, OverlayScreen.ALBUM)
                         },
                         onStartSleepTimer = { duration, finishCurrent ->
@@ -1155,128 +1164,158 @@ fun SonaApp(
             )
         }
 
-        if (showQueue && currentSong != null) {
-            ModalBottomSheet(onDismissRequest = { showQueue = false }) {
-                QueueSheet(
-                    songs = queue,
-                    currentSong = currentSong!!,
-                    onSelect = {
-                        play(it)
-                        showQueue = false
+        val hasModal = showQueue || actionTarget != null || propertiesSong != null || addPlaylistSong != null ||
+            showAuthExpiredDialog || artistChoiceSong != null || showPlaylistSort
+        if (hasModal) PageModalTheme(currentSong.takeIf { showPlayerSheet }, page) {
+            if (showQueue && currentSong != null) {
+                ModalBottomSheet(onDismissRequest = { showQueue = false }) {
+                    QueueSheet(
+                        songs = queue,
+                        currentSong = currentSong!!,
+                        shuffle = settings.playbackMode == PlaybackMode.SHUFFLE,
+                        onToggleShuffle = {
+                            setPlaybackMode(if (settingsRepository.settings.value.playbackMode == PlaybackMode.SHUFFLE)
+                                PlaybackMode.LIST_LOOP else PlaybackMode.SHUFFLE)
+                        },
+                        onSelect = {
+                            play(it)
+                            showQueue = false
+                        },
+                        onMove = { from, to ->
+                            queue.add(to, queue.removeAt(from))
+                            persistQueue()
+                            syncPlaybackContext()
+                        },
+                        onClear = {
+                            queue.clear()
+                            currentSong = null
+                            playbackQueueRepository.clear()
+                            SonaPlaybackService.stop()
+                            showQueue = false
+                        },
+                        onDismiss = { showQueue = false },
+                    )
+                }
+            }
+
+            actionTarget?.let { target ->
+                ModalBottomSheet(onDismissRequest = { actionTarget = null }) {
+                    SongActionSheet(
+                        song = target.song,
+                        onPlay = {
+                            actionTarget = null
+                            play(target.song, target.source)
+                        },
+                        onPlayNext = {
+                            actionTarget = null
+                            playNext(target.song)
+                        },
+                        onAddToQueue = {
+                            actionTarget = null
+                            addToQueue(target.song)
+                        },
+                        onAddToPlaylist = {
+                            actionTarget = null
+                            addPlaylistSong = target.song
+                        },
+                        onArtist = { openArtist(target.song) },
+                        onAlbum = { openCollection(target.song, OverlayScreen.ALBUM) },
+                        onProperties = {
+                            actionTarget = null
+                            propertiesSong = target.song
+                        },
+                        onShare = {
+                            actionTarget = null
+                            shareSong(target.song)
+                        },
+                    )
+                }
+            }
+
+            propertiesSong?.let { song ->
+                SongPropertiesDialog(song = song, onDismiss = { propertiesSong = null })
+            }
+
+            addPlaylistSong?.let { song ->
+                ModalBottomSheet(
+                    onDismissRequest = { if (!addPlaylistLoading) addPlaylistSong = null },
+                ) {
+                    AddToPlaylistSheet(
+                        song = song,
+                        playlists = userPlaylists,
+                        isLoggedIn = loggedIn,
+                        isLoading = addPlaylistLoading,
+                        libraryLoading = userLibraryLoading,
+                        pendingPlaylistId = addPlaylistPendingId,
+                        onAdd = { playlist -> addSongToPlaylist(song, playlist) },
+                        onLogin = { goToLoginAfterExpiry() },
+                        onDismiss = { if (!addPlaylistLoading) addPlaylistSong = null },
+                    )
+                }
+            }
+
+            if (showAuthExpiredDialog) {
+                AlertDialog(
+                    onDismissRequest = { showAuthExpiredDialog = false },
+                    title = { Text("登录已过期") },
+                    text = { Text("您的登录信息已失效，为了您的账号安全，请重新登录。") },
+                    confirmButton = {
+                        TextButton(onClick = ::goToLoginAfterExpiry) { Text("去登录") }
                     },
-                    onMove = { from, to ->
-                        queue.add(to, queue.removeAt(from))
-                        persistQueue()
+                    dismissButton = {
+                        TextButton(onClick = { showAuthExpiredDialog = false }) { Text("稍后再说") }
                     },
-                    onClear = {
-                        queue.clear()
-                        currentSong = null
-                        playbackQueueRepository.clear()
-                        SonaPlaybackService.stop()
-                        showQueue = false
-                    },
-                    onDismiss = { showQueue = false },
                 )
             }
-        }
 
-        actionTarget?.let { target ->
-            ModalBottomSheet(onDismissRequest = { actionTarget = null }) {
-                SongActionSheet(
-                    song = target.song,
-                    onPlay = {
-                        actionTarget = null
-                        play(target.song, target.source)
-                    },
-                    onPlayNext = {
-                        actionTarget = null
-                        playNext(target.song)
-                    },
-                    onAddToQueue = {
-                        actionTarget = null
-                        addToQueue(target.song)
-                    },
-                    onAddToPlaylist = {
-                        actionTarget = null
-                        addPlaylistSong = target.song
-                    },
-                    onArtist = { openArtist(target.song) },
-                    onAlbum = { openCollection(target.song, OverlayScreen.ALBUM) },
-                    onProperties = {
-                        actionTarget = null
-                        propertiesSong = target.song
-                    },
-                    onShare = {
-                        actionTarget = null
-                        shareSong(target.song)
-                    },
-                )
+            artistChoiceSong?.let { song ->
+                ModalBottomSheet(onDismissRequest = { artistChoiceSong = null }) {
+                    ArtistChoiceSheet(
+                        song = song,
+                        onSelect = { artist ->
+                            artistChoiceSong = null
+                            openArtistName(song, artist)
+                        },
+                        onDismiss = { artistChoiceSong = null },
+                    )
+                }
             }
-        }
 
-        propertiesSong?.let { song ->
-            SongPropertiesDialog(song = song, onDismiss = { propertiesSong = null })
-        }
-
-        addPlaylistSong?.let { song ->
-            ModalBottomSheet(
-                onDismissRequest = { if (!addPlaylistLoading) addPlaylistSong = null },
-            ) {
-                AddToPlaylistSheet(
-                    song = song,
-                    playlists = userPlaylists,
-                    isLoggedIn = loggedIn,
-                    isLoading = addPlaylistLoading,
-                    libraryLoading = userLibraryLoading,
-                    pendingPlaylistId = addPlaylistPendingId,
-                    onAdd = { playlist -> addSongToPlaylist(song, playlist) },
-                    onLogin = { goToLoginAfterExpiry() },
-                    onDismiss = { if (!addPlaylistLoading) addPlaylistSong = null },
-                )
+            if (showPlaylistSort) {
+                ModalBottomSheet(onDismissRequest = { showPlaylistSort = false }) {
+                    PlaylistSortSheet(
+                        selected = playlistSort,
+                        direction = playlistSortDirection,
+                        onApply = { sort, direction ->
+                            page.playlistSort = sort
+                            page.sortDirection = direction
+                            showPlaylistSort = false
+                        },
+                        onDismiss = { showPlaylistSort = false },
+                    )
+                }
             }
-        }
+        } // PageModalTheme: keep dialogs in the artwork scope they were opened from.
+    }
+}
 
-        if (showAuthExpiredDialog) {
-            AlertDialog(
-                onDismissRequest = { showAuthExpiredDialog = false },
-                title = { Text("登录已过期") },
-                text = { Text("您的登录信息已失效，为了您的账号安全，请重新登录。") },
-                confirmButton = {
-                    TextButton(onClick = ::goToLoginAfterExpiry) { Text("去登录") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showAuthExpiredDialog = false }) { Text("稍后再说") }
-                },
-            )
+/** Root-hosted dialogs must use the visible page's palette, not silently fall back to global. */
+@Composable
+private fun PageModalTheme(playerSong: Song?, page: PageEntry, content: @Composable () -> Unit) {
+    when {
+        playerSong != null -> PlayerArtworkTheme(playerSong.artworkUrl, content)
+        page.screen == OverlayScreen.ARTIST -> {
+            val artist = page.artist.snapshot.data
+            val artwork = page.artistDetail.snapshot.data?.artworkUrl?.takeIf { it.isNotBlank() }
+                ?: artist?.artists?.firstOrNull { it.id == artist?.artistId }?.artworkUrl
+            DetailArtworkTheme(artwork, content)
         }
-
-        artistChoiceSong?.let { song ->
-            ModalBottomSheet(onDismissRequest = { artistChoiceSong = null }) {
-                ArtistChoiceSheet(
-                    song = song,
-                    onSelect = { artist ->
-                        artistChoiceSong = null
-                        openArtistName(song, artist)
-                    },
-                    onDismiss = { artistChoiceSong = null },
-                )
-            }
-        }
-
-        if (showPlaylistSort) {
-            ModalBottomSheet(onDismissRequest = { showPlaylistSort = false }) {
-                PlaylistSortSheet(
-                    selected = playlistSort,
-                    direction = playlistSortDirection,
-                    onApply = { sort, direction ->
-                        page.playlistSort = sort
-                        page.sortDirection = direction
-                        showPlaylistSort = false
-                    },
-                    onDismiss = { showPlaylistSort = false },
-                )
-            }
-        }
+        page.screen == OverlayScreen.ALBUM -> DetailArtworkTheme(
+            page.seedSong?.artworkUrl ?: page.songs.snapshot.data?.firstOrNull { !it.artworkUrl.isNullOrBlank() }?.artworkUrl,
+            content,
+        )
+        page.screen == OverlayScreen.PLAYLIST -> DetailArtworkTheme(page.playlist?.artworkUrl, content)
+        else -> content()
     }
 }
 

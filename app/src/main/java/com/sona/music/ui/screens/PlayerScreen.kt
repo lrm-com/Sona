@@ -2,6 +2,7 @@ package com.sona.music.ui.screens
 
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -39,10 +40,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -94,10 +93,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
-import androidx.compose.material3.LocalContentColor
-import com.sona.music.ui.theme.SonaTypography
-import com.sona.music.ui.theme.isSonaDarkTheme
-import com.sona.music.ui.theme.m3ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
@@ -110,14 +105,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -160,7 +154,11 @@ import com.sona.music.model.LyricLine
 import com.sona.music.model.Song
 import com.sona.music.playback.PlaybackAudioInfo
 import com.sona.music.ui.components.AlbumArtwork
-import com.sona.music.ui.components.DetailArtworkTheme
+import com.sona.music.ui.components.PlayerArtworkTheme
+import com.sona.music.ui.state.PlayerUiState
+import com.sona.music.ui.state.PlayerLyricsState
+import com.sona.music.ui.state.rememberPlayerUiState
+import com.sona.music.ui.state.rememberPlayerLyricsState
 import com.sona.music.ui.components.LocalDetailArtwork
 import com.sona.music.ui.components.PlaybackWaveTrack
 import com.sona.music.ui.components.PlayerKeepScreenOn
@@ -209,8 +207,10 @@ fun PlayerScreen(
     onSheetDrag: (Float) -> Float = { 0f },
     onSheetDragEnd: (Float) -> Unit = {},
     onSheetDragCancel: () -> Unit = {},
+    uiState: PlayerUiState = rememberPlayerUiState(),
 ) {
-    val pagerState = rememberPagerState(initialPage = 1, pageCount = { 3 })
+    val pagerState = uiState.pager
+    SideEffect { uiState.lyrics.trackChanged(song.id) }
     var showLyricSettings by remember { mutableStateOf(false) }
     var showQualitySettings by remember { mutableStateOf(false) }
     var showEffectSettings by remember { mutableStateOf(false) }
@@ -247,6 +247,7 @@ fun PlayerScreen(
                 }
             }
             PlayerContentPager(
+                uiState = uiState,
                 pagerState = pagerState,
                 song = song,
                 lyrics = lyrics,
@@ -272,7 +273,7 @@ fun PlayerScreen(
             )
             when {
                 !fullControlsVisible -> Unit
-                immersive -> CoreTransport(isPlaying, onTogglePlaying, onPrevious, onNext)
+                immersive -> CoreTransport(song, isPlaying, positionMs, durationMs, onTogglePlaying, onSeek, onPrevious, onNext)
                 else -> FullControls(
                     song = song, isPlaying = isPlaying, positionMs = positionMs, durationMs = durationMs,
                     onToggle = onTogglePlaying, onSeek = onSeek, onPrevious = onPrevious, onNext = onNext,
@@ -339,6 +340,7 @@ fun PlayerScreen(
 
 @Composable
 private fun PlayerContentPager(
+    uiState: PlayerUiState,
     pagerState: PagerState,
     song: Song,
     lyrics: List<LyricLine>,
@@ -365,6 +367,7 @@ private fun PlayerContentPager(
     HorizontalPager(state = pagerState, modifier = modifier) { page ->
         when (page) {
             0 -> SongDetailPage(
+                scrollState = uiState.infoScroll,
                 song = song,
                 settings = settings,
                 audioInfo = audioInfo,
@@ -387,6 +390,7 @@ private fun PlayerContentPager(
                 bottomInset = bottomInset,
             )
             else -> LyricsPage(
+                state = uiState.lyrics,
                 settings = settings,
                 lyrics = lyrics,
                 positionMs = positionMs,
@@ -405,17 +409,8 @@ private fun PlayerContentPager(
 
 @Composable
 private fun PlayerBackdrop(song: Song, content: @Composable () -> Unit) {
-    DetailArtworkTheme(song.artworkUrl) {
+    PlayerArtworkTheme(song.artworkUrl) {
         val artwork = LocalDetailArtwork.current
-        val colors = remember(artwork.background) {
-            m3ColorScheme(artwork.background, dark = true).copy(
-                background = artwork.background,
-                surface = artwork.background,
-                onBackground = Color.White,
-                onSurface = Color.White,
-                onSurfaceVariant = Color.White.copy(alpha = 0.72f),
-            )
-        }
         Box(Modifier.fillMaxSize().background(artwork.background)) {
             artwork.blurred?.let { bitmap ->
                 Image(bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop,
@@ -426,9 +421,7 @@ private fun PlayerBackdrop(song: Song, content: @Composable () -> Unit) {
                 0.5f to artwork.background.copy(alpha = 0.38f),
                 1f to artwork.background.copy(alpha = 0.88f),
             )))
-            MaterialTheme(colorScheme = colors, typography = SonaTypography) {
-                CompositionLocalProvider(LocalContentColor provides Color.White, content = content)
-            }
+            content()
         }
     }
 }
@@ -541,6 +534,7 @@ private fun NowPlayingPage(
 
 @Composable
 private fun SongDetailPage(
+    scrollState: ScrollState,
     song: Song,
     settings: SonaSettings,
     audioInfo: PlaybackAudioInfo?,
@@ -559,7 +553,7 @@ private fun SongDetailPage(
         modifier = Modifier
             .fillMaxSize()
             .padding(top = topInset, bottom = bottomInset)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -745,9 +739,10 @@ internal fun LyricsPage(
     onOpenSettings: () -> Unit,
     onUpdateSettings: ((SonaSettings) -> SonaSettings) -> Unit,
     onSeek: (Long) -> Unit,
+    state: PlayerLyricsState = rememberPlayerLyricsState(),
 ) {
     val activeIndex = lyrics.indexOfLast { it.timeMs <= positionMs }.coerceAtLeast(0)
-    val listState = rememberLazyListState()
+    val listState = state.list
     val hasTranslation = lyrics.any { !it.translation.isNullOrBlank() }
     val hasRomanization = lyrics.any { !it.romanization.isNullOrBlank() }
     val showTranslation = settings.showTranslationLyrics
@@ -762,19 +757,18 @@ internal fun LyricsPage(
     }
 
     val userDragging by listState.interactionSource.collectIsDraggedAsState()
-    var followPlayback by remember(lyrics) { mutableStateOf(true) }
     var programmaticScroll by remember { mutableStateOf(false) }
     // Preserve main's manual-scroll grace period, including the inertial part of a fling.
     LaunchedEffect(listState.isScrollInProgress) {
         if (listState.isScrollInProgress) {
-            if (!programmaticScroll) followPlayback = false
-        } else if (!followPlayback) {
+            if (!programmaticScroll) state.followPlayback = false
+        } else if (!state.followPlayback) {
             kotlinx.coroutines.delay(3_000)
-            followPlayback = true
+            state.followPlayback = true
         }
     }
-    LaunchedEffect(activeIndex, lyrics, followPlayback, listState.layoutInfo.viewportSize.height) {
-        if (followPlayback && !userDragging && lyrics.isNotEmpty() && activeIndex in lyrics.indices) {
+    LaunchedEffect(activeIndex, lyrics, state.followPlayback, listState.layoutInfo.viewportSize.height) {
+        if (state.followPlayback && !userDragging && lyrics.isNotEmpty() && activeIndex in lyrics.indices) {
             val centerOffset = -(listState.layoutInfo.viewportSize.height / 3)
             programmaticScroll = true
             try {
@@ -799,9 +793,9 @@ internal fun LyricsPage(
                     )
                 },
             state = listState,
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 40.dp, bottom = 48.dp),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 24.dp, bottom = 32.dp),
             horizontalAlignment = if (settings.lyricCentered) Alignment.CenterHorizontally else Alignment.Start,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             when {
                 isLoading -> item {
@@ -854,10 +848,11 @@ internal fun LyricsPage(
                         .background(tapBackground)
                         .clickable {
                             tappedIndex = index
-                            followPlayback = true
+                            state.followPlayback = true
                             onSeek(line.timeMs)
                         }
-                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
                         .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
                         .graphicsLayer {
                             scaleX = distantScale
@@ -888,7 +883,7 @@ internal fun LyricsPage(
                             text = line.text,
                             color = animatedColor,
                             fontSize = settings.lyricFontSize.sp,
-                            lineHeight = (settings.lyricFontSize + 8).sp,
+                            lineHeight = (settings.lyricFontSize + 4).sp,
                             fontWeight = FontWeight(settings.lyricFontWeight),
                             textAlign = if (settings.lyricCentered) TextAlign.Center else TextAlign.Start,
                             modifier = Modifier.fillMaxWidth(),
@@ -903,7 +898,7 @@ internal fun LyricsPage(
                             text = line.translation.orEmpty(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (active) 0.82f else 0.52f),
                             fontSize = (settings.lyricFontSize - 5).coerceAtLeast(14).sp,
-                            lineHeight = settings.lyricFontSize.sp,
+                            lineHeight = (settings.lyricFontSize - 2).coerceAtLeast(18).sp,
                             textAlign = if (settings.lyricCentered) TextAlign.Center else TextAlign.Start,
                             modifier = Modifier.fillMaxWidth().padding(top = 1.dp),
                         )
@@ -917,7 +912,7 @@ internal fun LyricsPage(
                             text = line.romanization.orEmpty(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (active) 0.76f else 0.48f),
                             fontSize = (settings.lyricFontSize - 6).coerceAtLeast(13).sp,
-                            lineHeight = settings.lyricFontSize.sp,
+                            lineHeight = (settings.lyricFontSize - 2).coerceAtLeast(18).sp,
                             textAlign = if (settings.lyricCentered) TextAlign.Center else TextAlign.Start,
                             modifier = Modifier.fillMaxWidth().padding(top = 1.dp),
                         )
@@ -1024,7 +1019,7 @@ private fun TimedLyricSegment(
             text = word.text,
             color = baseColor,
             fontSize = fontSize.sp,
-            lineHeight = (fontSize + 3).sp,
+            lineHeight = (fontSize + 4).sp,
             fontWeight = FontWeight(fontWeight),
             softWrap = false,
             maxLines = 1,
@@ -1034,7 +1029,7 @@ private fun TimedLyricSegment(
                 text = word.text,
                 color = highlightColor,
                 fontSize = fontSize.sp,
-                lineHeight = (fontSize + 3).sp,
+                lineHeight = (fontSize + 4).sp,
                 fontWeight = FontWeight(fontWeight),
                 softWrap = false,
                 maxLines = 1,
@@ -1078,39 +1073,10 @@ private fun FullControls(
     onOpenSleepTimer: () -> Unit,
     onOpenSongInfo: () -> Unit,
 ) {
-    var seekPositionMs by remember(song.id) { mutableFloatStateOf(0f) }
-    var isSeeking by remember(song.id) { mutableStateOf(false) }
-    val knownDurationMs = durationMs.coerceAtLeast(0L)
-    val shownPositionMs = if (isSeeking) seekPositionMs.toLong() else positionMs
-    val sliderMax = knownDurationMs.coerceAtLeast(1L).toFloat()
-    val progressFraction = if (sliderMax > 0f) {
-        shownPositionMs.coerceIn(0L, knownDurationMs.coerceAtLeast(1L)).toFloat() / sliderMax
-    } else 0f
-    val useWavyProgress = LocalWavyProgress.current && knownDurationMs > 0L
     Column(
         modifier = Modifier.fillMaxWidth().testTag("player-controls").padding(horizontal = 22.dp, vertical = 8.dp),
     ) {
-        PlayerProgressSlider(
-            value = progressFraction,
-            enabled = knownDurationMs > 0L,
-            wavy = useWavyProgress,
-            playing = isPlaying,
-            onValueChange = { fraction ->
-                isSeeking = true
-                seekPositionMs = sliderMax * fraction
-            },
-            onValueChangeFinished = {
-                onSeek(seekPositionMs.toLong())
-                isSeeking = false
-            },
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(formatPlaybackTime(shownPositionMs), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(
-                if (knownDurationMs > 0L) formatPlaybackTime(knownDurationMs) else song.duration,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        PlayerSeekControls(song, isPlaying, positionMs, durationMs, onSeek)
         MainTransport(isPlaying, onToggle, onPrevious, onNext)
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1128,6 +1094,41 @@ private fun FullControls(
             PlayerIcon(Icons.AutoMirrored.Rounded.QueueMusic, "播放列表", onQueue)
             PlayerIcon(Icons.Rounded.Info, "歌曲信息", onOpenSongInfo)
         }
+    }
+}
+
+/** One native seek component for normal AND immersive modes. */
+@Composable
+private fun PlayerSeekControls(song: Song, isPlaying: Boolean, positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit) {
+    var seekPositionMs by remember(song.id) { mutableFloatStateOf(0f) }
+    var isSeeking by remember(song.id) { mutableStateOf(false) }
+    val knownDurationMs = durationMs.coerceAtLeast(0L)
+    val shownPositionMs = if (isSeeking) seekPositionMs.toLong() else positionMs
+    val sliderMax = knownDurationMs.coerceAtLeast(1L).toFloat()
+    val progressFraction = if (sliderMax > 0f) {
+        shownPositionMs.coerceIn(0L, knownDurationMs.coerceAtLeast(1L)).toFloat() / sliderMax
+    } else 0f
+    val useWavyProgress = LocalWavyProgress.current && knownDurationMs > 0L
+    PlayerProgressSlider(
+        value = progressFraction,
+        enabled = knownDurationMs > 0L,
+        wavy = useWavyProgress,
+        playing = isPlaying,
+        onValueChange = { fraction ->
+            isSeeking = true
+            seekPositionMs = sliderMax * fraction
+        },
+        onValueChangeFinished = {
+            onSeek(seekPositionMs.toLong())
+            isSeeking = false
+        },
+    )
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(formatPlaybackTime(shownPositionMs), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            if (knownDurationMs > 0L) formatPlaybackTime(knownDurationMs) else song.duration,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -1152,7 +1153,7 @@ internal fun PlayerProgressSlider(
         onValueChangeFinished = onValueChangeFinished,
         interactionSource = interactionSource,
         thumb = {
-            Box(Modifier.size(width = 4.dp, height = 24.dp).clip(RoundedCornerShape(2.dp)).background(activeColor))
+            Box(Modifier.size(width = 6.dp, height = 24.dp).clip(RoundedCornerShape(2.dp)).background(activeColor))
         },
         track = { sliderState ->
             PlaybackWaveTrack(
@@ -1184,14 +1185,19 @@ private fun splitArtistNames(value: String): List<String> =
 
 @Composable
 private fun CoreTransport(
+    song: Song,
     isPlaying: Boolean,
+    positionMs: Long,
+    durationMs: Long,
     onToggle: () -> Unit,
+    onSeek: (Long) -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
 ) {
-    Box(
-        modifier = Modifier.fillMaxWidth().testTag("player-controls").padding(horizontal = 28.dp, vertical = 24.dp),
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag("player-controls").padding(horizontal = 22.dp, vertical = 8.dp),
     ) {
+        PlayerSeekControls(song, isPlaying, positionMs, durationMs, onSeek)
         MainTransport(isPlaying, onToggle, onPrevious, onNext)
     }
 }

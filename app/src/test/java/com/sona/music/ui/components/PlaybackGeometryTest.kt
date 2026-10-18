@@ -7,6 +7,18 @@ import org.junit.Test
 import kotlin.math.abs
 
 class PlaybackGeometryTest {
+    @Test fun thickerWavesFitTheCompactSlotWithoutClipping() {
+        assertEquals(4f, PlaybackWaveMetrics.fullStroke.value, 0f)
+        assertEquals(3f, PlaybackWaveMetrics.miniStroke.value, 0f)
+        assertTrue(PlaybackWaveMetrics.miniHeight >= PlaybackWaveMetrics.miniAmplitude * 2 + PlaybackWaveMetrics.miniStroke)
+        assertEquals(8f, PlaybackWaveMetrics.miniHeight.value, 0f)
+        for (stroke in listOf(3f, 4f)) {
+            val geometry = playbackTrackGeometry(300f, 0.5f, 5f, stroke)
+            assertEquals(150f, geometry.thumbCenter, 0f)
+            assertEquals(145f, geometry.activeEnd + stroke / 2, 0f)
+        }
+    }
+
     @Test fun nativeTrackWidthIsNotReducedByTheThumbAgain() {
         val middle = playbackTrackGeometry(300f, 0.5f, 5f, 2f)
         assertEquals(150f, middle.thumbCenter, 0f)

@@ -18,6 +18,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.toArgb
@@ -26,7 +27,6 @@ import com.sona.music.data.SeedTheme
 import com.sona.music.data.SonaSettings
 import com.sona.music.data.ThemeColorSource
 import com.sona.music.data.ThemeMode
-import androidx.compose.ui.graphics.lerp
 import com.sona.music.color.hct.Hct
 import com.sona.music.color.palettes.TonalPalette
 
@@ -35,17 +35,19 @@ fun SonaTheme(settings: SonaSettings, coverSeedColor: Int? = null, artworkSystem
     val dark = isSonaDarkTheme(settings)
     val context = LocalContext.current
     val view = LocalView.current
-    val palette = when {
-        settings.themeColorSource == ThemeColorSource.MONET &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    val configuration = LocalConfiguration.current
+    val palette = remember(settings.themeColorSource, settings.seedTheme, coverSeedColor, dark, context, configuration) {
+        when {
+            settings.themeColorSource == ThemeColorSource.MONET && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+                if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            settings.themeColorSource == ThemeColorSource.COVER && coverSeedColor != null ->
+                m3ColorScheme(Color(coverSeedColor), dark)
+            else -> seedScheme(settings.seedTheme, dark)
         }
-        settings.themeColorSource == ThemeColorSource.COVER && coverSeedColor != null -> {
-            remember(coverSeedColor, dark) { m3ColorScheme(Color(coverSeedColor), dark) }
-        }
-        else -> remember(settings.seedTheme, dark) { seedScheme(settings.seedTheme, dark) }
     }
-    val colors = globalSurfaceScheme(palette, dark, settings.amoledBackground)
+    val colors = remember(palette, dark, settings.amoledBackground) {
+        globalSurfaceScheme(palette, dark, settings.amoledBackground)
+    }
     SideEffect {
         val window = (view.context as? Activity)?.window ?: return@SideEffect
         WindowCompat.getInsetsController(window, view).apply {
@@ -112,21 +114,44 @@ fun isSonaDarkTheme(settings: SonaSettings): Boolean = when (settings.themeMode)
 }
 
 /**
- * Global surfaces retain the palette's source (including the actual system Monet palette).
- * Tinted, raised surfaces are deliberately distinct from the page canvas. AMOLED only
- * replaces the global lowest layers; page-scoped artwork themes never call this function.
+ * Keep the source palette's accents (including real system Monet), but give ALL large
+ * surfaces a coherent low-chroma family. Mixing a primary container into only the canvas
+ * left colourful cards on black in AMOLED, and saturated backgrounds in normal mode.
+ * Artwork themes intentionally do not call this global-only function.
  */
 internal fun globalSurfaceScheme(palette: ColorScheme, dark: Boolean, amoled: Boolean): ColorScheme {
-    val canvas = if (dark) {
-        lerp(palette.surfaceDim, palette.secondaryContainer, 0.14f)
-    } else {
-        lerp(palette.surfaceContainerLow, palette.primaryContainer, 0.12f)
+    val oled = dark && amoled
+    val source = Hct.fromInt(palette.surface.toArgb())
+    val surfaces = TonalPalette.fromHueAndChroma(source.hue, if (oled) 0.0 else source.chroma.coerceAtMost(3.0))
+    fun tone(value: Int) = Color(surfaces.tone(value))
+    fun container(color: Color): Color {
+        if (oled) return tone(18)
+        val hct = Hct.fromInt(color.toArgb())
+        return Color(Hct.from(hct.hue, hct.chroma.coerceAtMost(8.0), if (dark) 24.0 else 90.0).toInt())
     }
+    val canvas = if (oled) Color.Black else tone(if (dark) 14 else 96)
     return palette.copy(
-        background = if (dark && amoled) Color.Black else canvas,
-        surface = if (dark && amoled) Color.Black else canvas,
-        surfaceDim = if (dark && amoled) Color.Black else palette.surfaceDim,
-        surfaceContainerLowest = if (dark && amoled) Color.Black else palette.surfaceContainerLowest,
+        background = canvas,
+        surface = canvas,
+        onBackground = tone(if (dark) 94 else 10),
+        onSurface = tone(if (dark) 94 else 10),
+        onSurfaceVariant = tone(if (dark) 80 else 32),
+        surfaceDim = if (oled) Color.Black else tone(if (dark) 12 else 88),
+        surfaceBright = tone(if (oled) 22 else if (dark) 28 else 98),
+        surfaceContainerLowest = if (oled) Color.Black else tone(if (dark) 10 else 99),
+        surfaceContainerLow = tone(if (oled) 6 else if (dark) 17 else 97),
+        surfaceContainer = tone(if (oled) 10 else if (dark) 20 else 94),
+        surfaceContainerHigh = tone(if (oled) 14 else if (dark) 23 else 92),
+        surfaceContainerHighest = tone(if (oled) 18 else if (dark) 26 else 90),
+        surfaceVariant = tone(if (oled) 18 else if (dark) 26 else 90),
+        primaryContainer = container(palette.primaryContainer),
+        secondaryContainer = container(palette.secondaryContainer),
+        tertiaryContainer = container(palette.tertiaryContainer),
+        outline = tone(if (dark) 60 else 50),
+        outlineVariant = tone(if (oled) 28 else if (dark) 36 else 78),
+        // Elevation already has explicit tonal roles. Do not reintroduce a colourful
+        // overlay on a neutral/black Surface via Material's tonalElevation.
+        surfaceTint = Color.Transparent,
     )
 }
 

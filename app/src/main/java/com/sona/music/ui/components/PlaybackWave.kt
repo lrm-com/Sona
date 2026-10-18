@@ -23,6 +23,14 @@ import kotlinx.coroutines.isActive
 import kotlin.math.PI
 import kotlin.math.sin
 
+/** Stroke weight is independent of amplitude and touch/layout height. */
+internal object PlaybackWaveMetrics {
+    val fullStroke = 4.dp
+    val miniStroke = 3.dp
+    val miniAmplitude = 1.25.dp
+    val miniHeight = 8.dp
+}
+
 internal data class PlaybackTrackGeometry(
     val start: Float,
     val end: Float,
@@ -90,7 +98,7 @@ internal fun PlaybackWaveTrack(
     }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Canvas(modifier) {
-        val stroke = (if (mini) 1.5.dp else 2.5.dp).toPx()
+        val stroke = (if (mini) PlaybackWaveMetrics.miniStroke else PlaybackWaveMetrics.fullStroke).toPx()
         val geometry = playbackTrackGeometry(size.width, fraction, thumbGapDp.dp.toPx(), stroke)
         val centerY = size.height / 2f
         scale(scaleX = if (rtl) -1f else 1f, scaleY = 1f) {
@@ -99,7 +107,7 @@ internal fun PlaybackWaveTrack(
             }
             if (geometry.activeEnd > geometry.start) {
                 val path = Path()
-                val amplitude = (if (mini) 1.dp else 3.dp).toPx() * amplitudeFraction * (fraction / 0.03f).coerceIn(0f, 1f)
+                val amplitude = (if (mini) PlaybackWaveMetrics.miniAmplitude else 3.dp).toPx() * amplitudeFraction * (fraction / 0.03f).coerceIn(0f, 1f)
                 val wavelength = wavelengthDp.dp.toPx()
                 path.moveTo(geometry.start, centerY)
                 var x = geometry.start
@@ -122,6 +130,6 @@ internal fun MiniPlaybackProgress(progress: Float, playing: Boolean, wavy: Boole
         playing = playing,
         wavy = wavy,
         mini = true,
-        modifier = Modifier.fillMaxWidth().height(6.dp).progressSemantics(progress.coerceIn(0f, 1f)),
+        modifier = Modifier.fillMaxWidth().height(PlaybackWaveMetrics.miniHeight).progressSemantics(progress.coerceIn(0f, 1f)),
     )
 }

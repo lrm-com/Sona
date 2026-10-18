@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +43,8 @@ import kotlin.math.abs
 fun QueueSheet(
     songs: List<Song>,
     currentSong: Song,
+    shuffle: Boolean,
+    onToggleShuffle: () -> Unit,
     onSelect: (Song) -> Unit,
     onMove: (Int, Int) -> Unit,
     onClear: () -> Unit,
@@ -61,7 +64,9 @@ fun QueueSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            IconButton(onClick = { }) { Icon(Icons.Rounded.Shuffle, contentDescription = "随机播放") }
+            IconToggleButton(checked = shuffle, onCheckedChange = { onToggleShuffle() }, enabled = songs.isNotEmpty()) {
+                Icon(Icons.Rounded.Shuffle, contentDescription = "随机播放")
+            }
             IconButton(onClick = onClear) { Icon(Icons.Rounded.DeleteSweep, contentDescription = "清空播放列表") }
             IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = "关闭") }
         }

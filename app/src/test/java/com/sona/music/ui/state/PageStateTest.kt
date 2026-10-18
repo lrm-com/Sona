@@ -40,6 +40,39 @@ class PageStateTest {
         assertTrue(stack.current.songs.snapshot.complete)
     }
 
+    @Test fun playerReturnMarkerBelongsOnlyToTheEntryOpenedFromThePlayer() {
+        val stack = PageBackStack()
+        val parent = stack.current
+        parent.filter = "keep underlying page"
+        val album = PageEntry(OverlayScreen.ALBUM, seedSong = seed, returnToPlayer = true)
+        stack.push(album)
+        stack.push(PageEntry(OverlayScreen.ARTIST, seedSong = seed))
+        assertFalse(stack.back()) // artist -> album must not reopen the player yet
+        assertSame(album, stack.current)
+        assertTrue(stack.back()) // album -> retained player above its original page
+        assertSame(parent, stack.current)
+        assertEquals("keep underlying page", stack.current.filter)
+        assertFalse(stack.back()) // the marker is consumed with the popped entry
+    }
+
+    @Test fun accountResetCannotReopenAnOldPlayerReturnDestination() {
+        val stack = PageBackStack()
+        stack.push(PageEntry(OverlayScreen.ALBUM, seedSong = seed, returnToPlayer = true))
+        stack.reset(OverlayScreen.MINE)
+        assertFalse(stack.back())
+        assertEquals(OverlayScreen.NONE, stack.current.screen)
+    }
+
+    @Test fun lyricsOnlyResetFollowingForADifferentTrack() {
+        val lyrics = PlayerLyricsState(androidx.compose.foundation.lazy.LazyListState())
+        lyrics.trackChanged("first")
+        lyrics.followPlayback = false
+        lyrics.trackChanged("first") // returning to the player must keep manual scroll grace
+        assertFalse(lyrics.followPlayback)
+        lyrics.trackChanged("second")
+        assertTrue(lyrics.followPlayback)
+    }
+
     @Test fun searchKeysUseSubmittedNotDraftTextAndEachCategoryKeepsItsBucket() = runTest {
         val state = SearchPageState()
         state.submit("  artist  ")

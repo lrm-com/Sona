@@ -94,7 +94,7 @@ fun SongCollectionScreen(
                     currentSongId = currentSongId,
                     emptyText = "暂时没有可显示的歌曲",
                     showColumnHeader = false,
-                    showAlbumColumn = true,
+                    showAlbumColumn = false,
                     showDuration = false,
                     empty = !showAlbums && songs.isEmpty(),
                     showSkeleton = !showAlbums && isLoading && songs.isEmpty(),
@@ -129,7 +129,7 @@ fun SongCollectionScreen(
                             }
                         } else {
                             SongListItems(songs, { onPlaySong(songs[it]) }, onMoreSong,
-                                showAlbumColumn = true, showDuration = false, highlightIndex = highlight)
+                                showAlbumColumn = false, showDuration = false, highlightIndex = highlight)
                         }
                     },
                 )
@@ -163,7 +163,7 @@ fun SongCollectionScreen(
                                     }
                                 }
                             } else {
-                                SongListColumnHeader(true, false, Modifier.align(Alignment.Center), background)
+                                SongListColumnHeader(false, false, Modifier.align(Alignment.Center), background)
                                 Box(Modifier.align(Alignment.CenterEnd)) {
                                     IconButton(onClick = { showSort = true }) { Icon(Icons.Rounded.Sort, "歌曲排序") }
                                     DropdownMenu(expanded = showSort, onDismissRequest = { showSort = false }) {
