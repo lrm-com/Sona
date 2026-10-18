@@ -89,6 +89,7 @@ jobs:
           path: |
             app/build/reports/tests/
             app/build/test-results/
+            ${{ runner.temp }}/sona-build.log
           if-no-files-found: ignore
       - name: Debug APK
         if: always() && matrix.artifact == '30-31'

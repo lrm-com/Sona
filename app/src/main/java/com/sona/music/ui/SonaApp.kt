@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -79,6 +80,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -687,6 +691,7 @@ fun SonaApp(
         Box(Modifier.fillMaxSize().onSizeChanged { playerContainerHeightPx = it.height.toFloat() }) {
         AnimatedContent(
             targetState = page,
+            modifier = if (showPlayerSheet) Modifier.clearAndSetSemantics { } else Modifier,
             transitionSpec = {
                 val fromHome = initialState.screen == OverlayScreen.NONE || initialState.screen == OverlayScreen.MINE
                 val toHome = targetState.screen == OverlayScreen.NONE || targetState.screen == OverlayScreen.MINE
@@ -1062,80 +1067,84 @@ fun SonaApp(
         if (showPlayerSheet) {
             val sheetSong = currentSong
             if (sheetSong != null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { translationY = playerSheet.offsetPx }
-                        .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
-                ) {
-                    PlayerScreen(
-                        song = sheetSong,
-                        isPlaying = isPlaying,
-                        positionMs = playbackPositionMs,
-                        durationMs = playbackDurationMs,
-                        lyrics = lyrics,
-                        lyricsLoading = lyricsLoading,
-                        lyricsError = lyricsError,
-                        playbackSourceLabel = playbackSourceLabel,
-                        settings = settings,
-                        audioInfo = playbackAudioInfo,
-                        sleepTimerRemainingMs = sleepTimerRemainingMs,
-                        sleepTimerTotalMs = sleepTimerTotalMs,
-                        sleepWaitingForTrackEnd = sleepWaitingForTrackEnd,
-                        sleepFinishCurrent = sleepFinishCurrent,
-                        onUpdateSettings = settingsRepository::update,
-                        onTogglePlaying = { togglePlayback() },
-                        onSeek = SonaPlaybackService::seekTo,
-                        onPrevious = { skip(-1) },
-                        onNext = { skip(1) },
-                        onClose = { closePlayerSheet() },
-                        foreground = !playerSheet.closing,
-                        gesturesEnabled = !showQueue && actionTarget == null && propertiesSong == null &&
-                            addPlaylistSong == null && artistChoiceSong == null && !showAuthExpiredDialog,
-                        sheetOffset = { playerSheet.offsetPx },
-                        onSheetDrag = playerSheet::dragBy,
-                        onSheetDragEnd = playerSheet::finishDismissDrag,
-                        onSheetDragCancel = playerSheet::cancelDrag,
-                        onQueue = { showQueue = true },
-                        onCyclePlaybackMode = {
-                            settingsRepository.update { it.copy(playbackMode = it.playbackMode.next()) }
-                            SonaPlaybackService.setPlaybackContext(
-                                queue = queue.toList(),
-                                currentSongId = currentSong?.id.orEmpty(),
-                                mode = settings.playbackMode.next(),
-                                quality = settings.audioQuality.apiValue,
-                                effect = settings.audioEffect.apiValue,
-                                client = kugouClient,
-                            )
-                        },
-                        onSelectAudioQuality = { quality ->
-                            settingsRepository.update { it.copy(audioQuality = quality) }
-                            play(sheetSong, sourceLabel = playbackSourceLabel, qualityOverride = quality, startPositionMs = playbackPositionMs)
-                        },
-                        onSelectAudioEffect = { effect ->
-                            settingsRepository.update { it.copy(audioEffect = effect) }
-                            play(sheetSong, sourceLabel = playbackSourceLabel, effectOverride = effect, startPositionMs = playbackPositionMs)
-                        },
-                        onOpenArtist = {
-                            playerSheet.hideImmediately()
-                            openArtist(sheetSong)
-                        },
-                        onOpenArtistName = { artist ->
-                            playerSheet.hideImmediately()
-                            openArtistName(sheetSong, artist)
-                        },
-                        onOpenAlbum = {
-                            playerSheet.hideImmediately()
-                            openCollection(sheetSong, OverlayScreen.ALBUM)
-                        },
-                        onStartSleepTimer = { duration, finishCurrent ->
-                            if (!SonaPlaybackService.startSleepTimer(duration, finishCurrent)) {
-                                snack("请先开始播放")
-                            }
-                        },
-                        onCancelSleepTimer = SonaPlaybackService::cancelSleepTimer,
-                        onOpenSongActions = { showSongActions(sheetSong, queue.toList()) },
-                    )
+                // A non-translated hit-test layer blocks taps/second-finger scrolls through
+                // the revealed gap without intercepting any child gesture.
+                Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { translationY = playerSheet.offsetPx }
+                            .semantics { paneTitle = "正在播放" },
+                    ) {
+                        PlayerScreen(
+                            song = sheetSong,
+                            isPlaying = isPlaying,
+                            positionMs = playbackPositionMs,
+                            durationMs = playbackDurationMs,
+                            lyrics = lyrics,
+                            lyricsLoading = lyricsLoading,
+                            lyricsError = lyricsError,
+                            playbackSourceLabel = playbackSourceLabel,
+                            settings = settings,
+                            audioInfo = playbackAudioInfo,
+                            sleepTimerRemainingMs = sleepTimerRemainingMs,
+                            sleepTimerTotalMs = sleepTimerTotalMs,
+                            sleepWaitingForTrackEnd = sleepWaitingForTrackEnd,
+                            sleepFinishCurrent = sleepFinishCurrent,
+                            onUpdateSettings = settingsRepository::update,
+                            onTogglePlaying = { togglePlayback() },
+                            onSeek = SonaPlaybackService::seekTo,
+                            onPrevious = { skip(-1) },
+                            onNext = { skip(1) },
+                            onClose = { closePlayerSheet() },
+                            foreground = !playerSheet.closing,
+                            gesturesEnabled = !showQueue && actionTarget == null && propertiesSong == null &&
+                                addPlaylistSong == null && artistChoiceSong == null && !showAuthExpiredDialog,
+                            sheetOffset = { playerSheet.offsetPx },
+                            onSheetDrag = playerSheet::dragBy,
+                            onSheetDragEnd = playerSheet::finishDismissDrag,
+                            onSheetDragCancel = playerSheet::cancelDrag,
+                            onQueue = { showQueue = true },
+                            onCyclePlaybackMode = {
+                                settingsRepository.update { it.copy(playbackMode = it.playbackMode.next()) }
+                                SonaPlaybackService.setPlaybackContext(
+                                    queue = queue.toList(),
+                                    currentSongId = currentSong?.id.orEmpty(),
+                                    mode = settings.playbackMode.next(),
+                                    quality = settings.audioQuality.apiValue,
+                                    effect = settings.audioEffect.apiValue,
+                                    client = kugouClient,
+                                )
+                            },
+                            onSelectAudioQuality = { quality ->
+                                settingsRepository.update { it.copy(audioQuality = quality) }
+                                play(sheetSong, sourceLabel = playbackSourceLabel, qualityOverride = quality, startPositionMs = playbackPositionMs)
+                            },
+                            onSelectAudioEffect = { effect ->
+                                settingsRepository.update { it.copy(audioEffect = effect) }
+                                play(sheetSong, sourceLabel = playbackSourceLabel, effectOverride = effect, startPositionMs = playbackPositionMs)
+                            },
+                            onOpenArtist = {
+                                playerSheet.hideImmediately()
+                                openArtist(sheetSong)
+                            },
+                            onOpenArtistName = { artist ->
+                                playerSheet.hideImmediately()
+                                openArtistName(sheetSong, artist)
+                            },
+                            onOpenAlbum = {
+                                playerSheet.hideImmediately()
+                                openCollection(sheetSong, OverlayScreen.ALBUM)
+                            },
+                            onStartSleepTimer = { duration, finishCurrent ->
+                                if (!SonaPlaybackService.startSleepTimer(duration, finishCurrent)) {
+                                    snack("请先开始播放")
+                                }
+                            },
+                            onCancelSleepTimer = SonaPlaybackService::cancelSleepTimer,
+                            onOpenSongActions = { showSongActions(sheetSong, queue.toList()) },
+                        )
+                    }
                 }
             } else {
                 LaunchedEffect(Unit) { playerSheet.hideImmediately() }
@@ -1501,7 +1510,7 @@ private fun PlaybackChrome(
             }
         },
     ) { padding ->
-        Box(Modifier.padding(padding)) {
+        Box(Modifier.padding(padding).consumeWindowInsets(padding)) {
             content()
         }
     }

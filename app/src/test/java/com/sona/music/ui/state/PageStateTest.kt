@@ -61,6 +61,23 @@ class PageStateTest {
         assertSame(songs, state.active)
     }
 
+    @Test fun searchLruKeepsRecentEmptySuccessAndInvalidatesEvictedRequests() = runTest {
+        val state = SearchPageState()
+        fun key(index: Int) = SearchKey("query-$index", SearchCategory.SONGS)
+        val recent = state.bucket(key(0))
+        recent.result.load { SearchResults() }
+        val evicted = state.bucket(key(1))
+        val oldToken = evicted.result.begin()!!
+        for (index in 2..39) state.bucket(key(index))
+        assertSame(recent, state.bucket(key(0))) // touch it before exceeding the 40-bucket limit
+        state.bucket(key(40))
+        evicted.result.succeed(oldToken, SearchResults(songs = listOf(seed)))
+        assertNull(evicted.result.snapshot.data)
+        assertSame(recent, state.bucket(key(0)))
+        assertTrue(recent.result.snapshot.complete)
+        assertNotSame(evicted, state.bucket(key(1)))
+    }
+
     @Test fun accountResetInvalidatesAllEntriesAndTheirPendingTokens() = runTest {
         val stack = PageBackStack()
         val artist = PageEntry(OverlayScreen.ARTIST, seedSong = seed)

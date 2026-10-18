@@ -56,20 +56,35 @@ class PlayerLayoutTest {
 
     @Test fun rtlSeekUsesTheNativeMirroredTrack() {
         val value = mutableFloatStateOf(0.5f)
+        var finished = 0
         compose.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 MaterialTheme {
-                    Box(Modifier.width(320.dp)) {
-                        PlayerProgressSlider(value.floatValue, true, true, false, { value.floatValue = it }, {})
+                    Box(Modifier.width(320.dp).testTag("slider-layout")) {
+                        PlayerProgressSlider(value.floatValue, true, true, false, { value.floatValue = it }, { finished++ })
                     }
                 }
             }
         }
-        val slider = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+        // M3 expands the semantic rectangle by 10dp at each side for TalkBack, not for
+        // physical touch. Use the measured layout bounds, not that virtual rectangle.
+        val slider = compose.onNodeWithTag("slider-layout")
+        val layoutBounds = slider.fetchSemanticsNode().boundsInRoot
+        val semanticsBounds = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+            .fetchSemanticsNode().boundsInRoot
+        val diagnostic = "layout=$layoutBounds, semantics=$semanticsBounds"
         slider.performTouchInput { click(centerLeft.copy(x = width * 0.025f)) }
-        compose.runOnIdle { assertTrue("RTL left tap should approach 1, got ${value.floatValue}", value.floatValue > 0.9f) }
+        compose.runOnIdle {
+            assertTrue("RTL left tap: value=${value.floatValue}, finished=$finished, $diagnostic", value.floatValue > 0.9f)
+            assertEquals(1, finished)
+        }
         slider.performTouchInput { click(centerRight.copy(x = width * 0.975f)) }
-        compose.runOnIdle { assertTrue("RTL right tap should approach 0, got ${value.floatValue}", value.floatValue < 0.1f) }
+        compose.runOnIdle {
+            assertTrue("RTL right tap: value=${value.floatValue}, finished=$finished, $diagnostic", value.floatValue < 0.1f)
+            assertEquals(2, finished)
+        }
+        slider.performTouchInput { swipe(centerRight.copy(x = width * 0.975f), centerLeft.copy(x = width * 0.025f), 400) }
+        compose.runOnIdle { assertTrue(value.floatValue > 0.9f); assertEquals(3, finished) }
     }
 
     @Test fun sourceAndBothTogglesFitSmallViewportWithLargeSystemFont() {
