@@ -149,9 +149,10 @@ internal fun globalSurfaceScheme(palette: ColorScheme, dark: Boolean, amoled: Bo
         tertiaryContainer = container(palette.tertiaryContainer),
         outline = tone(if (dark) 60 else 50),
         outlineVariant = tone(if (oled) 28 else if (dark) 36 else 78),
-        // Elevation already has explicit tonal roles. Do not reintroduce a colourful
-        // overlay on a neutral/black Surface via Material's tonalElevation.
-        surfaceTint = Color.Transparent,
+        // Elevation already has explicit tonal roles. Tint with the canvas itself:
+        // M3 replaces surfaceTint.alpha, so Color.Transparent would become a BLACK
+        // overlay and make light elevated surfaces unexpectedly muddy.
+        surfaceTint = canvas,
     )
 }
 

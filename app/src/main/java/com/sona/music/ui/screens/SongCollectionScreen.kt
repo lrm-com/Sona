@@ -129,7 +129,7 @@ fun SongCollectionScreen(
                             }
                         } else {
                             SongListItems(songs, { onPlaySong(songs[it]) }, onMoreSong,
-                                showAlbumColumn = false, showDuration = false, highlightIndex = highlight)
+                                showAlbumColumn = false, showDuration = false, highlightIndex = highlight, showAlbumSubtitle = false)
                         }
                     },
                 )

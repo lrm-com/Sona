@@ -42,7 +42,7 @@ class VisualRefinementTest {
             }
         }
         compose.onNodeWithText(song.title).assertIsDisplayed()
-        compose.onAllNodesWithText(song.album, useUnmergedTree = true).assertCountEquals(0)
+        compose.onAllNodesWithText(song.album, substring = true, useUnmergedTree = true).assertCountEquals(0)
         // Exactly the tab; there is no second "专辑" column heading in the songs view.
         compose.onAllNodesWithText("专辑", useUnmergedTree = true).assertCountEquals(1)
         compose.onNodeWithText("专辑").performClick()

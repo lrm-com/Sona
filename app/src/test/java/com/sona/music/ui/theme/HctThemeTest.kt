@@ -2,6 +2,8 @@ package com.sona.music.ui.theme
 
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.surfaceColorAtElevation
+import androidx.compose.ui.unit.dp
 import com.sona.music.data.SeedTheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -45,7 +47,8 @@ class HctThemeTest {
         assertEquals(palette.primary, amoled.primary)
         assertEquals(palette.secondary, amoled.secondary)
         assertEquals(palette.tertiary, amoled.tertiary)
-        assertEquals(Color.Transparent, amoled.surfaceTint)
+        assertEquals(amoled.surface, amoled.surfaceTint)
+        assertEquals(amoled.surface, amoled.surfaceColorAtElevation(12.dp))
         allSurfaces(amoled).forEach { color ->
             assertEquals(color.red, color.green, 0.005f)
             assertEquals(color.green, color.blue, 0.005f)
@@ -61,6 +64,7 @@ class HctThemeTest {
         for (seed in SeedTheme.entries) for (dark in listOf(false, true)) {
             val source = m3ColorScheme(Color(seed.argb), dark)
             val colors = globalSurfaceScheme(source, dark, false)
+            assertEquals(colors.surface, colors.surfaceColorAtElevation(12.dp))
             assertEquals(source.primary, colors.primary)
             assertEquals(source.secondary, colors.secondary)
             assertEquals(source.tertiary, colors.tertiary)

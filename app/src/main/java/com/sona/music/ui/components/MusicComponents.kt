@@ -259,6 +259,7 @@ fun SongRow(
     onMore: (() -> Unit)? = null,
     showAlbumColumn: Boolean = false,
     showDuration: Boolean = false,
+    showAlbumSubtitle: Boolean = true,
 ) {
     Row(
         modifier = Modifier
@@ -285,7 +286,7 @@ fun SongRow(
             )
             Spacer(Modifier.height(3.dp))
             Text(
-                if (showAlbumColumn) song.artist else "${song.artist} · ${song.album}",
+                if (showAlbumColumn || !showAlbumSubtitle) song.artist else "${song.artist} · ${song.album}",
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyMedium,

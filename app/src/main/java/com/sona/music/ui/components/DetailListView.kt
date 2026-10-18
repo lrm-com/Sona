@@ -265,6 +265,7 @@ fun LazyListScope.SongListItems(
     showAlbumColumn: Boolean = true,
     showDuration: Boolean = true,
     highlightIndex: Int = -1,
+    showAlbumSubtitle: Boolean = true,
 ) {
     items(songs.size, key = { "song-$it" }) { index ->
         HighlightSongRow(highlighted = index == highlightIndex) {
@@ -273,6 +274,7 @@ fun LazyListScope.SongListItems(
                 showIndex = if (showIndex) index + 1 else null,
                 showAlbumColumn = showAlbumColumn,
                 showDuration = showDuration,
+                showAlbumSubtitle = showAlbumSubtitle,
                 onClick = { onClick(index) },
                 onMore = { onMore(songs[index]) },
             )
