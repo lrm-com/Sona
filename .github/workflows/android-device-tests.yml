@@ -87,6 +87,8 @@ jobs:
           arch: x86_64
           profile: pixel_2
           ram-size: 3072M
+          # The default 6 GiB userdata partition needs >7 GiB of free runner disk.
+          disk-size: 3072M
           heap-size: 256M
           emulator-boot-timeout: 600
           disable-linux-hw-accel: false

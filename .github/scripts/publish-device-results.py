@@ -31,6 +31,10 @@ for name in ("assemble.log", "instrumentation.log"):
 
 # The emulator action's boot log is otherwise only available on the separate log CDN.
 if not count:
+    for filename in ("emulator-version.txt", "acceleration.txt"):
+        probe = pathlib.Path(".artifacts/device-tests") / filename
+        if probe.exists():
+            annotation("notice", filename, probe.read_text(errors="replace")[-4000:])
     path = pathlib.Path(".artifacts/device-tests/emulator.log")
     if path.exists():
         lines = path.read_text(errors="replace").splitlines()
