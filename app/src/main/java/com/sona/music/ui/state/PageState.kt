@@ -46,6 +46,13 @@ internal class PageEntry(
         else songs.invalidate()
     }
 
+    fun refresh() {
+        songs.invalidate()
+        albums.invalidate()
+        artistDetail.invalidate()
+        if (artist.snapshot.data == null) artist.invalidate()
+    }
+
     fun cancelRequests() {
         songs.cancelActive()
         albums.cancelActive()

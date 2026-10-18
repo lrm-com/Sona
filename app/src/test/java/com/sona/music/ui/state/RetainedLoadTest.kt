@@ -82,6 +82,24 @@ class RetainedLoadTest {
         assertTrue(load.snapshot.complete)
     }
 
+    @Test fun refreshDoesNotShrinkRetainedListToFirstPageOrMixOldAndNewRows() = runTest {
+        val load = RetainedLoad<List<Int>>()
+        val original = (1..500).toList()
+        load.load { original }
+        load.invalidate()
+        val token = load.begin()!!
+        load.publish(token, (1..100).toList())
+        assertEquals(original, load.snapshot.data)
+        assertTrue(load.snapshot.loading)
+        load.fail(token, IllegalStateException("second page failed"))
+        assertEquals(original, load.snapshot.data)
+        assertFalse(load.snapshot.complete)
+        load.invalidate()
+        load.load { emptyList() }
+        assertEquals(emptyList<Int>(), load.snapshot.data)
+        assertTrue(load.snapshot.complete)
+    }
+
     @Test fun disposeAllowsQuickBackEvenBeforeBlockingClientFinishesCancelling() = runTest {
         val load = RetainedLoad<String>()
         val gate = CompletableDeferred<Unit>()

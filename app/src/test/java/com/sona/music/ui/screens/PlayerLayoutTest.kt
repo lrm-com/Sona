@@ -26,7 +26,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [30, 31])
+@Config(sdk = [30, 31, 36])
 class PlayerLayoutTest {
     @get:Rule val compose = createComposeRule()
 
@@ -66,10 +66,10 @@ class PlayerLayoutTest {
             }
         }
         val slider = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
-        slider.performTouchInput { click(centerLeft) }
-        compose.runOnIdle { assertTrue(value.floatValue > 0.9f) }
-        slider.performTouchInput { click(centerRight.copy(x = centerRight.x - 1f)) }
-        compose.runOnIdle { assertTrue(value.floatValue < 0.1f) }
+        slider.performTouchInput { click(centerLeft.copy(x = width * 0.025f)) }
+        compose.runOnIdle { assertTrue("RTL left tap should approach 1, got ${value.floatValue}", value.floatValue > 0.9f) }
+        slider.performTouchInput { click(centerRight.copy(x = width * 0.975f)) }
+        compose.runOnIdle { assertTrue("RTL right tap should approach 0, got ${value.floatValue}", value.floatValue < 0.1f) }
     }
 
     @Test fun sourceAndBothTogglesFitSmallViewportWithLargeSystemFont() {

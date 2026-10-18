@@ -946,6 +946,7 @@ fun SonaApp(
                                 it.id == collectionResolvedArtist?.artistId
                             }?.artworkUrl,
                         onRetry = targetPage::retry,
+                        onRefresh = targetPage::refresh,
                         onBack = ::navigateBack,
                         onPlaySong = {
                             play(
@@ -1094,6 +1095,7 @@ fun SonaApp(
                         sheetOffset = { playerSheet.offsetPx },
                         onSheetDrag = playerSheet::dragBy,
                         onSheetDragEnd = playerSheet::finishDismissDrag,
+                        onSheetDragCancel = playerSheet::cancelDrag,
                         onQueue = { showQueue = true },
                         onCyclePlaybackMode = {
                             settingsRepository.update { it.copy(playbackMode = it.playbackMode.next()) }

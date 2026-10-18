@@ -17,7 +17,7 @@ internal data class LoadSnapshot<T>(
     val error: String? = null,
 ) {
     val loading get() = status == LoadStatus.LOADING
-    val initialLoading get() = data == null && status in setOf(LoadStatus.IDLE, LoadStatus.LOADING)
+    val initialLoading get() = data == null && status in setOf(LoadStatus.IDLE, LoadStatus.LOADING, LoadStatus.CANCELLED)
     val complete get() = status == LoadStatus.READY
 }
 
@@ -32,16 +32,20 @@ internal class RetainedLoad<T> {
     var revision by mutableStateOf(0)
         private set
     private var generation = 0L
+    private var holdVisibleDuringRequest = false
 
     fun begin(): Long? {
         if (snapshot.status !in setOf(LoadStatus.IDLE, LoadStatus.CANCELLED)) return null
         val token = ++generation
+        // Refresh/resume is transactional: never shrink a retained 500-row list back to the
+        // first 100 rows (which would clamp its scroll position). Fresh loads still stream pages.
+        holdVisibleDuringRequest = snapshot.data != null
         snapshot = snapshot.copy(status = LoadStatus.LOADING, error = null)
         return token
     }
 
     fun publish(token: Long, value: T) {
-        if (accepts(token)) snapshot = LoadSnapshot(value, LoadStatus.LOADING)
+        if (accepts(token) && !holdVisibleDuringRequest) snapshot = LoadSnapshot(value, LoadStatus.LOADING)
     }
 
     fun succeed(token: Long, value: T) {

@@ -207,6 +207,7 @@ fun PlayerScreen(
     sheetOffset: () -> Float = { 0f },
     onSheetDrag: (Float) -> Float = { 0f },
     onSheetDragEnd: (Float) -> Unit = {},
+    onSheetDragCancel: () -> Unit = {},
 ) {
     val pagerState = rememberPagerState(initialPage = 1, pageCount = { 3 })
     var showLyricSettings by remember { mutableStateOf(false) }
@@ -221,8 +222,9 @@ fun PlayerScreen(
         state = rememberDraggableState { if (canDrag) onSheetDrag(it) },
         orientation = Orientation.Vertical,
         enabled = canDrag && !pagerState.isScrollInProgress,
-        onDragStopped = { onSheetDragEnd(it) },
+        onDragStopped = { if (canDrag) onSheetDragEnd(it) else onSheetDragCancel() },
     )
+    LaunchedEffect(canDrag) { if (!canDrag && sheetOffset() > 0f) onSheetDragCancel() }
     BackHandler(onBack = onClose)
     PlayerBackdrop(song = song) {
         val immersive = settings.immersivePlayer

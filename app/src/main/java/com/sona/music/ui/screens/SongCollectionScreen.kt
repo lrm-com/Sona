@@ -11,6 +11,7 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material3.*
@@ -55,6 +56,7 @@ fun SongCollectionScreen(
     onOpenAlbum: (Song) -> Unit = {},
     headerArtworkUrl: String? = null,
     onRetry: () -> Unit = {},
+    onRefresh: () -> Unit = onRetry,
     onBack: () -> Unit,
     onPlaySong: (Song) -> Unit,
     onMoreSong: (Song) -> Unit,
@@ -177,7 +179,10 @@ fun SongCollectionScreen(
                         }
                     }
                 },
-                topBar = { progress -> DetailTopBar(activeList, title, onBack, collapseProgress = progress) },
+                topBar = { progress ->
+                    DetailTopBar(activeList, title, onBack, collapseProgress = progress,
+                        actions = { IconButton(onClick = onRefresh) { Icon(Icons.Rounded.Refresh, "刷新艺术家") } })
+                },
                 content = rows,
             )
         } else {
@@ -220,7 +225,8 @@ fun SongCollectionScreen(
                         SongListSearchField(searchQuery, onSearchQueryChange, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                     },
                 )
-                DetailTopBar(songsState, title, onBack)
+                DetailTopBar(songsState, title, onBack,
+                    actions = { IconButton(onClick = onRefresh) { Icon(Icons.Rounded.Refresh, "刷新专辑") } })
             }
         }
     }

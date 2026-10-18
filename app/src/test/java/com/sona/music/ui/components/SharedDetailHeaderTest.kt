@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -20,7 +21,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [30, 31])
+@Config(sdk = [30, 31, 36])
 class SharedDetailHeaderTest {
     @get:Rule val compose = createComposeRule()
 
@@ -43,11 +44,13 @@ class SharedDetailHeaderTest {
                         },
                         topBar = { },
                     ) {
+                        key(selected.intValue) {
                         LazyColumn(state = lists[selected.intValue], modifier = Modifier.fillMaxSize().testTag("body")) {
                             // The middle (grid) tab is intentionally empty.
                             items(if (selected.intValue == 1) 0 else 60) {
                                 Text("row $it", Modifier.height(48.dp))
                             }
+                        }
                         }
                     }
                 }

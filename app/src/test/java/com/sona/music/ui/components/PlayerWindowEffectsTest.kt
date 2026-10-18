@@ -14,7 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [30, 31])
+@Config(sdk = [30, 31, 36])
 class PlayerWindowEffectsTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 

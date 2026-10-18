@@ -10,7 +10,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [30, 31])
+@Config(sdk = [30, 31, 36])
 class SettingsPersistenceTest {
     private val context: Context get() = ApplicationProvider.getApplicationContext()
 

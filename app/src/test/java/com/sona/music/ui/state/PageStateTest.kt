@@ -13,7 +13,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [30, 31])
+@Config(sdk = [30, 31, 36])
 class PageStateTest {
     private val seed = Song("a", "Song", "Artist", "Album", "3:00", 0)
 
