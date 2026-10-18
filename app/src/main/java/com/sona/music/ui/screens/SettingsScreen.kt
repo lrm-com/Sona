@@ -229,12 +229,28 @@ fun SettingsScreen(
                 SettingsCardDivider()
                 SettingRow(
                     title = "波浪进度条",
-                    subtitle = "使用 Material 3 官方波浪进度样式",
+                    subtitle = "播放页与迷你播放器的波浪轨道；暂停时自然收平",
                     leading = { Icon(Icons.Rounded.Waves, contentDescription = null) },
                     trailing = {
                         Switch(
                             checked = settings.wavyProgress,
                             onCheckedChange = { enabled -> onUpdate { it.copy(wavyProgress = enabled) } },
+                        )
+                    },
+                )
+                SettingsCardDivider()
+                SettingRow(
+                    title = "AMOLED 纯黑背景",
+                    subtitle = if (settings.themeMode == ThemeMode.LIGHT) {
+                        "仅深色模式生效；当前为浅色模式"
+                    } else {
+                        "深色模式使用纯黑背景，抬升容器保留层次"
+                    },
+                    leading = { Icon(Icons.Rounded.DarkMode, contentDescription = null) },
+                    trailing = {
+                        Switch(
+                            checked = settings.amoledBlack,
+                            onCheckedChange = { enabled -> onUpdate { it.copy(amoledBlack = enabled) } },
                         )
                     },
                 )

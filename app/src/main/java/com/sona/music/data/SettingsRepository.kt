@@ -82,6 +82,8 @@ data class SonaSettings(
     val audioEffect: AudioEffectMode = AudioEffectMode.ORIGINAL,
     val immersivePlayer: Boolean = false,
     val keepScreenOn: Boolean = false,
+    /** AMOLED 纯黑背景：仅深色模式生效，默认关闭。 */
+    val amoledBlack: Boolean = false,
     val lyricFontSize: Int = 24,
     val lyricFontWeight: Int = 600,
     val lyricCentered: Boolean = false,
@@ -115,6 +117,7 @@ class SettingsRepository(context: Context) {
             .putString("audio_effect", next.audioEffect.name)
             .putBoolean("immersive_player", next.immersivePlayer)
             .putBoolean("keep_screen_on", next.keepScreenOn)
+            .putBoolean("amoled_black", next.amoledBlack)
             .putInt("lyric_font_size", next.lyricFontSize)
             .putInt("lyric_font_weight", next.lyricFontWeight)
             .putBoolean("lyric_centered", next.lyricCentered)
@@ -188,6 +191,7 @@ class SettingsRepository(context: Context) {
         audioEffect = enumValueOrDefault(preferences.getString("audio_effect", null), AudioEffectMode.ORIGINAL),
         immersivePlayer = preferences.getBoolean("immersive_player", false),
         keepScreenOn = preferences.getBoolean("keep_screen_on", false),
+        amoledBlack = preferences.getBoolean("amoled_black", false),
         lyricFontSize = preferences.getInt("lyric_font_size", 24),
         lyricFontWeight = preferences.getInt("lyric_font_weight", 600),
         lyricCentered = preferences.getBoolean("lyric_centered", false),

@@ -153,13 +153,16 @@ fun ImmersiveCoverHeader(
     fallbackIcon: ImageVector = Icons.Rounded.MusicNote,
     modifier: Modifier = Modifier,
     listState: LazyListState? = null,
+    /** 外部共享折叠进度（歌手页多 Tab 共用）；null 时按 [listState] 推导。 */
+    collapseProgress: Float? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val artwork = LocalDetailArtwork.current
     val background = MaterialTheme.colorScheme.background
-    val outRatio = if (listState != null) {
+    val derived = if (listState != null) {
         (rememberDetailCollapse(listState) * 2f).coerceIn(0f, 1f)
     } else 0f
+    val outRatio = (collapseProgress?.let { (it * 2f).coerceIn(0f, 1f) } ?: derived)
     Box(
         modifier.fillMaxWidth().height(440.dp).clip(RectangleShape)
             .background(background),

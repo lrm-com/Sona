@@ -96,14 +96,27 @@ import com.sona.music.data.ThemeColorSource
 import com.sona.music.model.LyricLine
 import com.sona.music.model.Playlist
 import com.sona.music.model.Song
+import com.sona.music.ui.nav.CollectionLoadPolicy
+import com.sona.music.ui.nav.CollectionPageState
+import com.sona.music.ui.nav.AlbumLoadPolicy
+import com.sona.music.ui.nav.PlaylistPageState
+import com.sona.music.ui.nav.RecommendPageState
+import com.sona.music.ui.nav.SearchCacheEntry
+import com.sona.music.ui.nav.SearchCacheKey
+import com.sona.music.ui.nav.SearchLoadPolicy
+import com.sona.music.ui.nav.SearchPageState
+import com.sona.music.ui.nav.SearchResultCache
 import com.sona.music.playback.SonaPlaybackService
 import com.sona.music.ui.components.AlbumArtwork
 import com.sona.music.ui.components.AddToPlaylistSheet
+import com.sona.music.ui.components.DragVelocityTracker
+import com.sona.music.ui.components.SheetDismissPolicy
 import com.sona.music.ui.components.LocalWavyProgress
 import com.sona.music.ui.components.QueueSheet
 import com.sona.music.ui.components.SonaLinearProgressIndicator
 import com.sona.music.ui.components.SongActionSheet
 import com.sona.music.ui.components.SongPropertiesDialog
+import com.sona.music.ui.components.WaveProgressTrack
 import com.sona.music.ui.screens.AlbumView
 import com.sona.music.ui.screens.CacheScreen
 import com.sona.music.ui.screens.CollectionTab
@@ -137,12 +150,16 @@ private enum class SortDirection { ASC, DESC }
 
 private val LocalBottomBarHeight = compositionLocalOf { mutableIntStateOf(0) }
 private data class SongActionTarget(val song: Song, val source: List<Song>)
+/** 导航页面实例快照：持有状态实例本身，返回时整体恢复（含已加载数据与滚动位置）。 */
 private data class OverlaySnapshot(
     val screen: OverlayScreen,
-    val playlist: Playlist?,
-    val collectionSeedSong: Song?,
-    val searchQuery: String,
+    val collection: CollectionPageState?,
+    val playlist: PlaylistPageState?,
+    val search: SearchPageState,
+    val recommend: RecommendPageState?,
     val recommendKind: RecommendKind,
+    val playlistSortName: String,
+    val playlistSortDirectionName: String,
 )
 
 private const val MAX_VIP_CLAIM_ATTEMPTS_PER_DAY = 3
@@ -172,6 +189,8 @@ fun SonaApp(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val screenHeightPx = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
+    // 下拉收起的松手速度阈值：600dp/s 换算成 px/s。
+    val dismissVelocityPx = with(density) { SheetDismissPolicy.DISMISS_VELOCITY_DP_PER_SECOND.dp.toPx() }
     val restoredQueue = remember { playbackQueueRepository.load() }
     val restoredSongs = remember(restoredQueue) { restoredQueue.songs.map(::sanitizeSongMetadata) }
     val queue = remember { mutableStateListOf<Song>().apply { addAll(restoredSongs) } }
@@ -179,6 +198,7 @@ fun SonaApp(
     var showPlayerSheet by rememberSaveable { mutableStateOf(false) }
     var playerSheetOffsetPx by remember { mutableFloatStateOf(0f) }
     var playerSheetDragging by remember { mutableStateOf(false) }
+    val playerDragVelocity = remember { DragVelocityTracker() }
     var currentSong by remember {
         mutableStateOf(restoredSongs.firstOrNull { it.id == restoredQueue.currentSongId })
     }
@@ -214,18 +234,12 @@ fun SonaApp(
     var homeUsingFallback by remember { mutableStateOf(false) }
     var homeReloadKey by rememberSaveable { mutableStateOf(0) }
     var recommendKindName by rememberSaveable { mutableStateOf(RecommendKind.DAILY.name) }
-    var recommendSongs by remember { mutableStateOf(emptyList<Song>()) }
-    var recommendLoading by remember { mutableStateOf(false) }
-    var recommendError by remember { mutableStateOf<String?>(null) }
-    var recommendReloadKey by rememberSaveable { mutableStateOf(0) }
-    var selectedPlaylist by remember { mutableStateOf<Playlist?>(null) }
-    var playlistSongs by remember { mutableStateOf(emptyList<Song>()) }
-    var playlistLoading by remember { mutableStateOf(false) }
-    var playlistError by remember { mutableStateOf<String?>(null) }
-    var playlistHasMore by remember { mutableStateOf(false) }
-    var playlistLoadingMore by remember { mutableStateOf(false) }
-    var playlistSearchQuery by rememberSaveable { mutableStateOf("") }
-    var playlistReloadKey by rememberSaveable { mutableStateOf(0) }
+    // 按导航页面实例持有状态：返回已加载页面时不清空、不重载，Tab/筛选/滚动位置都在实例里。
+    var collectionPage by remember { mutableStateOf<CollectionPageState?>(null) }
+    var playlistPage by remember { mutableStateOf<PlaylistPageState?>(null) }
+    var recommendPage by remember { mutableStateOf<RecommendPageState?>(null) }
+    val searchPage = remember { SearchPageState() }
+    val searchCache = remember { SearchResultCache() }
     var playlistSortName by rememberSaveable { mutableStateOf(PlaylistSort.ADDED_DATE.name) }
     var playlistSortDirectionName by rememberSaveable { mutableStateOf(SortDirection.DESC.name) }
     var showPlaylistSort by rememberSaveable { mutableStateOf(false) }
@@ -236,31 +250,6 @@ fun SonaApp(
     var showAuthExpiredDialog by rememberSaveable { mutableStateOf(false) }
     var propertiesSong by remember { mutableStateOf<Song?>(null) }
     var artistChoiceSong by remember { mutableStateOf<Song?>(null) }
-    var collectionSeedSong by remember { mutableStateOf<Song?>(null) }
-    var collectionSongs by remember { mutableStateOf(emptyList<Song>()) }
-    var collectionLoading by remember { mutableStateOf(false) }
-    var collectionError by remember { mutableStateOf<String?>(null) }
-    var collectionHasMore by remember { mutableStateOf(false) }
-    var collectionLoadingMore by remember { mutableStateOf(false) }
-    var collectionSearchQuery by rememberSaveable { mutableStateOf("") }
-    var collectionTabName by rememberSaveable { mutableStateOf(CollectionTab.SONGS.name) }
-    var collectionAlbumViewName by rememberSaveable { mutableStateOf(AlbumView.GRID.name) }
-    var collectionAlbums by remember { mutableStateOf(emptyList<Song>()) }
-    var collectionAlbumsComplete by remember { mutableStateOf(false) }
-    var collectionAlbumsLoading by remember { mutableStateOf(false) }
-    var collectionAlbumsError by remember { mutableStateOf<String?>(null) }
-    var collectionSortName by rememberSaveable { mutableStateOf(ArtistSongSort.NEW.name) }
-    var collectionResolvedArtist by remember { mutableStateOf<Song?>(null) }
-    var collectionRetryKey by remember { mutableStateOf(0) }
-    var collectionArtistDetail by remember { mutableStateOf<KugouArtistDetail?>(null) }
-    var searchQuery by rememberSaveable { mutableStateOf("") }
-    var searchCategoryName by rememberSaveable { mutableStateOf(SearchCategory.SONGS.name) }
-    var searchResults by remember { mutableStateOf(emptyList<Song>()) }
-    var searchAlbumResults by remember { mutableStateOf(emptyList<Song>()) }
-    var searchArtistResults by remember { mutableStateOf(emptyList<Song>()) }
-    var searchPlaylistResults by remember { mutableStateOf(emptyList<Playlist>()) }
-    var searchLoading by remember { mutableStateOf(false) }
-    var searchError by remember { mutableStateOf<String?>(null) }
     var lyrics by remember { mutableStateOf(emptyList<LyricLine>()) }
     var lyricsLoading by remember { mutableStateOf(false) }
     var lyricsError by remember { mutableStateOf<String?>(null) }
@@ -272,15 +261,15 @@ fun SonaApp(
     val startupShuffleSeed = remember { System.nanoTime().toInt() }
     val overlay = runCatching { OverlayScreen.valueOf(overlayName) }.getOrDefault(OverlayScreen.NONE)
     val recommendKind = runCatching { RecommendKind.valueOf(recommendKindName) }.getOrDefault(RecommendKind.DAILY)
-    val searchCategory = runCatching { SearchCategory.valueOf(searchCategoryName) }.getOrDefault(SearchCategory.SONGS)
     val visibleOverlay = when {
         overlay == OverlayScreen.PLAYER -> OverlayScreen.NONE
-        overlay == OverlayScreen.PLAYLIST && selectedPlaylist == null -> OverlayScreen.NONE
-        (overlay == OverlayScreen.ARTIST || overlay == OverlayScreen.ALBUM) && collectionSeedSong == null -> OverlayScreen.NONE
+        overlay == OverlayScreen.PLAYLIST && playlistPage == null -> OverlayScreen.NONE
+        (overlay == OverlayScreen.ARTIST || overlay == OverlayScreen.ALBUM) && collectionPage?.seedSong == null -> OverlayScreen.NONE
         else -> overlay
     }
     val playlistSort = PlaylistSort.valueOf(playlistSortName)
     val playlistSortDirection = SortDirection.valueOf(playlistSortDirectionName)
+    val playlistSongs = playlistPage?.songs.orEmpty()
     val sortedPlaylistSongs = remember(playlistSongs, playlistSort, playlistSortDirection) {
         when (playlistSort) {
             PlaylistSort.ADDED_DATE -> when {
@@ -309,9 +298,13 @@ fun SonaApp(
             PlaylistSort.DURATION -> if (playlistSortDirection == SortDirection.DESC) historySongs.sortedByDescending { parseDurationForSort(it.duration) } else historySongs.sortedBy { parseDurationForSort(it.duration) }
         }
     }
+    val playlistSearchQuery = playlistPage?.searchQuery.orEmpty()
     val visiblePlaylistSongs = remember(sortedPlaylistSongs, playlistSearchQuery) {
         filterByQuery(sortedPlaylistSongs, playlistSearchQuery)
     }
+    val collectionSearchQuery = collectionPage?.searchQuery.orEmpty()
+    val collectionSongs = collectionPage?.songs.orEmpty()
+    val collectionAlbums = collectionPage?.albums.orEmpty()
     val visibleCollectionSongs = remember(collectionSongs, collectionSearchQuery) {
         filterByQuery(collectionSongs, collectionSearchQuery)
     }
@@ -321,10 +314,13 @@ fun SonaApp(
 
     fun currentOverlaySnapshot() = OverlaySnapshot(
         screen = visibleOverlay,
-        playlist = selectedPlaylist,
-        collectionSeedSong = collectionSeedSong,
-        searchQuery = searchQuery,
+        collection = collectionPage,
+        playlist = playlistPage,
+        search = searchPage,
+        recommend = recommendPage,
         recommendKind = recommendKind,
+        playlistSortName = playlistSortName,
+        playlistSortDirectionName = playlistSortDirectionName,
     )
 
     fun navigateTo(
@@ -337,11 +333,19 @@ fun SonaApp(
         overlayHistory.add(currentOverlaySnapshot())
         navForwards = true
         when (target) {
-            OverlayScreen.PLAYLIST -> selectedPlaylist = playlist
+            OverlayScreen.PLAYLIST -> playlist?.let { playlistPage = PlaylistPageState(it) }
             OverlayScreen.ARTIST,
             OverlayScreen.ALBUM,
-            -> collectionSeedSong = seedSong
-            OverlayScreen.RECOMMEND -> recommend?.let { recommendKindName = it.name }
+            -> seedSong?.let { seed ->
+                collectionPage = CollectionPageState().also {
+                    it.seedSong = seed
+                    it.kind = target.name
+                }
+            }
+            OverlayScreen.RECOMMEND -> recommend?.let {
+                recommendKindName = it.name
+                recommendPage = RecommendPageState(it)
+            }
             else -> Unit
         }
         overlayName = target.name
@@ -354,10 +358,13 @@ fun SonaApp(
             return
         }
         val previous = overlayHistory.removeAt(overlayHistory.lastIndex)
-        selectedPlaylist = previous.playlist
-        collectionSeedSong = previous.collectionSeedSong
-        searchQuery = previous.searchQuery
+        // 页面实例整体恢复：已加载数据、Tab、筛选、排序、展示模式、滚动位置都不丢。
+        collectionPage = previous.collection
+        playlistPage = previous.playlist
+        recommendPage = previous.recommend
         recommendKindName = previous.recommendKind.name
+        playlistSortName = previous.playlistSortName
+        playlistSortDirectionName = previous.playlistSortDirectionName
         overlayName = previous.screen.name
     }
 
@@ -373,6 +380,7 @@ fun SonaApp(
         if (currentSong == null) return
         showPlayerSheet = true
         playerSheetDragging = false
+        playerDragVelocity.reset()
         playerSheetOffsetPx = screenHeightPx
         scope.launch {
             delay(16)
@@ -384,19 +392,23 @@ fun SonaApp(
         if (currentSong == null) return
         showPlayerSheet = true
         playerSheetDragging = true
+        playerDragVelocity.reset()
         playerSheetOffsetPx = screenHeightPx
     }
 
     fun dragPlayerSheet(deltaY: Float) {
         if (currentSong == null) return
         if (!showPlayerSheet) beginPlayerDragOpen()
+        playerDragVelocity.addSample(android.os.SystemClock.uptimeMillis(), deltaY)
         playerSheetOffsetPx = (playerSheetOffsetPx + deltaY).coerceIn(0f, screenHeightPx)
     }
 
     fun settlePlayerDragOpen() {
         if (!showPlayerSheet) return
         playerSheetDragging = false
-        if (playerSheetOffsetPx < screenHeightPx * 0.72f) {
+        val velocity = playerDragVelocity.velocityPxPerSecond()
+        playerDragVelocity.reset()
+        if (SheetDismissPolicy.shouldOpen(playerSheetOffsetPx, screenHeightPx) && velocity > -dismissVelocityPx) {
             playerSheetOffsetPx = 0f
         } else {
             playerSheetOffsetPx = screenHeightPx
@@ -410,6 +422,7 @@ fun SonaApp(
 
     fun closePlayerSheet() {
         playerSheetDragging = false
+        playerDragVelocity.reset()
         playerSheetOffsetPx = screenHeightPx
         scope.launch {
             delay(220)
@@ -421,12 +434,21 @@ fun SonaApp(
     fun beginPlayerDragDismiss() {
         if (!showPlayerSheet || currentSong == null) return
         playerSheetDragging = true
+        playerDragVelocity.reset()
     }
 
     fun settlePlayerDragDismiss() {
         if (!showPlayerSheet) return
         playerSheetDragging = false
-        if (playerSheetOffsetPx > screenHeightPx * 0.22f) {
+        val velocity = playerDragVelocity.velocityPxPerSecond()
+        playerDragVelocity.reset()
+        if (SheetDismissPolicy.shouldDismiss(
+                offsetPx = playerSheetOffsetPx,
+                sheetHeightPx = screenHeightPx,
+                velocityYPxPerS = velocity,
+                dismissVelocityPxPerS = dismissVelocityPx,
+            )
+        ) {
             closePlayerSheet()
         } else {
             playerSheetOffsetPx = 0f
@@ -541,94 +563,142 @@ fun SonaApp(
         homeLoading = false
     }
 
-    LaunchedEffect(overlay, recommendKind, recommendReloadKey) {
-        if (overlay != OverlayScreen.RECOMMEND) return@LaunchedEffect
+    LaunchedEffect(recommendPage, recommendPage?.reloadKey) {
+        val page = recommendPage ?: return@LaunchedEffect
         if (!loggedIn) {
-            recommendSongs = emptyList()
-            recommendError = null
-            recommendLoading = false
+            page.songs = emptyList()
+            page.songsLoaded = true
+            page.error = null
+            page.loading = false
+            page.loadedGeneration = page.reloadKey
             return@LaunchedEffect
         }
-        recommendLoading = true
-        recommendError = null
+        if (page.songsLoaded && !page.loading && page.loadedGeneration == page.reloadKey) {
+            // 返回已加载页面：不清空、不转圈。
+            return@LaunchedEffect
+        }
+        page.loading = true
+        page.error = null
         runCatching {
-            when (recommendKind) {
+            when (page.kind) {
                 RecommendKind.DAILY -> kugouClient.recommendSongs()
                 RecommendKind.PERSONAL_FM -> kugouClient.personalFmSongs()
             }
         }
-            .onSuccess { recommendSongs = it }
-            .onFailure { recommendError = it.message ?: "${recommendKind.title}加载失败" }
-        recommendLoading = false
+            .onSuccess {
+                page.songs = it
+                page.songsLoaded = true
+                page.loadedGeneration = page.reloadKey
+            }
+            .onFailure { error ->
+                if (error is CancellationException) throw error
+                page.error = error.message ?: "${page.kind.title}加载失败"
+            }
+        page.loading = false
     }
 
-    LaunchedEffect(selectedPlaylist?.id, playlistReloadKey) {
-        val playlist = selectedPlaylist ?: return@LaunchedEffect
+    LaunchedEffect(playlistPage, playlistPage?.reloadKey) {
+        val page = playlistPage ?: return@LaunchedEffect
+        val playlist = page.playlist
         val userId = sessionRepository.session()?.userId
-        val cachedSongs = withContext(Dispatchers.IO) {
-            offlineContentRepository.loadPlaylistSongs(userId, playlist)
+        if (page.songsComplete && !page.loading && page.loadedGeneration == page.reloadKey) {
+            // 返回已加载页面：不清空、不转圈。
+            return@LaunchedEffect
         }
-        playlistSongs = cachedSongs.orEmpty()
-        playlistLoading = cachedSongs == null
-        playlistError = null
-        playlistHasMore = false
-        playlistLoadingMore = false
+        if (!page.songsLoaded) {
+            val cachedSongs = withContext(Dispatchers.IO) {
+                offlineContentRepository.loadPlaylistSongs(userId, playlist)
+            }
+            if (cachedSongs != null) {
+                page.songs = cachedSongs
+                page.songsLoaded = true
+                // 离线缓存只作展示兜底，仍需网络校验，不标记完成。
+            }
+        }
+        page.loading = !page.songsLoaded
+        page.error = null
+        page.hasMore = true
+        page.loadingMore = page.songsLoaded
         val loader = PagedSongLoader(
-            fetchPage = { page, pageSize -> kugouClient.loadPlaylistSongPage(playlist, page, pageSize) },
+            fetchPage = { pageNo, pageSize -> kugouClient.loadPlaylistSongPage(playlist, pageNo, pageSize) },
             pageSize = 200,
             onPageLoaded = { snapshot, phase, error ->
-                playlistSongs = snapshot
-                playlistHasMore = phase == PagedSongLoader.Phase.FIRST || phase == PagedSongLoader.Phase.REMAINING
-                playlistLoadingMore = phase == PagedSongLoader.Phase.REMAINING
-                if (phase == PagedSongLoader.Phase.FIRST) playlistLoading = false
+                if (error is CancellationException) throw error
+                page.songs = snapshot
+                page.songsLoaded = true
+                page.hasMore = phase == PagedSongLoader.Phase.FIRST || phase == PagedSongLoader.Phase.REMAINING
+                page.loadingMore = phase == PagedSongLoader.Phase.REMAINING
+                if (phase == PagedSongLoader.Phase.FIRST) page.loading = false
                 if (phase == PagedSongLoader.Phase.FAILED && snapshot.isEmpty()) {
-                    playlistError = error?.message ?: "歌单加载失败"
+                    page.error = error?.message ?: "歌单加载失败"
                 }
             },
         )
-        loader.run()
-        playlistLoading = false
-        playlistHasMore = false
-        playlistLoadingMore = false
-        if (loader.completed && playlistSongs.isNotEmpty()) {
+        try {
+            loader.run()
+            page.songsComplete = loader.completed
+            if (loader.completed) page.loadedGeneration = page.reloadKey
+        } finally {
+            page.loading = false
+            page.hasMore = false
+            page.loadingMore = false
+        }
+        if (CollectionLoadPolicy.canPersistOffline(page.songsComplete, page.error) && page.songs.isNotEmpty()) {
             withContext(Dispatchers.IO) {
-                offlineContentRepository.savePlaylistSongs(userId, playlist, playlistSongs)
+                offlineContentRepository.savePlaylistSongs(userId, playlist, page.songs)
             }
         }
     }
 
-    LaunchedEffect(overlayName, collectionSeedSong, collectionSortName, collectionRetryKey) {
-        val originalSeed = collectionSeedSong ?: return@LaunchedEffect
-        val kind = when (overlay) {
-            OverlayScreen.ARTIST -> SongCollectionKind.ARTIST
-            OverlayScreen.ALBUM -> SongCollectionKind.ALBUM
-            else -> return@LaunchedEffect
+    LaunchedEffect(collectionPage, collectionPage?.reloadKey) {
+        val page = collectionPage ?: return@LaunchedEffect
+        val originalSeed = page.seedSong ?: return@LaunchedEffect
+        val kind = when (page.kind) {
+            OverlayScreen.ALBUM.name -> SongCollectionKind.ALBUM
+            else -> SongCollectionKind.ARTIST
         }
-        val sort = runCatching { ArtistSongSort.valueOf(collectionSortName) }.getOrDefault(ArtistSongSort.NEW)
-        collectionLoading = true
-        collectionError = null
-        collectionSongs = emptyList()
-        collectionHasMore = false
-        collectionLoadingMore = false
-        collectionResolvedArtist = null
-        collectionArtistDetail = null
-        // Back navigation can restore a different seed without going through openCollection.
-        collectionAlbums = emptyList()
-        collectionAlbumsComplete = false
-        collectionAlbumsError = null
+        val sort = runCatching { ArtistSongSort.valueOf(page.sortName) }.getOrDefault(ArtistSongSort.NEW)
+        // 返回已加载页面：不清空、不转圈；强制刷新（reloadKey 变化）才重新校验。
+        if (
+            CollectionLoadPolicy.shouldSkipReload(
+                snapshot = CollectionLoadPolicy.Snapshot(
+                    seedKey = page.seedKey(),
+                    resolvedKey = page.resolvedArtist?.artistId?.toString(),
+                    songsLoaded = page.songsLoaded,
+                    songsComplete = page.songsComplete && page.loadedGeneration == page.reloadKey,
+                    loading = page.loading,
+                ),
+                seedKey = page.seedKey(),
+                forceRefresh = false,
+            )
+        ) {
+            return@LaunchedEffect
+        }
+        val hadRows = page.songs.isNotEmpty()
+        page.loading = !hadRows
+        page.error = null
+        if (!hadRows && !page.songsLoaded) {
+            page.hasMore = false
+            page.loadingMore = false
+        }
+        if (page.resolvedArtist == null && page.artistDetail == null && !hadRows) {
+            page.albums = emptyList()
+            page.albumsComplete = false
+            page.albumsError = null
+        }
         val seed = try {
             if (kind == SongCollectionKind.ARTIST) kugouClient.resolveArtist(originalSeed) else originalSeed
         } catch (error: Exception) {
             if (error is CancellationException) throw error
-            collectionError = error.message ?: "歌手身份解析失败，请重试"
-            collectionAlbumsError = collectionError
-            collectionLoading = false
+            page.error = error.message ?: "歌手身份解析失败，请重试"
+            page.albumsError = page.error
+            page.loading = false
             return@LaunchedEffect
         }
-        collectionResolvedArtist = seed.takeIf { kind == SongCollectionKind.ARTIST }
+        page.resolvedArtist = seed.takeIf { kind == SongCollectionKind.ARTIST }
         coroutineScope {
             launch {
-                collectionArtistDetail = if (kind == SongCollectionKind.ARTIST && seed.artistId > 0) {
+                page.artistDetail = if (kind == SongCollectionKind.ARTIST && seed.artistId > 0) {
                     try { kugouClient.loadArtistDetail(seed.artistId) } catch (error: Exception) {
                         if (error is CancellationException) throw error
                         null
@@ -638,62 +708,74 @@ fun SonaApp(
                 }
             }
             val loader = PagedSongLoader(
-                fetchPage = { page, pageSize ->
+                fetchPage = { pageNo, pageSize ->
                     if (kind == SongCollectionKind.ARTIST) {
-                        kugouClient.loadArtistSongPage(seed, page, pageSize, sort)
+                        kugouClient.loadArtistSongPage(seed, pageNo, pageSize, sort)
                     } else {
-                        kugouClient.loadAlbumSongPage(seed, page, pageSize)
+                        kugouClient.loadAlbumSongPage(seed, pageNo, pageSize)
                     }
                 },
                 pageSize = if (kind == SongCollectionKind.ARTIST) 100 else 30,
                 onPageLoaded = { snapshot, phase, error ->
-                    collectionSongs = snapshot
-                    collectionHasMore = phase == PagedSongLoader.Phase.FIRST || phase == PagedSongLoader.Phase.REMAINING
-                    collectionLoadingMore = phase == PagedSongLoader.Phase.REMAINING
-                    if (phase == PagedSongLoader.Phase.FIRST) collectionLoading = false
+                    if (error is CancellationException) throw error
+                    page.songs = snapshot
+                    page.songsLoaded = true
+                    page.hasMore = phase == PagedSongLoader.Phase.FIRST || phase == PagedSongLoader.Phase.REMAINING
+                    page.loadingMore = phase == PagedSongLoader.Phase.REMAINING
+                    if (phase == PagedSongLoader.Phase.FIRST) page.loading = false
                     if (phase == PagedSongLoader.Phase.FAILED) {
-                        collectionError = error?.message ?: "Songs load failed"
+                        page.error = error?.message ?: "Songs load failed"
                     }
                 },
             )
-            loader.run()
+            try {
+                loader.run()
+                page.songsComplete = loader.completed
+                if (loader.completed) page.loadedGeneration = page.reloadKey
+            } finally {
+                page.loading = false
+                page.hasMore = false
+                page.loadingMore = false
+            }
         }
-        collectionLoading = false
-        collectionHasMore = false
-        collectionLoadingMore = false
     }
 
-    val collectionTab = runCatching { CollectionTab.valueOf(collectionTabName) }.getOrDefault(CollectionTab.SONGS)
-    val collectionAlbumView = runCatching { AlbumView.valueOf(collectionAlbumViewName) }.getOrDefault(AlbumView.GRID)
-
-    LaunchedEffect(overlayName, collectionResolvedArtist, collectionTabName, collectionRetryKey) {
-        if (collectionTab != CollectionTab.ALBUMS) return@LaunchedEffect
-        if (overlay != OverlayScreen.ARTIST) return@LaunchedEffect
-        val seed = collectionResolvedArtist ?: return@LaunchedEffect
-        if (collectionAlbumsComplete) return@LaunchedEffect
-        collectionAlbumsLoading = true
-        collectionAlbumsComplete = false
-        collectionAlbumsError = null
+    LaunchedEffect(collectionPage, collectionPage?.resolvedArtist, collectionPage?.tab, collectionPage?.reloadKey) {
+        val page = collectionPage ?: return@LaunchedEffect
+        if (page.kind != OverlayScreen.ARTIST.name) return@LaunchedEffect
+        if (page.tab != CollectionTab.ALBUMS) return@LaunchedEffect
+        val seed = page.resolvedArtist ?: return@LaunchedEffect
+        if (AlbumLoadPolicy.shouldSkipReload(
+                complete = page.albumsComplete && page.albumsError == null,
+                loading = page.albumsLoading,
+                forceRefresh = false,
+            )
+        ) {
+            return@LaunchedEffect
+        }
+        page.albumsLoading = true
+        page.albumsError = null
         val all = mutableListOf<Song>()
-        var page = 1
+        var pageNo = 1
         var more = true
         val seen = mutableSetOf<String>()
         try {
             while (more) {
-                val albumPage = kugouClient.loadArtistAlbumPage(seed, page)
+                val albumPage = kugouClient.loadArtistAlbumPage(seed, pageNo)
                 val added = albumPage.songs.filter { seen.add(it.albumId.takeIf { id -> id > 0 }?.toString() ?: it.id) }
                 all += added
-                collectionAlbums = all.toList()
+                page.albums = all.toList()
                 more = albumPage.hasMore
                 check(!more || added.isNotEmpty()) { "专辑分页没有返回新增内容，列表尚未加载完整" }
-                page += 1
+                pageNo += 1
             }
-            collectionAlbumsComplete = true
+            page.albumsComplete = true
         } catch (error: Exception) {
             if (error is CancellationException) throw error
-            collectionAlbumsError = error.message ?: "专辑未加载完整，请重试"
+            // 取消/失败的部分加载不算完成，不缓存为已加载。
+            page.albumsError = error.message ?: "专辑未加载完整，请重试"
         } finally {
-            collectionAlbumsLoading = false
+            page.albumsLoading = false
         }
     }
 
@@ -708,16 +790,21 @@ fun SonaApp(
         lyricsLoading = false
     }
 
-    fun search(keyword: String) {
+    fun search(keyword: String, forceRefresh: Boolean = false) {
         val clean = keyword.trim()
-        searchQuery = clean
-        if (clean.isBlank()) {
-            searchResults = emptyList()
-            searchAlbumResults = emptyList()
-            searchArtistResults = emptyList()
-            searchPlaylistResults = emptyList()
-            searchError = null
+        val changed = clean != searchPage.query
+        searchPage.query = clean
+        if (SearchLoadPolicy.isBlankQuery(clean)) {
+            searchPage.displayed = SearchCacheEntry.EmptySuccess
+            searchPage.displayedKey = null
+            searchPage.error = null
+            searchPage.loading = false
             return
+        }
+        if (forceRefresh || (!changed && searchPage.displayedKey == searchPage.cacheKey())) {
+            // 主动刷新（同关键词再次提交）：旧缓存失效，强制重载；旧行保留避免布局跳动。
+            searchCache.invalidate(searchPage.cacheKey())
+            searchPage.forceRefreshKey += 1
         }
     }
 
@@ -745,31 +832,52 @@ fun SonaApp(
         }
     }
 
-    LaunchedEffect(overlayName, searchQuery, searchCategoryName) {
+    LaunchedEffect(overlayName, searchPage.query, searchPage.category, searchPage.forceRefreshKey) {
         if (overlay != OverlayScreen.SEARCH) return@LaunchedEffect
-        val clean = searchQuery.trim()
-        if (clean.isBlank()) {
-            searchResults = emptyList()
-            searchAlbumResults = emptyList()
-            searchArtistResults = emptyList()
-            searchPlaylistResults = emptyList()
-            searchError = null
-            searchLoading = false
+        val key = searchPage.cacheKey()
+        if (SearchLoadPolicy.isBlankQuery(key.query)) {
+            searchPage.inFlightKey = null
+            searchPage.loading = false
             return@LaunchedEffect
         }
-        delay(450)
-        searchLoading = true
-        searchError = null
-        runCatching {
-            when (searchCategory) {
-                SearchCategory.SONGS -> searchResults = kugouClient.searchSongs(clean)
-                SearchCategory.PLAYLISTS -> searchPlaylistResults = kugouClient.searchPlaylistResults(clean)
-                SearchCategory.ALBUMS -> searchAlbumResults = kugouClient.searchAlbumResults(clean)
-                SearchCategory.ARTISTS -> searchArtistResults = kugouClient.searchArtistResults(clean)
-            }
+        // 缓存命中（含成功空结果）：直接展示，不重复加载、不转圈。
+        if (searchPage.showFromCache(searchCache)) {
+            searchPage.inFlightKey = null
+            return@LaunchedEffect
         }
-            .onFailure { searchError = it.message ?: "Search failed" }
-        searchLoading = false
+        searchPage.inFlightKey = key
+        searchPage.loading = true
+        searchPage.error = null
+        delay(450)
+        val entry = try {
+            when (key.category) {
+                SearchCategory.SONGS.name -> SearchCacheEntry(songs = kugouClient.searchSongs(key.query))
+                SearchCategory.PLAYLISTS.name -> SearchCacheEntry(playlists = kugouClient.searchPlaylistResults(key.query))
+                SearchCategory.ALBUMS.name -> SearchCacheEntry(albums = kugouClient.searchAlbumResults(key.query))
+                SearchCategory.ARTISTS.name -> SearchCacheEntry(artists = kugouClient.searchArtistResults(key.query))
+                else -> SearchCacheEntry.EmptySuccess
+            }
+        } catch (error: Exception) {
+            // 取消/失败不写缓存；过期响应丢弃。
+            if (error is CancellationException) throw error
+            if (!SearchLoadPolicy.isStale(key, searchPage.cacheKey())) {
+                searchPage.error = error.message ?: "搜索失败"
+                searchPage.loading = false
+            }
+            searchPage.inFlightKey = null
+            return@LaunchedEffect
+        }
+        if (SearchLoadPolicy.isStale(submittedKey = key, currentKey = searchPage.cacheKey())) {
+            searchPage.inFlightKey = null
+            return@LaunchedEffect
+        }
+        // 成功的空结果也写入缓存。
+        searchCache.putSuccess(key, entry)
+        searchPage.displayed = entry
+        searchPage.displayedKey = key
+        searchPage.error = null
+        searchPage.loading = false
+        searchPage.inFlightKey = null
     }
 
     fun play(
@@ -909,7 +1017,11 @@ fun SonaApp(
                     !kugouClient.addPlaylistTrack(playlist.listId.ifBlank { playlist.id }, song) -> null
                     else -> {
                         userLibraryReloadKey++
-                        if (selectedPlaylist?.id == playlist.id) playlistReloadKey++
+                        val openPage = playlistPage
+                        if (openPage != null && openPage.playlist.id == playlist.id) {
+                            // 同页歌单内容已变化：强制重新加载。
+                            openPage.reloadKey += 1
+                        }
                         "添加成功"
                     }
                 }
@@ -921,6 +1033,20 @@ fun SonaApp(
         }
     }
 
+    fun clearAccountScopedState() {
+        // 账号切换/失效：丢弃所有已加载页面与搜索缓存，避免恢复过期数据。
+        collectionPage = null
+        playlistPage = null
+        recommendPage = null
+        searchPage.query = ""
+        searchPage.displayed = SearchCacheEntry.EmptySuccess
+        searchPage.displayedKey = null
+        searchPage.error = null
+        searchPage.loading = false
+        searchPage.inFlightKey = null
+        searchCache.clear()
+    }
+
     fun goToLoginAfterExpiry() {
         sessionRepository.clearSession()
         loggedIn = false
@@ -928,8 +1054,7 @@ fun SonaApp(
         userPlaylists = emptyList()
         historyCount = 0
         historySongs = emptyList()
-        recommendSongs = emptyList()
-        searchResults = emptyList()
+        clearAccountScopedState()
         addPlaylistSong = null
         showAuthExpiredDialog = false
         overlayHistory.clear()
@@ -938,26 +1063,12 @@ fun SonaApp(
 
     fun openCollection(song: Song, target: OverlayScreen) {
         val cleanSong = sanitizeSongMetadata(song)
-        collectionSongs = emptyList()
-        collectionError = null
-        collectionHasMore = false
-        collectionLoadingMore = false
-        collectionSearchQuery = ""
-        collectionArtistDetail = null
-        collectionResolvedArtist = null
-        collectionTabName = CollectionTab.SONGS.name
-        collectionAlbumViewName = AlbumView.GRID.name
-        collectionAlbums = emptyList()
-        collectionAlbumsComplete = false
-        collectionAlbumsLoading = false
-        collectionAlbumsError = null
         actionTarget = null
         artistChoiceSong = null
         navigateTo(target, seedSong = cleanSong)
     }
 
     fun openPlaylist(playlist: Playlist) {
-        playlistSearchQuery = ""
         navigateTo(OverlayScreen.PLAYLIST, playlist = playlist)
     }
 
@@ -1096,6 +1207,8 @@ fun SonaApp(
                         userPlaylists = emptyList()
                         historyCount = 0
                         historySongs = emptyList()
+                        clearAccountScopedState()
+                        overlayHistory.clear()
                         snack("已退出登录")
                     },
                     onClaimVip = ::claimVip,
@@ -1154,7 +1267,8 @@ fun SonaApp(
                     navigateBack()
                 },
             )
-            OverlayScreen.PLAYLIST -> selectedPlaylist?.let { playlist ->
+            OverlayScreen.PLAYLIST -> playlistPage?.let { page ->
+                val playlist = page.playlist
                 PlaybackChrome(
                     song = currentSong,
                     isPlaying = isPlaying,
@@ -1170,14 +1284,15 @@ fun SonaApp(
                     PlaylistDetailScreen(
                         playlist = playlist,
                         songs = visiblePlaylistSongs,
-                        isLoading = playlistLoading,
-                        error = playlistError,
-                        isLoadingMore = playlistLoadingMore,
-                        hasMore = playlistHasMore,
+                        isLoading = page.loading,
+                        error = page.error,
+                        isLoadingMore = page.loadingMore,
+                        hasMore = page.hasMore,
                         sortLabel = playlistSort.labelFor(playlistSortDirection),
                         currentSongId = currentSong?.id,
-                        searchQuery = playlistSearchQuery,
-                        onSearchQueryChange = { playlistSearchQuery = it },
+                        searchQuery = page.searchQuery,
+                        onSearchQueryChange = { page.searchQuery = it },
+                        listState = page.listState,
                         onBack = ::navigateBack,
                         onPlaySong = { play(it, visiblePlaylistSongs, "${playlist.title}（歌单）") },
                         onMoreSong = { showSongActions(it, visiblePlaylistSongs) },
@@ -1199,27 +1314,33 @@ fun SonaApp(
                 onQueue = { showQueue = true },
             ) {
                 SearchScreen(
-                    query = searchQuery,
-                    category = searchCategory,
-                    results = searchResults,
-                    playlistResults = searchPlaylistResults,
-                    albumResults = searchAlbumResults,
-                    artistResults = searchArtistResults,
-                    isLoading = searchLoading,
-                    error = searchError,
-                    onQueryChange = { searchQuery = it },
-                    onSearch = ::search,
-                    onCategoryChange = { searchCategoryName = it.name },
+                    query = searchPage.query,
+                    category = searchPage.category,
+                    results = searchPage.displayed.songs,
+                    playlistResults = searchPage.displayed.playlists,
+                    albumResults = searchPage.displayed.albums,
+                    artistResults = searchPage.displayed.artists,
+                    isLoading = searchPage.loading,
+                    error = searchPage.error,
+                    onQueryChange = { searchPage.query = it },
+                    onSearch = { search(it) },
+                    onCategoryChange = { category ->
+                        searchPage.category = category
+                        // 同步回填缓存：切回分类不重复加载、不转圈、不布局跳动。
+                        searchPage.showFromCache(searchCache)
+                    },
+                    listState = searchPage.listStates.getValue(searchPage.category),
                     onBack = ::navigateBack,
-                    onPlaySong = { play(it, searchResults, "搜索：$searchQuery") },
-                    onMoreSong = { showSongActions(it, searchResults) },
+                    onPlaySong = { play(it, searchPage.displayed.songs, "搜索：${searchPage.query}") },
+                    onMoreSong = { showSongActions(it, searchPage.displayed.songs) },
                     onOpenPlaylist = { openPlaylist(it) },
                     onOpenAlbum = { openCollection(it, OverlayScreen.ALBUM) },
                     onOpenArtist = { openArtist(it) },
                 )
             }
             OverlayScreen.ARTIST,
-            OverlayScreen.ALBUM -> collectionSeedSong?.let { seed ->
+            OverlayScreen.ALBUM -> collectionPage?.takeIf { it.seedSong != null }?.let { page ->
+                val seed = page.seedSong!!
                 PlaybackChrome(
                     song = currentSong,
                     isPlaying = isPlaying,
@@ -1236,32 +1357,39 @@ fun SonaApp(
                         kind = if (targetOverlay == OverlayScreen.ARTIST) SongCollectionKind.ARTIST else SongCollectionKind.ALBUM,
                         seedSong = seed,
                         songs = visibleCollectionSongs,
-                        isLoading = collectionLoading,
-                        error = collectionError,
-                        isLoadingMore = collectionLoadingMore,
-                        hasMore = collectionHasMore,
+                        isLoading = page.loading,
+                        error = page.error,
+                        isLoadingMore = page.loadingMore,
+                        hasMore = page.hasMore,
                         currentSongId = currentSong?.id,
-                        songCount = collectionSongs.size,
-                        searchQuery = collectionSearchQuery,
-                        onSearchQueryChange = { collectionSearchQuery = it },
-                        tab = collectionTab,
-                        onTabChange = { collectionTabName = it.name },
+                        songCount = page.songs.size,
+                        searchQuery = page.searchQuery,
+                        onSearchQueryChange = { page.searchQuery = it },
+                        tab = page.tab,
+                        onTabChange = { page.tab = it },
                         albums = visibleCollectionAlbums,
-                        albumsLoading = collectionAlbumsLoading,
-                        albumsError = collectionAlbumsError,
-                        albumCount = collectionArtistDetail?.albumCount?.takeIf { it > 0 } ?: collectionAlbums.size,
-                        albumView = collectionAlbumView,
-                        onAlbumViewChange = { collectionAlbumViewName = it.name },
+                        albumsLoading = page.albumsLoading,
+                        albumsError = page.albumsError,
+                        albumCount = page.artistDetail?.albumCount?.takeIf { it > 0 } ?: page.albums.size,
+                        albumView = page.albumView,
+                        onAlbumViewChange = { page.albumView = it },
                         onOpenAlbum = { openCollection(it, OverlayScreen.ALBUM) },
-                        headerArtworkUrl = collectionArtistDetail?.artworkUrl?.takeIf { it.isNotBlank() }
-                            ?: collectionResolvedArtist?.artists?.firstOrNull {
-                                it.id == collectionResolvedArtist?.artistId
+                        headerArtworkUrl = page.artistDetail?.artworkUrl?.takeIf { it.isNotBlank() }
+                            ?: page.resolvedArtist?.artists?.firstOrNull {
+                                it.id == page.resolvedArtist?.artistId
                             }?.artworkUrl,
+                        songsListState = page.songsListState,
+                        albumsGridListState = page.albumsGridListState,
+                        albumsListListState = page.albumsListListState,
+                        headerCollapsePx = page.headerCollapsePx,
+                        onHeaderCollapsePxChange = { page.headerCollapsePx = it },
                         onRetry = {
-                            collectionAlbums = emptyList()
-                            collectionAlbumsComplete = false
-                            collectionAlbumsError = null
-                            collectionRetryKey += 1
+                            page.albums = emptyList()
+                            page.albumsComplete = false
+                            page.albumsError = null
+                            page.songsComplete = false
+                            page.error = null
+                            page.reloadKey += 1
                         },
                         onBack = ::navigateBack,
                         onPlaySong = {
@@ -1308,35 +1436,37 @@ fun SonaApp(
                 )
             }
             OverlayScreen.PLAYER -> Unit
-            OverlayScreen.RECOMMEND -> PlaybackChrome(
-                song = currentSong,
-                isPlaying = isPlaying,
-                positionMs = playbackPositionMs,
-                durationMs = playbackDurationMs,
-                onOpenPlayer = ::openPlayer,
-                onBeginOpenPlayerDrag = ::beginPlayerDragOpen,
-                onPlayerDrag = ::dragPlayerSheet,
-                onEndOpenPlayerDrag = ::settlePlayerDragOpen,
-                onToggle = { togglePlayback() },
-                onQueue = { showQueue = true },
-            ) {
-                RecommendScreen(
-                    kind = recommendKind,
-                    songs = recommendSongs,
-                    isLoading = recommendLoading,
-                    error = recommendError,
-                    isLoggedIn = loggedIn,
-                    onBack = ::navigateBack,
-                    onRefresh = { recommendReloadKey++ },
-                    onPlaySong = { play(it, recommendSongs, recommendKind.title) },
-                    onMoreSong = { showSongActions(it, recommendSongs) },
-                    onPlayAll = {
-                        recommendSongs.firstOrNull()?.let { song ->
-                            play(song, recommendSongs, recommendKind.title)
-                        }
-                    },
-                    onLogin = { navigateTo(OverlayScreen.LOGIN) },
-                )
+            OverlayScreen.RECOMMEND -> recommendPage?.let { page ->
+                PlaybackChrome(
+                    song = currentSong,
+                    isPlaying = isPlaying,
+                    positionMs = playbackPositionMs,
+                    durationMs = playbackDurationMs,
+                    onOpenPlayer = ::openPlayer,
+                    onBeginOpenPlayerDrag = ::beginPlayerDragOpen,
+                    onPlayerDrag = ::dragPlayerSheet,
+                    onEndOpenPlayerDrag = ::settlePlayerDragOpen,
+                    onToggle = { togglePlayback() },
+                    onQueue = { showQueue = true },
+                ) {
+                    RecommendScreen(
+                        kind = page.kind,
+                        songs = page.songs,
+                        isLoading = page.loading,
+                        error = page.error,
+                        isLoggedIn = loggedIn,
+                        onBack = ::navigateBack,
+                        onRefresh = { page.reloadKey += 1 },
+                        onPlaySong = { play(it, page.songs, page.kind.title) },
+                        onMoreSong = { showSongActions(it, page.songs) },
+                        onPlayAll = {
+                            page.songs.firstOrNull()?.let { song ->
+                                play(song, page.songs, page.kind.title)
+                            }
+                        },
+                        onLogin = { navigateTo(OverlayScreen.LOGIN) },
+                    )
+                }
             }
             OverlayScreen.NONE -> PlaybackChrome(
                 song = currentSong,
@@ -1415,6 +1545,7 @@ fun SonaApp(
                         onDragStart = ::beginPlayerDragDismiss,
                         onDrag = ::dragPlayerSheet,
                         onDragEnd = ::settlePlayerDragDismiss,
+                        sheetOffsetPx = { playerSheetOffsetPx },
                         onQueue = { showQueue = true },
                         onCyclePlaybackMode = {
                             settingsRepository.update { it.copy(playbackMode = it.playbackMode.next()) }
@@ -1840,15 +1971,19 @@ private fun MiniPlayer(
     ) {
         Column {
             Box(
-                modifier = Modifier.fillMaxWidth().height(16.dp),
+                // 迷你波浪更细更小：纵向占用从 16dp 降到 10dp。
+                modifier = Modifier.fillMaxWidth().height(10.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                SonaLinearProgressIndicator(
-                    progress = {
-                        if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
-                    },
+                WaveProgressTrack(
+                    playedFraction = if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f,
+                    isPlaying = isPlaying,
+                    wavy = LocalWavyProgress.current,
+                    thickness = 2.5.dp,
+                    amplitude = 0.7.dp,
+                    wavelength = 12.dp,
+                    speedDpPerSecond = 7f,
                     modifier = Modifier.fillMaxWidth(),
-                    wavy = isPlaying && LocalWavyProgress.current,
                 )
             }
             Row(

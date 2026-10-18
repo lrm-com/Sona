@@ -47,18 +47,6 @@ fun rememberDetailCollapse(listState: LazyListState, headerHeight: Dp = 440.dp):
     }.value
 }
 
-/**
- * 详情页顶栏，实现 Auxio `DetailFragment.onOffsetChanged` 的两段式曲线：
- * - 后半程 `inRatio = max(ratio-0.5,0)*2`：标题 alpha + 小位移浮入；
- * - 顶栏背景与标题同一条曲线升起，返回键/标题色随之由白色过渡到主题前景色；
- * - 前半程完全透明，滚动中不会给封面蒙上一层白。
- *
- * Auxio 原版要滚到 100% 才显示完，Sona 把两段整体前移：
- * 25% 起标题开始浮入（此时封面还在淡出，不会出现"封面没了顶栏还没来"的空窗），
- * 70% 就完成收口，不再拖到最后一格。
- *
- * 折叠进度在本组件内部订阅，避免整屏随滚动逐帧重组。
- */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun DetailTopBar(
@@ -67,9 +55,12 @@ fun DetailTopBar(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     headerHeight: Dp = 440.dp,
+    /** 外部共享折叠进度（歌手页多 Tab 共用）；null 时按 [listState] 推导。 */
+    collapseProgress: Float? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    val progress = rememberDetailCollapse(listState, headerHeight).coerceIn(0f, 1f)
+    val derivedProgress = rememberDetailCollapse(listState, headerHeight).coerceIn(0f, 1f)
+    val progress = (collapseProgress ?: derivedProgress).coerceIn(0f, 1f)
     // 标题：25% 起，70% 满
     val inRatio = ((progress - 0.25f) / 0.45f).coerceIn(0f, 1f)
     // 背景：稍晚起步、稍早收口，尽量少给封面压白，又不至于让标题悬在半空

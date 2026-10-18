@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +36,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.AnimatedVisibility
@@ -125,8 +127,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import com.sona.music.ui.components.detailArtworkUrl
+import com.sona.music.ui.components.SheetPullDownPolicy
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -148,6 +152,7 @@ import com.sona.music.model.Song
 import com.sona.music.playback.PlaybackAudioInfo
 import com.sona.music.ui.components.AlbumArtwork
 import com.sona.music.ui.components.LocalWavyProgress
+import com.sona.music.ui.components.WaveProgressTrack
 import com.sona.music.ui.components.SonaLinearProgressIndicator
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -178,6 +183,8 @@ fun PlayerScreen(
     onDragStart: () -> Unit = {},
     onDrag: (Float) -> Unit = {},
     onDragEnd: () -> Unit = {},
+    /** 播放页当前偏移（px）：嵌套滚动用它判断是否需要优先回位。 */
+    sheetOffsetPx: () -> Float = { 0f },
     onQueue: () -> Unit,
     onCyclePlaybackMode: () -> Unit,
     onSelectAudioQuality: (AudioQuality) -> Unit,
@@ -195,12 +202,44 @@ fun PlayerScreen(
     var showEffectSettings by remember { mutableStateOf(false) }
     var showSleepTimer by remember { mutableStateOf(false) }
 
-    // 保持亮屏：开关开启且全屏播放页可见时不自动息屏；离开播放页或关闭
-    // 开关自动清除，不用 WAKE_LOCK 权限（View.keepScreenOn 随视图可见性生效）。
+    // 保持亮屏：仅完整播放页处于前台时生效（暂停也有效）；收起或进入后台时释放。
+    // 用窗口 FLAG_KEEP_SCREEN_ON，不需要 WAKE_LOCK 权限；进程前台/后台由生命周期感知。
     val keepScreenOnView = LocalView.current
-    DisposableEffect(keepScreenOnView, settings.keepScreenOn) {
-        keepScreenOnView.keepScreenOn = settings.keepScreenOn
-        onDispose { keepScreenOnView.keepScreenOn = false }
+    val keepScreenOnLifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(keepScreenOnView, keepScreenOnLifecycle, settings.keepScreenOn) {
+        val window = (keepScreenOnView.context as? android.app.Activity)?.window
+        var screenOnWhilePaused = false
+        fun applyKeepScreenOn(enabled: Boolean) {
+            if (window != null) {
+                if (enabled) {
+                    window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
+            keepScreenOnView.keepScreenOn = enabled
+        }
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
+                    // 进入后台：立即释放，避免无窗口可见时仍保持亮屏。
+                    screenOnWhilePaused = settings.keepScreenOn
+                    applyKeepScreenOn(false)
+                }
+                androidx.lifecycle.Lifecycle.Event.ON_START -> {
+                    if (screenOnWhilePaused && settings.keepScreenOn) {
+                        applyKeepScreenOn(true)
+                    }
+                }
+                else -> Unit
+            }
+        }
+        applyKeepScreenOn(settings.keepScreenOn)
+        keepScreenOnLifecycle.lifecycle.addObserver(observer)
+        onDispose {
+            keepScreenOnLifecycle.lifecycle.removeObserver(observer)
+            applyKeepScreenOn(false)
+        }
     }
 
     BackHandler(onBack = onClose)
@@ -241,6 +280,7 @@ fun PlayerScreen(
                 onDragStart = onDragStart,
                 onDrag = onDrag,
                 onDragEnd = onDragEnd,
+                sheetOffsetPx = sheetOffsetPx,
             )
             PlayerOverlayControls(
                 song = song,
@@ -348,6 +388,87 @@ private fun Modifier.swipeDownToClose(
     }
 }
 
+/**
+ * 信息/歌词列表的嵌套滚动：列表优先正常滚动；到顶后继续下拉，
+ * 余量转给播放页收起手势（跟手）。播放页已被拖离原位时，上滑优先回位。
+ * 不拦截横向翻页；进度条/按钮不在滚动容器内，不受影响。
+ */
+@Composable
+private fun Modifier.pullDownAtTopToClose(
+    sheetOffsetPx: () -> Float,
+    onDragStart: () -> Unit,
+    onDrag: (Float) -> Unit,
+    onDragEnd: () -> Unit,
+): Modifier {
+    val currentOnDragStart by rememberUpdatedState(onDragStart)
+    val currentOnDrag by rememberUpdatedState(onDrag)
+    val currentOnDragEnd by rememberUpdatedState(onDragEnd)
+    val currentOffset by rememberUpdatedState(sheetOffsetPx)
+    val connection = remember {
+        object : androidx.compose.ui.input.nestedScroll.NestedScrollConnection {
+            var dragging = false
+            override fun onPreScroll(
+                available: androidx.compose.ui.geometry.Offset,
+                source: androidx.compose.ui.input.nestedScroll.NestedScrollSource,
+            ): androidx.compose.ui.geometry.Offset {
+                if (source != androidx.compose.ui.input.nestedScroll.NestedScrollSource.UserInput) {
+                    return androidx.compose.ui.geometry.Offset.Zero
+                }
+                if (SheetPullDownPolicy.shouldRestoreOnPreScroll(available.y, currentOffset())) {
+                    if (!dragging) {
+                        dragging = true
+                        currentOnDragStart()
+                    }
+                    currentOnDrag(available.y)
+                    return androidx.compose.ui.geometry.Offset(0f, available.y)
+                }
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: androidx.compose.ui.geometry.Offset,
+                available: androidx.compose.ui.geometry.Offset,
+                source: androidx.compose.ui.input.nestedScroll.NestedScrollSource,
+            ): androidx.compose.ui.geometry.Offset {
+                if (source != androidx.compose.ui.input.nestedScroll.NestedScrollSource.UserInput) {
+                    return androidx.compose.ui.geometry.Offset.Zero
+                }
+                if (SheetPullDownPolicy.shouldDragSheetOnPostScroll(available.y, consumed.y, dragging)) {
+                    if (!dragging) {
+                        dragging = true
+                        currentOnDragStart()
+                    }
+                    currentOnDrag(available.y)
+                    return androidx.compose.ui.geometry.Offset(0f, available.y)
+                }
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+                if (dragging) {
+                    dragging = false
+                    currentOnDragEnd()
+                    // 拖动收起手势吞掉竖直速度，避免列表跟着甩。
+                    return androidx.compose.ui.unit.Velocity(0f, available.y)
+                }
+                return androidx.compose.ui.unit.Velocity.Zero
+            }
+
+            override suspend fun onPostFling(
+                consumed: androidx.compose.ui.unit.Velocity,
+                available: androidx.compose.ui.unit.Velocity,
+            ): androidx.compose.ui.unit.Velocity {
+                if (dragging) {
+                    dragging = false
+                    currentOnDragEnd()
+                }
+                return super.onPostFling(consumed, available)
+            }
+        }
+    }
+    return androidx.compose.ui.input.nestedScroll.nestedScroll(connection)
+}
+
 @Composable
 private fun PlayerDragHandle(
     onClose: () -> Unit,
@@ -399,6 +520,7 @@ private fun PlayerContentPager(
     onDragStart: () -> Unit = {},
     onDrag: (Float) -> Unit = {},
     onDragEnd: () -> Unit = {},
+    sheetOffsetPx: () -> Float = { 0f },
 ) {
     HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
         when (page) {
@@ -413,6 +535,10 @@ private fun PlayerContentPager(
                 onOpenAlbum = onOpenAlbum,
                 topInset = topInset,
                 bottomInset = bottomInset,
+                onDragStart = onDragStart,
+                onDrag = onDrag,
+                onDragEnd = onDragEnd,
+                sheetOffsetPx = sheetOffsetPx,
             )
             1 -> NowPlayingPage(
                 song = song,
@@ -437,6 +563,10 @@ private fun PlayerContentPager(
                 onOpenSettings = onOpenLyricSettings,
                 onUpdateSettings = onUpdateSettings,
                 onSeek = onSeek,
+                onDragStart = onDragStart,
+                onDrag = onDrag,
+                onDragEnd = onDragEnd,
+                sheetOffsetPx = sheetOffsetPx,
             )
         }
     }
@@ -696,6 +826,10 @@ private fun SongDetailPage(
     onOpenAlbum: () -> Unit,
     topInset: androidx.compose.ui.unit.Dp,
     bottomInset: androidx.compose.ui.unit.Dp,
+    onDragStart: () -> Unit = {},
+    onDrag: (Float) -> Unit = {},
+    onDragEnd: () -> Unit = {},
+    sheetOffsetPx: () -> Float = { 0f },
 ) {
     val immersive = settings.immersivePlayer
     val artists = splitArtistNames(song.artist)
@@ -703,6 +837,8 @@ private fun SongDetailPage(
         modifier = Modifier
             .fillMaxSize()
             .padding(top = topInset, bottom = bottomInset)
+            // 列表优先正常滚动；到顶继续下拉 → 收起播放页。
+            .pullDownAtTopToClose(sheetOffsetPx, onDragStart, onDrag, onDragEnd)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -723,20 +859,14 @@ private fun SongDetailPage(
                 modifier = Modifier.weight(1f),
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FeatureTile(
-                icon = Icons.Rounded.GraphicEq,
-                title = settings.audioEffect.label,
-                selected = settings.audioEffect != AudioEffectMode.ORIGINAL,
-                onClick = onOpenEffectSettings,
-                modifier = Modifier.weight(1f),
-            )
-            FeatureTile(
-                icon = Icons.Rounded.Cast,
-                title = "DLNA (beta)",
-                modifier = Modifier.weight(1f),
-            )
-        }
+        // 音效是真实功能；DLNA 未实现，不做点击无反应的假按钮。
+        FeatureTile(
+            icon = Icons.Rounded.GraphicEq,
+            title = "音效 · ${settings.audioEffect.label}",
+            selected = settings.audioEffect != AudioEffectMode.ORIGINAL,
+            onClick = onOpenEffectSettings,
+            modifier = Modifier.fillMaxWidth(),
+        )
         DetailSection(title = "音频信息") {
             Row(
                 modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenEffectSettings),
@@ -817,6 +947,11 @@ private fun SongDetailPage(
     }
 }
 
+/**
+ * SALT Player 风格的半透明功能键：融入当前封面背景的柔和层次
+ * （低透明度前景色 + 细描边），不用全局深色容器实底，避免与封面割裂。
+ * 选中态用主题色轻染 + 描边加亮，而不是整块实色。
+ */
 @Composable
 private fun FeatureTile(
     icon: ImageVector,
@@ -826,45 +961,77 @@ private fun FeatureTile(
     onClick: () -> Unit = {},
 ) {
     val tileColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+        } else {
+            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+        },
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "featureTileColor",
     )
+    val tileBorderColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+        } else {
+            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+        },
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "featureTileBorderColor",
+    )
     val tileContentColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+        targetValue = MaterialTheme.colorScheme.onSurface.copy(alpha = if (selected) 1f else 0.92f),
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "featureTileContentColor",
     )
-    Surface(
-        modifier = modifier.height(64.dp).clickable(onClick = onClick),
-        shape = RoundedCornerShape(6.dp),
-        color = tileColor,
-        contentColor = tileContentColor,
+    Box(
+        modifier = modifier
+            .height(68.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(tileColor)
+            .border(1.dp, tileBorderColor, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(28.dp))
-            Text(title, maxLines = 2, style = MaterialTheme.typography.bodyLarge)
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = tileContentColor,
+                modifier = Modifier.size(22.dp),
+            )
+            Text(
+                title,
+                maxLines = 2,
+                style = MaterialTheme.typography.bodyLarge,
+                color = tileContentColor,
+                lineHeight = 18.sp,
+            )
         }
     }
 }
 
+/** 信息卡片：与功能键一致的半透明层次，融入封面背景。 */
 @Composable
 private fun DetailSection(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = RoundedCornerShape(6.dp),
-        modifier = Modifier.fillMaxWidth(),
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f), RoundedCornerShape(16.dp)),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
+            )
             content()
         }
     }
@@ -883,6 +1050,10 @@ private fun LyricsPage(
     onOpenSettings: () -> Unit,
     onUpdateSettings: ((SonaSettings) -> SonaSettings) -> Unit,
     onSeek: (Long) -> Unit,
+    onDragStart: () -> Unit = {},
+    onDrag: (Float) -> Unit = {},
+    onDragEnd: () -> Unit = {},
+    sheetOffsetPx: () -> Float = { 0f },
 ) {
     val activeIndex = lyrics.indexOfLast { it.timeMs <= positionMs }.coerceAtLeast(0)
     val listState = rememberLazyListState()
@@ -927,10 +1098,26 @@ private fun LyricsPage(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
+                // 歌词优先正常滚动；到顶继续下拉 → 收起播放页。
+                .pullDownAtTopToClose(sheetOffsetPx, onDragStart, onDrag, onDragEnd)
                 .padding(
                     top = topInset,
-                    bottom = if (controlsVisible) bottomInset + 66.dp else 84.dp,
-                ),
+                    bottom = if (controlsVisible) bottomInset + 48.dp else 56.dp,
+                )
+                // 上下渐隐（SALT Player 式）：靠近视口边缘的歌词淡出，普通/沉浸一致。
+                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.07f to Color.White,
+                            0.88f to Color.White,
+                            1f to Color.Transparent,
+                        ),
+                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                    )
+                },
             state = listState,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 28.dp),
             horizontalAlignment = if (settings.lyricCentered) Alignment.CenterHorizontally else Alignment.Start,
@@ -1068,11 +1255,16 @@ private fun LyricsPage(
             onOpenSettings = onOpenSettings,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = if (controlsVisible) bottomInset else 12.dp),
+                .padding(bottom = if (controlsVisible) bottomInset + 2.dp else 10.dp),
         )
     }
 }
 
+/**
+ * 歌词来源行：位于歌词视口底部、进度条上方。
+ * 左侧「歌词 · 酷狗」约 11–12sp、图标同步缩小（保留 40dp+ 点击范围）；
+ * 右侧放翻译／音译开关，轻量呈现，减轻视觉重量。
+ */
 @Composable
 private fun LyricSourceRow(
     hasTranslation: Boolean,
@@ -1085,32 +1277,75 @@ private fun LyricSourceRow(
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            modifier = Modifier.clickable(onClick = onOpenSettings).padding(vertical = 10.dp),
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onOpenSettings)
+                .padding(horizontal = 6.dp)
+                .heightIn(min = 40.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Rounded.Tune, contentDescription = "歌词设置", tint = MaterialTheme.colorScheme.onSurface)
+            Icon(
+                Icons.Rounded.Tune,
+                contentDescription = "歌词设置",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                modifier = Modifier.size(14.dp),
+            )
             Text(
                 "  歌词 · 酷狗",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                style = MaterialTheme.typography.labelSmall,
+                fontSize = 11.5.sp,
             )
         }
         Spacer(Modifier.weight(1f))
         if (hasTranslation) {
-            TextButton(onClick = onToggleTranslation) {
-                Icon(Icons.Rounded.Translate, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text("译", color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (showTranslation) 1f else 0.42f))
-            }
+            LyricSourceToggle(
+                label = "译",
+                active = showTranslation,
+                contentDescription = if (showTranslation) "关闭翻译歌词" else "显示翻译歌词",
+                onClick = onToggleTranslation,
+            )
         }
         if (hasRomanization) {
-            TextButton(onClick = onToggleRomanization) {
-                Text("音", color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (showRomanization) 1f else 0.42f))
-            }
+            LyricSourceToggle(
+                label = "音",
+                active = showRomanization,
+                contentDescription = if (showRomanization) "关闭音译歌词" else "显示音译歌词",
+                onClick = onToggleRomanization,
+            )
         }
+    }
+}
+
+@Composable
+private fun LyricSourceToggle(
+    label: String,
+    active: Boolean,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .padding(start = 2.dp)
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(
+                if (active) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f) else Color.Transparent,
+            )
+            .clickable(onClick = onClick)
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            fontSize = 11.5.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (active) 0.92f else 0.45f),
+        )
     }
 }
 
@@ -1226,7 +1461,8 @@ private fun FullControls(
     val progressFraction = if (sliderMax > 0f) {
         shownPositionMs.coerceIn(0L, knownDurationMs.coerceAtLeast(1L)).toFloat() / sliderMax
     } else 0f
-    val useWavyProgress = LocalWavyProgress.current && isPlaying && knownDurationMs > 0L
+    // 波浪开关开着就保持波形几何；暂停时振幅收平（过渡动画），不再切回直线样式。
+    val useWavyProgress = LocalWavyProgress.current && knownDurationMs > 0L
     Column(
         modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp, vertical = 8.dp),
     ) {
@@ -1234,6 +1470,7 @@ private fun FullControls(
             value = progressFraction,
             enabled = knownDurationMs > 0L,
             wavy = useWavyProgress,
+            isPlaying = isPlaying,
             onValueChange = { fraction ->
                 isSeeking = true
                 seekPositionMs = sliderMax * fraction
@@ -1276,6 +1513,7 @@ private fun PlayerProgressSlider(
     value: Float,
     enabled: Boolean,
     wavy: Boolean,
+    isPlaying: Boolean,
     onValueChange: (Float) -> Unit,
     onValueChangeFinished: () -> Unit,
 ) {
@@ -1308,26 +1546,19 @@ private fun PlayerProgressSlider(
             BoxWithConstraints(Modifier.fillMaxWidth().height(28.dp)) {
                 val fraction = sliderState.value.coerceIn(0f, 1f)
                 val thumbCenter = thumbWidth / 2 + (maxWidth - thumbWidth) * fraction
-                val activeWidth = (thumbCenter - trackGapFromCenter).coerceAtLeast(0.dp)
-                val inactiveWidth = (maxWidth - thumbCenter - trackGapFromCenter).coerceAtLeast(0.dp)
-                val visibleProgress = if (maxWidth > 0.dp) activeWidth / maxWidth else 0f
-                SonaLinearProgressIndicator(
-                    progress = { visibleProgress.coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().align(Alignment.Center),
+                // 一条连续波形按拇指位置裁两段（共用相位），与真实轨道几何一致，不会叠加错位。
+                WaveProgressTrack(
+                    playedFraction = fraction,
+                    isPlaying = isPlaying,
                     wavy = wavy,
                     thickness = 5.dp,
-                    gapSize = 0.dp,
-                    trackColor = Color.Transparent,
+                    amplitude = 1.6.dp,
+                    wavelength = 26.dp,
+                    speedDpPerSecond = 11f,
+                    gapSize = trackGapFromCenter,
+                    splitBoundaryPx = with(LocalDensity.current) { thumbCenter.toPx() },
+                    modifier = Modifier.fillMaxWidth().align(Alignment.Center),
                 )
-                if (inactiveWidth > 0.dp) {
-                    SonaLinearProgressIndicator(
-                        progress = { 0f },
-                        modifier = Modifier.width(inactiveWidth).align(Alignment.CenterEnd),
-                        wavy = false,
-                        thickness = 5.dp,
-                        gapSize = 0.dp,
-                    )
-                }
             }
         },
     )

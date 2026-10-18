@@ -92,6 +92,10 @@ fun DetailListView(
     showSkeleton: Boolean = isLoading && songs.isEmpty(),
     showFooter: Boolean = songs.isNotEmpty(),
     locateEnabled: Boolean = true,
+    /** 吸顶区（Tab/搜索）放在头部内容之前：歌手页共享头部布局。 */
+    stickyTopFirst: Boolean = false,
+    /** 列表是否整幅贴顶（吸顶内容需给顶栏让位）；共享头部布局的列表在顶栏之下则不需要。 */
+    stickyUnderTopBar: Boolean = true,
     onRetry: (() -> Unit)? = null,
 ) {
     val background = MaterialTheme.colorScheme.background
@@ -104,32 +108,52 @@ fun DetailListView(
             state = listState,
             modifier = Modifier.fillMaxSize().navigationBarsPadding(),
         ) {
+            fun LazyListScope.emitStickyTop() {
+                if (stickyTop != null) {
+                    stickyHeader("detail-sticky-top") {
+                        if (stickyUnderTopBar) {
+                            StickyInsetBox(background, listState, "detail-sticky-top") { stickyTop() }
+                        } else {
+                            Box(Modifier.fillMaxWidth().background(background)) { stickyTop() }
+                        }
+                    }
+                    if (showColumnHeader) {
+                        stickyHeader("song-columns") {
+                            SongListColumnHeader(
+                                showAlbum = showAlbumColumn,
+                                showDuration = showDuration,
+                                background = background,
+                            )
+                        }
+                    }
+                } else if (showColumnHeader) {
+                    stickyHeader("song-columns") {
+                        if (stickyUnderTopBar) {
+                            StickyInsetBox(background, listState, "song-columns") {
+                                SongListColumnHeader(
+                                    showAlbum = showAlbumColumn,
+                                    showDuration = showDuration,
+                                    background = Color.Transparent,
+                                )
+                            }
+                        } else {
+                            SongListColumnHeader(
+                                showAlbum = showAlbumColumn,
+                                showDuration = showDuration,
+                                background = background,
+                            )
+                        }
+                    }
+                }
+            }
+            if (stickyTopFirst) {
+                emitStickyTop()
+            }
             header?.let { content ->
                 item(key = "detail-header") { content() }
             }
-            if (stickyTop != null) {
-                stickyHeader("detail-sticky-top") {
-                    StickyInsetBox(background, listState, "detail-sticky-top") { stickyTop() }
-                }
-                if (showColumnHeader) {
-                    stickyHeader("song-columns") {
-                        SongListColumnHeader(
-                            showAlbum = showAlbumColumn,
-                            showDuration = showDuration,
-                            background = background,
-                        )
-                    }
-                }
-            } else if (showColumnHeader) {
-                stickyHeader("song-columns") {
-                    StickyInsetBox(background, listState, "song-columns") {
-                        SongListColumnHeader(
-                            showAlbum = showAlbumColumn,
-                            showDuration = showDuration,
-                            background = Color.Transparent,
-                        )
-                    }
-                }
+            if (!stickyTopFirst) {
+                emitStickyTop()
             }
             when {
                 showSkeleton -> items(SkeletonRowCount) { SongRowSkeleton() }

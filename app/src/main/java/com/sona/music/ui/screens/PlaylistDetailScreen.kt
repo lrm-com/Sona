@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -57,13 +58,13 @@ fun PlaylistDetailScreen(
     currentSongId: String? = null,
     searchQuery: String = "",
     onSearchQueryChange: (String) -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
     onBack: () -> Unit,
     onPlaySong: (Song) -> Unit,
     onMoreSong: (Song) -> Unit,
     onPlayAll: () -> Unit,
     onOpenSort: () -> Unit,
 ) {
-    val listState = rememberLazyListState()
     DetailArtworkTheme(playlist.artworkUrl) {
         val background = MaterialTheme.colorScheme.background
         val isDefaultFavorite = playlist.title.contains("默认收藏")
