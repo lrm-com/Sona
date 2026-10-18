@@ -57,6 +57,7 @@ fun PlaylistDetailScreen(
     currentSongId: String? = null,
     searchQuery: String = "",
     onSearchQueryChange: (String) -> Unit = {},
+    onRetry: () -> Unit,
     onBack: () -> Unit,
     onPlaySong: (Song) -> Unit,
     onMoreSong: (Song) -> Unit,
@@ -80,6 +81,7 @@ fun PlaylistDetailScreen(
                 isLoadingMore = isLoadingMore,
                 hasMore = hasMore,
                 error = error,
+                onRetry = onRetry,
                 content = {
                     SongListItems(
                         songs = songs,

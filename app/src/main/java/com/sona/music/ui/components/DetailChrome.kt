@@ -67,9 +67,10 @@ fun DetailTopBar(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     headerHeight: Dp = 440.dp,
+    collapseProgress: Float? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    val progress = rememberDetailCollapse(listState, headerHeight).coerceIn(0f, 1f)
+    val progress = (collapseProgress ?: rememberDetailCollapse(listState, headerHeight)).coerceIn(0f, 1f)
     // 标题：25% 起，70% 满
     val inRatio = ((progress - 0.25f) / 0.45f).coerceIn(0f, 1f)
     // 背景：稍晚起步、稍早收口，尽量少给封面压白，又不至于让标题悬在半空

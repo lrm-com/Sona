@@ -1,0 +1,119 @@
+package com.sona.music.ui.components
+
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.core.exponentialDecay
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
+import androidx.compose.material3.MaterialTheme
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/** Positive offset = collapsed. There is no tab/list identity in this state. */
+internal fun consumeHeaderScroll(offset: Float, deltaY: Float, limit: Float): Pair<Float, Float> {
+    val next = (offset - deltaY).coerceIn(0f, limit.coerceAtLeast(0f))
+    return next to (offset - next)
+}
+
+@Stable
+internal class SharedHeaderState(initialFraction: Float = 0f) {
+    var fraction by mutableFloatStateOf(initialFraction.coerceIn(0f, 1f))
+        private set
+
+    fun scroll(deltaY: Float, limit: Float): Float {
+        if (limit <= 0f) return 0f
+        val (offset, consumed) = consumeHeaderScroll(fraction * limit, deltaY, limit)
+        fraction = offset / limit
+        return consumed
+    }
+
+    fun expand() { fraction = 0f }
+
+    companion object {
+        val Saver = Saver<SharedHeaderState, Float>(save = { it.fraction }, restore = { SharedHeaderState(it) })
+    }
+}
+
+@Composable
+internal fun rememberSharedHeaderState() = rememberSaveable(saver = SharedHeaderState.Saver) { SharedHeaderState() }
+
+/**
+ * One physical cover and one offset above three independent lazy lists. Chrome is NOT a
+ * series of stickyHeaders: it is a single measured column between cover and list. Thus
+ * tabs, search and column headers cannot push one another away, even with no rows.
+ */
+@Composable
+internal fun SharedDetailHeaderLayout(
+    state: SharedHeaderState,
+    header: @Composable (height: Dp, progress: Float) -> Unit,
+    chrome: @Composable () -> Unit,
+    topBar: @Composable (progress: Float) -> Unit,
+    content: @Composable () -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).clipToBounds()) {
+        val density = LocalDensity.current
+        val topBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp
+        val headerHeight = minOf(440.dp, maxHeight * 0.58f).coerceAtLeast(topBarHeight + 64.dp)
+        val limit = with(density) { (headerHeight - topBarHeight).toPx().coerceAtLeast(0f) }
+        val decay = remember { exponentialDecay<Float>() }
+        val connection = remember(state, limit, decay) {
+            object : NestedScrollConnection {
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
+                    if (available.y < 0f) Offset(0f, state.scroll(available.y, limit)) else Offset.Zero
+
+                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+                    if (available.y > 0f) Offset(0f, state.scroll(available.y, limit)) else Offset.Zero
+
+                private suspend fun fling(velocity: Float): Float {
+                    var last = 0f
+                    var remaining = 0f
+                    AnimationState(initialValue = 0f, initialVelocity = velocity).animateDecay(decay) {
+                        val delta = value - last
+                        last = value
+                        if (abs(delta - state.scroll(delta, limit)) > 0.5f) {
+                            remaining = this.velocity
+                            cancelAnimation()
+                        }
+                    }
+                    return velocity - remaining
+                }
+
+                override suspend fun onPreFling(available: Velocity): Velocity =
+                    if (available.y < 0f && state.fraction < 1f) Velocity(0f, fling(available.y)) else Velocity.Zero
+
+                override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+                    if (available.y > 0f && state.fraction > 0f) Velocity(0f, fling(available.y)) else Velocity.Zero
+            }
+        }
+        val offset = state.fraction * limit
+        Box(Modifier.fillMaxSize().nestedScroll(connection)) {
+            Box(
+                Modifier.offset { IntOffset(0, -offset.roundToInt()) }
+                    .scrollable(rememberScrollableState { state.scroll(it, limit) }, Orientation.Vertical),
+            ) { header(headerHeight, state.fraction) }
+            Column(Modifier.fillMaxSize()) {
+                Spacer(Modifier.height(headerHeight - with(density) { offset.toDp() }))
+                chrome()
+                Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+            }
+            topBar(state.fraction)
+        }
+    }
+}

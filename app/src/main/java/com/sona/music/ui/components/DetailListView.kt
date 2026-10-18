@@ -93,6 +93,8 @@ fun DetailListView(
     showFooter: Boolean = songs.isNotEmpty(),
     locateEnabled: Boolean = true,
     onRetry: (() -> Unit)? = null,
+    headerCollapsed: Boolean = false,
+    onBackToTop: () -> Unit = {},
 ) {
     val background = MaterialTheme.colorScheme.background
     val currentSongIndex = currentSongId?.let { id -> songs.indexOfFirst { it.id == id } } ?: -1
@@ -107,27 +109,17 @@ fun DetailListView(
             header?.let { content ->
                 item(key = "detail-header") { content() }
             }
-            if (stickyTop != null) {
-                stickyHeader("detail-sticky-top") {
-                    StickyInsetBox(background, listState, "detail-sticky-top") { stickyTop() }
-                }
-                if (showColumnHeader) {
-                    stickyHeader("song-columns") {
-                        SongListColumnHeader(
-                            showAlbum = showAlbumColumn,
-                            showDuration = showDuration,
-                            background = background,
-                        )
-                    }
-                }
-            } else if (showColumnHeader) {
-                stickyHeader("song-columns") {
-                    StickyInsetBox(background, listState, "song-columns") {
-                        SongListColumnHeader(
-                            showAlbum = showAlbumColumn,
-                            showDuration = showDuration,
-                            background = Color.Transparent,
-                        )
+            if (stickyTop != null || showColumnHeader) {
+                stickyHeader("detail-chrome") {
+                    StickyInsetBox(background, listState, "detail-chrome") {
+                        Column {
+                            stickyTop?.invoke()
+                            if (showColumnHeader) SongListColumnHeader(
+                                showAlbum = showAlbumColumn,
+                                showDuration = showDuration,
+                                background = Color.Transparent,
+                            )
+                        }
                     }
                 }
             }
@@ -160,12 +152,16 @@ fun DetailListView(
             listState = listState,
             currentSongIndex = currentSongIndex,
             locateEnabled = locateEnabled,
+            headerCollapsed = headerCollapsed,
+            onBackToTop = onBackToTop,
             onLocate = {
                 val target = currentSongIndex
                 if (target >= 0) {
                     scope.launch {
                         highlightIndex.value = -1
-                        listState.animateScrollToItem(target)
+                        val leadingItems = (if (header != null) 1 else 0) +
+                            (if (stickyTop != null || showColumnHeader) 1 else 0) + (if (error != null) 1 else 0)
+                        listState.animateScrollToItem(target + leadingItems)
                         highlightIndex.value = target
                         delay(LocateHighlightMillis)
                         if (highlightIndex.value == target) highlightIndex.value = -1
@@ -183,12 +179,14 @@ private fun DetailFloatButtons(
     listState: LazyListState,
     currentSongIndex: Int,
     locateEnabled: Boolean,
+    headerCollapsed: Boolean,
+    onBackToTop: () -> Unit,
     onLocate: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val scrolled by remember {
+    val scrolled by remember(listState, headerCollapsed) {
         derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 100
+            headerCollapsed || listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 100
         }
     }
     val locateNeeded by remember(currentSongIndex, locateEnabled) {
@@ -217,7 +215,7 @@ private fun DetailFloatButtons(
             enter = fadeIn(),
             exit = fadeOut(),
         ) {
-            ListFloatButton(onClick = { scope.launch { listState.animateScrollToItem(0) } }) {
+            ListFloatButton(onClick = { scope.launch { listState.animateScrollToItem(0); onBackToTop() } }) {
                 Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "回到顶部")
             }
         }

@@ -153,15 +153,16 @@ fun ImmersiveCoverHeader(
     fallbackIcon: ImageVector = Icons.Rounded.MusicNote,
     modifier: Modifier = Modifier,
     listState: LazyListState? = null,
+    collapseProgress: Float? = null,
+    headerHeight: androidx.compose.ui.unit.Dp = 440.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val artwork = LocalDetailArtwork.current
     val background = MaterialTheme.colorScheme.background
-    val outRatio = if (listState != null) {
-        (rememberDetailCollapse(listState) * 2f).coerceIn(0f, 1f)
-    } else 0f
+    val collapse = collapseProgress ?: if (listState != null) rememberDetailCollapse(listState) else 0f
+    val outRatio = (collapse * 2f).coerceIn(0f, 1f)
     Box(
-        modifier.fillMaxWidth().height(440.dp).clip(RectangleShape)
+        modifier.fillMaxWidth().height(headerHeight).clip(RectangleShape)
             .background(background),
     ) {
         artwork.blurred?.let { bitmap ->

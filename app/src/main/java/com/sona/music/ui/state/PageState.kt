@@ -1,0 +1,128 @@
+package com.sona.music.ui.state
+
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.sona.music.data.ArtistSongSort
+import com.sona.music.data.KugouArtistDetail
+import com.sona.music.model.Playlist
+import com.sona.music.model.Song
+import com.sona.music.ui.screens.AlbumView
+import com.sona.music.ui.screens.CollectionTab
+import com.sona.music.ui.screens.RecommendKind
+import com.sona.music.ui.screens.SearchCategory
+import java.util.concurrent.atomic.AtomicLong
+
+internal enum class OverlayScreen { NONE, MINE, SETTINGS, CACHE, LOGIN, PLAYLIST, SEARCH, ARTIST, ALBUM, HISTORY, RECOMMEND }
+internal enum class PlaylistSort { ADDED_DATE, NAME, ARTIST, ALBUM, DURATION }
+internal enum class SortDirection { ASC, DESC }
+
+/** Identity is a navigation instance, not a route/artist/playlist ID. No process-death stack. */
+internal class PageEntry(
+    val screen: OverlayScreen,
+    val playlist: Playlist? = null,
+    val seedSong: Song? = null,
+    val recommendKind: RecommendKind = RecommendKind.DAILY,
+) {
+    val id = nextId.incrementAndGet()
+    val songs = RetainedLoad<List<Song>>()
+    val albums = RetainedLoad<List<Song>>()
+    val artist = RetainedLoad<Song>()
+    val artistDetail = RetainedLoad<KugouArtistDetail?>()
+    val search = SearchPageState()
+    var filter by mutableStateOf("")
+    var collectionTab by mutableStateOf(CollectionTab.SONGS)
+    var albumView by mutableStateOf(AlbumView.GRID)
+    var artistSort by mutableStateOf(ArtistSongSort.NEW)
+    var playlistSort by mutableStateOf(PlaylistSort.ADDED_DATE)
+    var sortDirection by mutableStateOf(SortDirection.DESC)
+
+    fun retry() {
+        if (artist.snapshot.data == null) artist.invalidate()
+        if (artistDetail.snapshot.data == null) artistDetail.invalidate()
+        if (screen == OverlayScreen.ARTIST && collectionTab == CollectionTab.ALBUMS) albums.invalidate()
+        else songs.invalidate()
+    }
+
+    fun invalidate() {
+        songs.invalidate(clear = true)
+        albums.invalidate(clear = true)
+        artist.invalidate(clear = true)
+        artistDetail.invalidate(clear = true)
+        search.clear()
+    }
+
+    companion object { private val nextId = AtomicLong() }
+}
+
+internal class PageBackStack {
+    private val root = PageEntry(OverlayScreen.NONE)
+    val history = mutableStateListOf<PageEntry>()
+    var current by mutableStateOf(root)
+        private set
+    val entries: List<PageEntry> get() = (history + current).distinctBy { it.id }
+
+    fun push(entry: PageEntry): PageEntry? {
+        val evicted = if (history.size >= 80) history.removeAt(0) else null
+        history.add(current)
+        current = entry
+        return evicted
+    }
+
+    fun back() {
+        current = if (history.isNotEmpty()) history.removeAt(history.lastIndex) else root
+    }
+
+    /** Drop all account-bound data, including pending request tokens and the home return entry. */
+    fun reset(screen: OverlayScreen) {
+        entries.forEach(PageEntry::invalidate)
+        root.invalidate()
+        history.clear()
+        if (screen != OverlayScreen.NONE) history.add(root)
+        current = if (screen == OverlayScreen.NONE) root else PageEntry(screen)
+    }
+
+    fun contains(entry: PageEntry) = entry === current || entry in history
+}
+
+internal data class SearchKey(val submittedQuery: String, val category: SearchCategory)
+internal data class SearchResults(val songs: List<Song> = emptyList(), val playlists: List<Playlist> = emptyList())
+
+internal class SearchBucket {
+    val result = RetainedLoad<SearchResults>()
+    // Kept with the exact key, not with the changing visible LazyColumn.
+    val scroll = LazyListState()
+}
+
+internal class SearchPageState {
+    var draft by mutableStateOf("")
+    var submitted by mutableStateOf("")
+        private set
+    var category by mutableStateOf(SearchCategory.SONGS)
+    private val buckets = LinkedHashMap<SearchKey, SearchBucket>(16, 0.75f, true)
+    val key get() = SearchKey(submitted, category)
+    val active: SearchBucket get() = bucket(key)
+
+    fun submit(query: String) {
+        draft = query.trim()
+        submitted = draft
+    }
+
+    fun bucket(key: SearchKey): SearchBucket = buckets.getOrPut(key) {
+        if (buckets.size >= 40) {
+            val oldest = buckets.entries.iterator()
+            oldest.next().value.result.invalidate(clear = true)
+            oldest.remove()
+        }
+        SearchBucket()
+    }
+
+    fun clear() {
+        buckets.values.forEach { it.result.invalidate(clear = true) }
+        buckets.clear()
+        draft = ""
+        submitted = ""
+    }
+}

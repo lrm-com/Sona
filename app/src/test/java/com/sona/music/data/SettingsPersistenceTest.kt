@@ -1,0 +1,33 @@
+package com.sona.music.data
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [30, 31])
+class SettingsPersistenceTest {
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+
+    @Before fun reset() { context.getSharedPreferences("sona_settings", Context.MODE_PRIVATE).edit().clear().commit() }
+
+    @Test fun newPreferencesAreOffAndPersistWithoutResettingLyricChoices() {
+        val repository = SettingsRepository(context)
+        assertFalse(repository.settings.value.amoledBackground)
+        assertFalse(repository.settings.value.keepScreenOn)
+        repository.update { it.copy(amoledBackground = true, keepScreenOn = true, lyricFontSize = 34, lyricCentered = true) }
+        val restored = SettingsRepository(context).settings.value
+        assertTrue(restored.amoledBackground)
+        assertTrue(restored.keepScreenOn)
+        assertEquals(34, restored.lyricFontSize)
+        assertTrue(restored.lyricCentered)
+        repository.update { it.copy(keepScreenOn = false, amoledBackground = false) }
+        assertFalse(SettingsRepository(context).settings.value.keepScreenOn)
+        assertFalse(SettingsRepository(context).settings.value.amoledBackground)
+    }
+}

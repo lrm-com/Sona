@@ -1,0 +1,82 @@
+package com.sona.music.ui.state
+
+import com.sona.music.data.ArtistSongSort
+import com.sona.music.model.Song
+import com.sona.music.ui.screens.AlbumView
+import com.sona.music.ui.screens.CollectionTab
+import com.sona.music.ui.screens.SearchCategory
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [30, 31])
+class PageStateTest {
+    private val seed = Song("a", "Song", "Artist", "Album", "3:00", 0)
+
+    @Test fun sameRouteHasIndependentInstancesAndBackKeepsDataAndChoices() = runTest {
+        val stack = PageBackStack()
+        val first = PageEntry(OverlayScreen.ARTIST, seedSong = seed)
+        stack.push(first)
+        first.filter = "kept"
+        first.collectionTab = CollectionTab.ALBUMS
+        first.albumView = AlbumView.LIST
+        first.artistSort = ArtistSongSort.HOT
+        first.songs.load { listOf(seed) }
+        val second = PageEntry(OverlayScreen.ARTIST, seedSong = seed)
+        stack.push(second)
+        assertNotEquals(first.id, second.id)
+        assertEquals("", second.filter)
+        stack.back()
+        assertSame(first, stack.current)
+        assertEquals("kept", stack.current.filter)
+        assertEquals(CollectionTab.ALBUMS, stack.current.collectionTab)
+        assertEquals(AlbumView.LIST, stack.current.albumView)
+        assertEquals(ArtistSongSort.HOT, stack.current.artistSort)
+        assertEquals(listOf(seed), stack.current.songs.snapshot.data)
+        assertTrue(stack.current.songs.snapshot.complete)
+    }
+
+    @Test fun searchKeysUseSubmittedNotDraftTextAndEachCategoryKeepsItsBucket() = runTest {
+        val state = SearchPageState()
+        state.submit("  artist  ")
+        val songs = state.active
+        songs.result.load { SearchResults() } // deliberately successful empty result
+        state.draft = "not submitted"
+        assertSame(songs, state.active)
+        state.category = SearchCategory.ALBUMS
+        val albums = state.active
+        assertNotSame(songs, albums)
+        assertNotSame(songs.scroll, albums.scroll)
+        albums.result.load { SearchResults(songs = listOf(seed)) }
+        state.category = SearchCategory.SONGS
+        assertSame(songs, state.active)
+        assertTrue(state.active.result.snapshot.complete)
+        state.submit("different")
+        assertNotSame(songs, state.active)
+        state.submit("artist")
+        assertSame(songs, state.active)
+    }
+
+    @Test fun accountResetInvalidatesAllEntriesAndTheirPendingTokens() = runTest {
+        val stack = PageBackStack()
+        val artist = PageEntry(OverlayScreen.ARTIST, seedSong = seed)
+        val search = PageEntry(OverlayScreen.SEARCH)
+        stack.push(artist)
+        artist.songs.load { listOf(seed) }
+        stack.push(search)
+        search.search.submit("artist")
+        val bucket = search.search.active
+        val token = bucket.result.begin()!!
+        stack.reset(OverlayScreen.MINE)
+        bucket.result.succeed(token, SearchResults(songs = listOf(seed)))
+        assertNull(bucket.result.snapshot.data)
+        assertNull(artist.songs.snapshot.data)
+        assertFalse(stack.contains(artist))
+        stack.back()
+        assertEquals(OverlayScreen.NONE, stack.current.screen)
+    }
+}

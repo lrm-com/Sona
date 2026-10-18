@@ -75,12 +75,14 @@ data class SonaSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val themeColorSource: ThemeColorSource = ThemeColorSource.MONET,
     val seedTheme: SeedTheme = SeedTheme.SKY,
+    val amoledBackground: Boolean = false,
     val cacheLimitMb: Int = 1024,
     val autoClaimVip: Boolean = true,
     val playbackMode: PlaybackMode = PlaybackMode.LIST_LOOP,
     val audioQuality: AudioQuality = AudioQuality.HIGH,
     val audioEffect: AudioEffectMode = AudioEffectMode.ORIGINAL,
     val immersivePlayer: Boolean = false,
+    val keepScreenOn: Boolean = false,
     val lyricFontSize: Int = 24,
     val lyricFontWeight: Int = 600,
     val lyricCentered: Boolean = false,
@@ -107,12 +109,14 @@ class SettingsRepository(context: Context) {
             .putString("theme_color_source", next.themeColorSource.name)
             .putBoolean("dynamic_color", next.themeColorSource == ThemeColorSource.MONET)
             .putString("seed_theme", next.seedTheme.name)
+            .putBoolean("amoled_background", next.amoledBackground)
             .putInt("cache_limit_mb", next.cacheLimitMb)
             .putBoolean("auto_claim_vip", next.autoClaimVip)
             .putString("playback_mode", next.playbackMode.name)
             .putString("audio_quality", next.audioQuality.name)
             .putString("audio_effect", next.audioEffect.name)
             .putBoolean("immersive_player", next.immersivePlayer)
+            .putBoolean("keep_screen_on", next.keepScreenOn)
             .putInt("lyric_font_size", next.lyricFontSize)
             .putInt("lyric_font_weight", next.lyricFontWeight)
             .putBoolean("lyric_centered", next.lyricCentered)
@@ -176,6 +180,7 @@ class SettingsRepository(context: Context) {
             },
         ),
         seedTheme = enumValueOrDefault(preferences.getString("seed_theme", null), SeedTheme.SKY),
+        amoledBackground = preferences.getBoolean("amoled_background", false),
         cacheLimitMb = preferences.getInt("cache_limit_mb", 1024).coerceIn(256, 8192),
         autoClaimVip = preferences.getBoolean("auto_claim_vip", true),
         playbackMode = enumValueOrDefault(
@@ -185,6 +190,7 @@ class SettingsRepository(context: Context) {
         audioQuality = enumValueOrDefault(preferences.getString("audio_quality", null), AudioQuality.HIGH),
         audioEffect = enumValueOrDefault(preferences.getString("audio_effect", null), AudioEffectMode.ORIGINAL),
         immersivePlayer = preferences.getBoolean("immersive_player", false),
+        keepScreenOn = preferences.getBoolean("keep_screen_on", false),
         lyricFontSize = preferences.getInt("lyric_font_size", 24),
         lyricFontWeight = preferences.getInt("lyric_font_weight", 600),
         lyricCentered = preferences.getBoolean("lyric_centered", false),

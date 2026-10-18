@@ -13,7 +13,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.graphics.ColorUtils
+import com.sona.music.color.hct.Hct
 import androidx.palette.graphics.Palette
 import coil.imageLoader
 import coil.request.ImageRequest
@@ -67,14 +67,10 @@ fun DetailArtworkTheme(artworkUrl: String?, content: @Composable () -> Unit) {
                     .setRegion(0, small.height / 2, small.width, small.height)
                     .clearFilters().generate()
                 val raw = palette.getMutedColor(palette.getDominantColor(0xFF403B3D.toInt()))
-                val hsl = FloatArray(3)
-                ColorUtils.colorToHSL(raw, hsl)
-                hsl[1] = hsl[1].coerceAtMost(0.38f)
-                hsl[2] = hsl[2].coerceIn(0.18f, 0.29f)
-                val background = Color(ColorUtils.HSLToColor(hsl))
-                hsl[1] = hsl[1].coerceAtMost(0.28f)
-                hsl[2] = 0.87f
-                DetailArtwork(source, blurDetailBitmap(small), background, Color(ColorUtils.HSLToColor(hsl))).also {
+                val hct = Hct.fromInt(raw)
+                val background = Color(Hct.from(hct.hue, hct.chroma.coerceAtMost(32.0), hct.tone.coerceIn(22.0, 30.0)).toInt())
+                val highlight = Color(Hct.from(hct.hue, hct.chroma.coerceAtMost(24.0), 88.0).toInt())
+                DetailArtwork(source, blurDetailBitmap(small), background, highlight).also {
                     detailArtworkCache.put(artworkUrl, it)
                 }
             }
