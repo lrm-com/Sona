@@ -58,7 +58,7 @@ internal class PageEntry(
 }
 
 internal class PageBackStack {
-    private val root = PageEntry(OverlayScreen.NONE)
+    private var root = PageEntry(OverlayScreen.NONE)
     val history = mutableStateListOf<PageEntry>()
     var current by mutableStateOf(root)
         private set
@@ -79,6 +79,7 @@ internal class PageBackStack {
     fun reset(screen: OverlayScreen) {
         entries.forEach(PageEntry::invalidate)
         root.invalidate()
+        root = PageEntry(OverlayScreen.NONE)
         history.clear()
         if (screen != OverlayScreen.NONE) history.add(root)
         current = if (screen == OverlayScreen.NONE) root else PageEntry(screen)

@@ -48,6 +48,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -134,6 +136,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -225,8 +228,19 @@ fun PlayerScreen(
         // Measure real controls rather than guessing fixed 96/236dp overlay insets. Text scale,
         // navigation gestures and landscape therefore cannot cover the lyrics/source row.
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            if (!immersive) PlayerHeader(song, playbackSourceLabel, onClose, dragModifier)
-            else Box(Modifier.fillMaxWidth().height(64.dp).then(dragModifier))
+            Box(Modifier.fillMaxWidth().then(dragModifier)) {
+                if (!immersive) PlayerHeader(song, playbackSourceLabel, onClose)
+                else Spacer(Modifier.fillMaxWidth().height(64.dp))
+                // Retain main's visible, accessible close handle, including immersive mode.
+                Box(
+                    Modifier.align(Alignment.TopCenter).size(width = 112.dp, height = 28.dp)
+                        .clickable(onClick = onClose).semantics { contentDescription = "下滑或点按收起播放页" },
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    Box(Modifier.padding(top = 6.dp).size(width = 40.dp, height = 4.dp)
+                        .clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.35f)))
+                }
+            }
             PlayerContentPager(
                 pagerState = pagerState,
                 song = song,
@@ -747,9 +761,12 @@ private fun LyricsPage(
 
     val userDragging by listState.interactionSource.collectIsDraggedAsState()
     var followPlayback by remember(lyrics) { mutableStateOf(true) }
-    LaunchedEffect(userDragging) {
-        if (userDragging) followPlayback = false
-        else {
+    var programmaticScroll by remember { mutableStateOf(false) }
+    // Preserve main's manual-scroll grace period, including the inertial part of a fling.
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress) {
+            if (!programmaticScroll) followPlayback = false
+        } else if (!followPlayback) {
             kotlinx.coroutines.delay(3_000)
             followPlayback = true
         }
@@ -757,7 +774,12 @@ private fun LyricsPage(
     LaunchedEffect(activeIndex, lyrics, followPlayback, listState.layoutInfo.viewportSize.height) {
         if (followPlayback && !userDragging && lyrics.isNotEmpty() && activeIndex in lyrics.indices) {
             val centerOffset = -(listState.layoutInfo.viewportSize.height / 3)
-            listState.animateScrollToItem(activeIndex, centerOffset)
+            programmaticScroll = true
+            try {
+                listState.animateScrollToItem(activeIndex, centerOffset)
+            } finally {
+                programmaticScroll = false
+            }
         }
     }
 
@@ -830,6 +852,7 @@ private fun LyricsPage(
                         .background(tapBackground)
                         .clickable {
                             tappedIndex = index
+                            followPlayback = true
                             onSeek(line.timeMs)
                         }
                         .padding(horizontal = 10.dp, vertical = 7.dp)
@@ -1186,11 +1209,20 @@ private fun MainTransport(
             Icon(Icons.Rounded.SkipPrevious, contentDescription = "上一首", modifier = Modifier.size(36.dp))
         }
         FilledIconButton(onClick = onToggle, modifier = Modifier.size(88.dp)) {
-            Icon(
-                if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = if (isPlaying) "暂停" else "播放",
-                modifier = Modifier.size(52.dp),
-            )
+            AnimatedContent(
+                targetState = isPlaying,
+                transitionSpec = {
+                    (fadeIn(tween(140)) + scaleIn(tween(180), initialScale = 0.72f)) togetherWith
+                        (fadeOut(tween(100)) + scaleOut(tween(140), targetScale = 0.72f))
+                },
+                label = "playPauseToggle",
+            ) { playing ->
+                Icon(
+                    if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = if (playing) "暂停" else "播放",
+                    modifier = Modifier.size(52.dp),
+                )
+            }
         }
         FilledTonalIconButton(onClick = onNext, modifier = Modifier.size(68.dp)) {
             Icon(Icons.Rounded.SkipNext, contentDescription = "下一首", modifier = Modifier.size(36.dp))

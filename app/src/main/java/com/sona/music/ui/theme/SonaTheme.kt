@@ -118,7 +118,7 @@ fun isSonaDarkTheme(settings: SonaSettings): Boolean = when (settings.themeMode)
  */
 internal fun globalSurfaceScheme(palette: ColorScheme, dark: Boolean, amoled: Boolean): ColorScheme {
     val canvas = if (dark) {
-        lerp(palette.surfaceContainer, palette.secondaryContainer, 0.10f)
+        lerp(palette.surfaceDim, palette.secondaryContainer, 0.14f)
     } else {
         lerp(palette.surfaceContainerLow, palette.primaryContainer, 0.12f)
     }
