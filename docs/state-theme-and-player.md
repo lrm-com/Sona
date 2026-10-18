@@ -94,9 +94,28 @@ bash gradlew :app:assembleDebug :app:testDebugUnitTest -ProbolectricSdks=36 --no
 
 代码版本 `521464b` 的 [CI 运行 39099782285](https://github.com/lrm-com/Sona/actions/runs/39099782285) 已通过：API 30/31 job 执行 62 个测试，API 36 job 执行 49 个测试；均为 0 失败、0 跳过，且两个 job 的 `assembleDebug + testDebugUnitTest` 均为 BUILD SUCCESSFUL。这两个计数包含在不同 Java 环境重复运行的普通 JVM 用例，并非 111 个不同测试方法。
 
-当前开发沙箱没有 Java/Android SDK，本地实际 Gradle 尝试在启动前报 `JAVA_HOME is not set`；编译与上述测试由 GitHub CI 完成。未进行手机/模拟器实测，尤其不能据此保证真实触摸手感、系统栏/厂商 ROM、大字体所有组合、帧率、电池行为、真实酷狗响应和后台音频都已通过。
+当前开发沙箱没有 Java/Android SDK，本地实际 Gradle 尝试在启动前报 `JAVA_HOME is not set`；编译与上述测试由 GitHub CI 完成。最初的 `521464b` 验证仅包含 Robolectric，后续增加的原生模拟器任务见下节。仍未进行物理手机实测，不能据此保证真实触摸手感、系统栏/厂商 ROM、大字体所有组合、帧率、电池行为、真实酷狗响应和后台音频都已通过。
 
-### 设备验收建议（尚待执行）
+### 原生 Android 模拟器回归
+
+另有 `.github/workflows/android-device-tests.yml`：在 KVM 加速的 Android 11 / 12 / 16（API 30 / 31 / 36）Google APIs x86_64 模拟器上运行 `connectedDebugAndroidTest`，不是 Robolectric。测试应用与测试 APK 使用 JDK 17 编译，目标 SDK 仍为 35。具体运行成败及计数以该独立工作流为准，创建了任务不表示它已运行成功。
+
+- `PlayerDeviceTest` 在真正的 Android Activity 中组合生产 `PlayerScreen`、`PlayerSheetOverlay` 和 `PlayerSheetState`，验证松手前跟随、距离收起、小距离回弹、露出区域不穿透、底层列表位置与播放回调不变、暂停时亮屏及 Activity 前后台释放/恢复。
+- 同时操作实际原生 Slider、横向 pager 和音质模态窗口；在 320×568dp 约束、1.8 倍 Compose 字体缩放、40sp 歌词下检查普通/沉浸布局的来源行边界。
+- `ArtistReturnDeviceTest` 渲染完整的 `SongCollectionScreen`，跨专辑详情往返检查共同头部、歌曲/专辑网格/专辑列表三套滚动的可见文本及像素位置。
+- `SearchCacheDeviceTest` 在设备运行时验证缓存空分类、歌曲滚动、刷新及草稿不请求。
+- 自动截图包含封面、拖动途中、信息玻璃层、音质弹层、大字号歌词和歌手返回位置；失败尽可能截图。与报告、logcat 和设备属性一起上传 `android-device-api-*`，保留 14 天，不写进 Git。
+
+这些是**离线测试宿主中的生产 UI 组件**，使用本地合成渐变封面和固定曲目/歌词；不是 SALT 图片，不是真实账号或酷狗播放端到端测试。媒体回调由测试记录，因此“收起不暂停”的断言证明未调用播放切换，而不证明真实扬声器/后台音频已验收。截图是模拟器渲染输出，不等于已完成所有视觉人工评审；无障碍范围和点击也不等于完整 TalkBack 人工验收。
+
+有 Android SDK、JDK 17 和在线模拟器时：
+
+```sh
+bash gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+bash .github/scripts/android-device-test.sh
+```
+
+### 物理手机验收建议（尚待执行）
 
 在 Android 11、12+ 和 16 上分别检查：
 

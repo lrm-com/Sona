@@ -52,6 +52,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -104,7 +105,7 @@ fun DetailListView(
     Box(modifier.fillMaxSize().background(background)) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().navigationBarsPadding(),
+            modifier = Modifier.fillMaxSize().navigationBarsPadding().testTag("detail-list"),
         ) {
             header?.let { content ->
                 item(key = "detail-header") { content() }

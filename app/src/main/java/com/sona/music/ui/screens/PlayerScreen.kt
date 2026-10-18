@@ -130,6 +130,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import com.sona.music.ui.components.detailArtworkUrl
 import androidx.compose.ui.graphics.Color
@@ -232,7 +233,7 @@ fun PlayerScreen(
         // Measure real controls rather than guessing fixed 96/236dp overlay insets. Text scale,
         // navigation gestures and landscape therefore cannot cover the lyrics/source row.
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            Box(Modifier.fillMaxWidth().then(dragModifier)) {
+            Box(Modifier.fillMaxWidth().testTag("player-header").then(dragModifier)) {
                 if (!immersive) PlayerHeader(song, playbackSourceLabel, onClose)
                 else Spacer(Modifier.fillMaxWidth().height(64.dp))
                 // Retain main's visible, accessible close handle, including immersive mode.
@@ -258,7 +259,7 @@ fun PlayerScreen(
                 controlsVisible = fullControlsVisible,
                 topInset = 0.dp,
                 bottomInset = 0.dp,
-                modifier = Modifier.weight(1f).fillMaxWidth().nestedScroll(nestedDismiss),
+                modifier = Modifier.weight(1f).fillMaxWidth().testTag("player-pager").nestedScroll(nestedDismiss),
                 coverDragModifier = dragModifier,
                 onOpenLyricSettings = { showLyricSettings = true },
                 onOpenEffectSettings = { showEffectSettings = true },
@@ -786,7 +787,7 @@ internal fun LyricsPage(
 
     Column(Modifier.fillMaxSize()) {
         LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth()
+            modifier = Modifier.weight(1f).fillMaxWidth().testTag("player-lyrics")
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
@@ -1087,7 +1088,7 @@ private fun FullControls(
     } else 0f
     val useWavyProgress = LocalWavyProgress.current && knownDurationMs > 0L
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().testTag("player-controls").padding(horizontal = 22.dp, vertical = 8.dp),
     ) {
         PlayerProgressSlider(
             value = progressFraction,
@@ -1189,7 +1190,7 @@ private fun CoreTransport(
     onNext: () -> Unit,
 ) {
     Box(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 24.dp),
+        modifier = Modifier.fillMaxWidth().testTag("player-controls").padding(horizontal = 28.dp, vertical = 24.dp),
     ) {
         MainTransport(isPlaying, onToggle, onPrevious, onNext)
     }
