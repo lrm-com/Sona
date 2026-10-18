@@ -19,3 +19,5 @@ else
 fi
 free -m > .artifacts/device-tests/host-memory.txt
 df -h > .artifacts/device-tests/host-disk.txt
+# Keep the effective AVD settings alongside startup diagnostics.
+cp "$ANDROID_AVD_HOME/test.avd/config.ini" .artifacts/device-tests/avd-config.ini
