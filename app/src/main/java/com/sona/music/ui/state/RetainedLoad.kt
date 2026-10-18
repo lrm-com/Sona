@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 
 internal enum class LoadStatus { IDLE, LOADING, READY, FAILED, CANCELLED }
 
@@ -61,6 +62,10 @@ internal class RetainedLoad<T> {
         }
     }
 
+    fun cancelActive() {
+        if (snapshot.loading) cancel(generation)
+    }
+
     fun invalidate(clear: Boolean = false) {
         generation++
         snapshot = LoadSnapshot(data = if (clear) null else snapshot.data)
@@ -71,10 +76,11 @@ internal class RetainedLoad<T> {
 
     suspend fun load(block: suspend (publish: (T) -> Unit) -> T) {
         val token = begin() ?: return
+        val requestContext = currentCoroutineContext()
         try {
             val value = block { partial ->
                 // A cancelled request's callback may still be invoked by a third-party client.
-                publish(token, partial)
+                if (requestContext.isActive) publish(token, partial)
             }
             currentCoroutineContext().ensureActive()
             succeed(token, value)

@@ -140,7 +140,7 @@ internal fun m3ColorScheme(seed: Color, dark: Boolean): ColorScheme {
     val tertiary = TonalPalette.fromHueAndChroma(hct.hue + 60.0, if (neutralSeed) hct.chroma else 28.0)
     val neutral = TonalPalette.fromHueAndChroma(hct.hue, if (neutralSeed) hct.chroma else 10.0)
     val variant = TonalPalette.fromHueAndChroma(hct.hue, if (neutralSeed) hct.chroma else 16.0)
-    fun TonalPalette.color(tone: Int) = Color(tone(tone))
+    fun TonalPalette.color(level: Int) = Color(tone(level))
     return if (dark) {
         darkColorScheme(
             primary = primary.color(80), onPrimary = primary.color(20),

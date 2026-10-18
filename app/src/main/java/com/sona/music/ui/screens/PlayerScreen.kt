@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -277,59 +279,59 @@ fun PlayerScreen(
                 )
             }
         }
-    }
 
-    if (showLyricSettings) {
-        ModalBottomSheet(onDismissRequest = { showLyricSettings = false }) {
-            LyricQuickSettings(settings = settings, onUpdate = onUpdateSettings)
+        if (showLyricSettings) {
+            ModalBottomSheet(onDismissRequest = { showLyricSettings = false }) {
+                LyricQuickSettings(settings = settings, onUpdate = onUpdateSettings)
+            }
         }
-    }
-    if (showQualitySettings) {
-        ModalBottomSheet(onDismissRequest = { showQualitySettings = false }) {
-            QualityQuickSettings(
-                preferred = settings.audioQuality,
-                actual = audioInfo,
-                availableQualities = buildSet {
-                    add("128")
-                    addAll(song.qualityHashes.keys)
-                    audioInfo?.quality?.let(::add)
-                },
-                onSelect = {
-                    showQualitySettings = false
-                    onSelectAudioQuality(it)
-                },
-            )
+        if (showQualitySettings) {
+            ModalBottomSheet(onDismissRequest = { showQualitySettings = false }) {
+                QualityQuickSettings(
+                    preferred = settings.audioQuality,
+                    actual = audioInfo,
+                    availableQualities = buildSet {
+                        add("128")
+                        addAll(song.qualityHashes.keys)
+                        audioInfo?.quality?.let(::add)
+                    },
+                    onSelect = {
+                        showQualitySettings = false
+                        onSelectAudioQuality(it)
+                    },
+                )
+            }
         }
-    }
-    if (showSleepTimer) {
-        ModalBottomSheet(onDismissRequest = { showSleepTimer = false }) {
-            SleepTimerSheet(
-                remainingMs = sleepTimerRemainingMs,
-                totalMs = sleepTimerTotalMs,
-                waitingForTrackEnd = sleepWaitingForTrackEnd,
-                activeFinishCurrent = sleepFinishCurrent,
-                onStart = onStartSleepTimer,
-                onCancel = onCancelSleepTimer,
-            )
+        if (showSleepTimer) {
+            ModalBottomSheet(onDismissRequest = { showSleepTimer = false }) {
+                SleepTimerSheet(
+                    remainingMs = sleepTimerRemainingMs,
+                    totalMs = sleepTimerTotalMs,
+                    waitingForTrackEnd = sleepWaitingForTrackEnd,
+                    activeFinishCurrent = sleepFinishCurrent,
+                    onStart = onStartSleepTimer,
+                    onCancel = onCancelSleepTimer,
+                )
+            }
         }
-    }
-    if (showEffectSettings) {
-        ModalBottomSheet(onDismissRequest = { showEffectSettings = false }) {
-            EffectQuickSettings(
-                preferred = settings.audioEffect,
-                availableEffects = buildSet {
-                    addAll(song.qualityHashes.keys)
-                    if (song.hash.isNotBlank()) {
-                        AudioEffectMode.entries.filter { it.canGenerateFromOriginal }.forEach { add(it.apiValue) }
-                    }
-                },
-                onSelect = {
-                    showEffectSettings = false
-                    onSelectAudioEffect(it)
-                },
-            )
+        if (showEffectSettings) {
+            ModalBottomSheet(onDismissRequest = { showEffectSettings = false }) {
+                EffectQuickSettings(
+                    preferred = settings.audioEffect,
+                    availableEffects = buildSet {
+                        addAll(song.qualityHashes.keys)
+                        if (song.hash.isNotBlank()) {
+                            AudioEffectMode.entries.filter { it.canGenerateFromOriginal }.forEach { add(it.apiValue) }
+                        }
+                    },
+                    onSelect = {
+                        showEffectSettings = false
+                        onSelectAudioEffect(it)
+                    },
+                )
+            }
         }
-    }
+    } // PlayerBackdrop also scopes its settings sheets to the cover palette.
 }
 
 @Composable
@@ -475,64 +477,61 @@ private fun NowPlayingPage(
     bottomInset: androidx.compose.ui.unit.Dp,
 ) {
     val artists = splitArtistNames(song.artist)
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize().then(dragModifier)
-            .padding(top = topInset, bottom = bottomInset)
-            .padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center,
+    Column(
+        Modifier.fillMaxSize().then(dragModifier)
+            .padding(top = topInset, bottom = bottomInset).padding(horizontal = 16.dp),
     ) {
-        val coverSize = minOf(maxWidth, (maxHeight - 124.dp).coerceAtLeast(0.dp), 420.dp)
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            val coverSize = minOf(maxWidth, maxHeight, 420.dp).coerceAtLeast(0.dp)
             Surface(
                 modifier = Modifier.size(coverSize),
                 shape = RoundedCornerShape(28.dp),
-                tonalElevation = 1.dp,
+                tonalElevation = 0.dp,
                 shadowElevation = 2.dp,
             ) {
                 AlbumArtwork(
-                    accent = song.accent,
+                    accent = 0xFF555158,
                     modifier = Modifier.fillMaxSize(),
                     iconScale = 0.52f,
                     artworkUrl = song.artworkUrl,
                     clipCorners = false,
                 )
             }
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
-                horizontalAlignment = Alignment.Start,
-            ) {
-                Text(
-                    song.title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    maxLines = 1,
-                    modifier = Modifier.fillMaxWidth().basicMarquee(),
-                )
-                Text(
-                    song.artist.ifBlank { "未知歌手" },
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp)
-                        .clickable {
-                            if (artists.size == 1) onOpenArtist() else onOpenArtistName(artists.first())
-                        }
-                        .basicMarquee(),
-                )
-                Text(
-                    song.album.ifBlank { "未知专辑" },
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp)
-                        .clickable(onClick = onOpenAlbum)
-                        .basicMarquee(),
-                )
-            }
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+            horizontalAlignment = Alignment.Start,
+        ) {
+            Text(
+                song.title,
+                style = MaterialTheme.typography.headlineSmall,
+                maxLines = 1,
+                modifier = Modifier.fillMaxWidth().basicMarquee(),
+            )
+            Text(
+                song.artist.ifBlank { "未知歌手" },
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp)
+                    .clickable {
+                        if (artists.size == 1) onOpenArtist() else onOpenArtistName(artists.first())
+                    }
+                    .basicMarquee(),
+            )
+            Text(
+                song.album.ifBlank { "未知专辑" },
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp)
+                    .clickable(onClick = onOpenAlbum)
+                    .basicMarquee(),
+            )
         }
     }
 }
@@ -561,14 +560,14 @@ private fun SongDetailPage(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             FeatureTile(
                 icon = Icons.Rounded.WbSunny,
                 title = "保持亮屏",
                 selected = settings.keepScreenOn,
                 toggle = true,
                 onClick = { onUpdateSettings { it.copy(keepScreenOn = !it.keepScreenOn) } },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).fillMaxHeight(),
             )
             FeatureTile(
                 icon = Icons.Rounded.Fullscreen,
@@ -576,22 +575,22 @@ private fun SongDetailPage(
                 selected = immersive,
                 toggle = true,
                 onClick = { onUpdateSettings { it.copy(immersivePlayer = !immersive) } },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).fillMaxHeight(),
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             FeatureTile(
                 icon = Icons.Rounded.GraphicEq,
                 title = settings.audioEffect.label,
                 selected = settings.audioEffect != AudioEffectMode.ORIGINAL,
                 onClick = onOpenEffectSettings,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).fillMaxHeight(),
             )
             FeatureTile(
                 icon = Icons.Rounded.HighQuality,
                 title = "音质 · ${settings.audioQuality.label}",
                 onClick = onOpenQualitySettings,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).fillMaxHeight(),
             )
         }
         DetailSection(title = "音频信息") {
@@ -619,7 +618,7 @@ private fun SongDetailPage(
                 modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenAlbum),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AlbumArtwork(song.accent, Modifier.size(58.dp), iconScale = 0.46f, artworkUrl = song.artworkUrl)
+                AlbumArtwork(0xFF555158, Modifier.size(58.dp), iconScale = 0.46f, artworkUrl = song.artworkUrl)
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(song.albumArtist.ifBlank { "专辑艺人未知" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
@@ -731,7 +730,7 @@ private fun DetailSection(title: String, content: @Composable ColumnScope.() -> 
 }
 
 @Composable
-private fun LyricsPage(
+internal fun LyricsPage(
     settings: SonaSettings,
     lyrics: List<LyricLine>,
     positionMs: Long,
@@ -937,7 +936,7 @@ private fun LyricsPage(
 }
 
 @Composable
-private fun LyricSourceRow(
+internal fun LyricSourceRow(
     hasTranslation: Boolean,
     hasRomanization: Boolean,
     showTranslation: Boolean,
@@ -965,7 +964,8 @@ private fun LyricSourceRow(
             Icon(Icons.Rounded.Translate, "翻译歌词", modifier = Modifier.size(17.dp),
                 tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (showTranslation) 0.85f else 0.35f))
         }
-        if (hasRomanization) IconToggleButton(checked = showRomanization, onCheckedChange = { onToggleRomanization() }) {
+        if (hasRomanization) IconToggleButton(checked = showRomanization, onCheckedChange = { onToggleRomanization() },
+            modifier = Modifier.semantics { contentDescription = "音译歌词" }) {
             Text("音", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (showRomanization) 0.85f else 0.35f))
         }
     }
@@ -1130,7 +1130,7 @@ private fun FullControls(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PlayerProgressSlider(
+internal fun PlayerProgressSlider(
     value: Float,
     enabled: Boolean,
     wavy: Boolean,

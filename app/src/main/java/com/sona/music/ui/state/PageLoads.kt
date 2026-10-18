@@ -1,6 +1,7 @@
 package com.sona.music.ui.state
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import com.sona.music.data.KugouDirectClient
 import com.sona.music.data.OfflineContentRepository
@@ -23,6 +24,11 @@ internal fun PageLoadEffects(
     client: KugouDirectClient,
     offline: OfflineContentRepository,
 ) {
+    // Dispose tokens synchronously. A blocking HTTP call can finish cancellation much later;
+    // a quick Back must already be allowed to restart that request, not see LOADING forever.
+    DisposableEffect(page.id, accountEpoch) {
+        onDispose { page.cancelRequests() }
+    }
     LaunchedEffect(page.id, accountEpoch, page.artist.revision) {
         if (page.screen == OverlayScreen.ARTIST) {
             page.artist.load { client.resolveArtist(requireNotNull(page.seedSong)) }
@@ -52,9 +58,10 @@ internal fun PageLoadEffects(
             }
             OverlayScreen.ARTIST, OverlayScreen.ALBUM -> {
                 val seed = if (page.screen == OverlayScreen.ARTIST) artist else page.seedSong
+                val sort = page.artistSort
                 if (seed != null) page.songs.load { publish ->
                     loadPagedSongs(if (page.screen == OverlayScreen.ARTIST) 100 else 30, publish) { number, size ->
-                        if (page.screen == OverlayScreen.ARTIST) client.loadArtistSongPage(seed, number, size, page.artistSort)
+                        if (page.screen == OverlayScreen.ARTIST) client.loadArtistSongPage(seed, number, size, sort)
                         else client.loadAlbumSongPage(seed, number, size)
                     }
                 }
@@ -67,6 +74,9 @@ internal fun PageLoadEffects(
             }
             else -> Unit
         }
+    }
+    DisposableEffect(page.id, page.collectionTab) {
+        onDispose { page.albums.cancelActive() }
     }
     LaunchedEffect(page.id, accountEpoch, artist, page.collectionTab, page.albums.revision) {
         if (page.screen != OverlayScreen.ARTIST || page.collectionTab != CollectionTab.ALBUMS || artist == null) {
@@ -89,6 +99,9 @@ internal fun PageLoadEffects(
     }
     val search = page.search
     val bucket = if (page.screen == OverlayScreen.SEARCH) search.active else null
+    DisposableEffect(page.id, bucket) {
+        onDispose { bucket?.result?.cancelActive() }
+    }
     LaunchedEffect(page.id, accountEpoch, search.key, bucket?.result?.revision) {
         if (bucket == null || search.submitted.isBlank()) return@LaunchedEffect
         // Capture the submitted key, never read changing draft/category after a suspension.

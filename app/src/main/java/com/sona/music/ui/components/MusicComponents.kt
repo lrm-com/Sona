@@ -413,7 +413,7 @@ fun ExpandableText(
     color: Color? = null,
     collapsedLines: Int = 4,
 ) {
-    var expanded by remember(text) { mutableStateOf(false) }
+    var expanded by androidx.compose.runtime.saveable.rememberSaveable(text) { mutableStateOf(false) }
     var hasOverflow by remember { mutableStateOf(false) }
     Column(modifier) {
         Text(

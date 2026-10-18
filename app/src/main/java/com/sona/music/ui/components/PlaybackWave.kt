@@ -2,6 +2,7 @@ package com.sona.music.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -78,9 +79,9 @@ internal fun PlaybackWaveTrack(
     val speedDp = if (mini) 12f else 20f
     LaunchedEffect(playing, wavy) {
         if (!playing || !wavy) return@LaunchedEffect
-        var previous = withFrameNanos { it }
+        var previous = withInfiniteAnimationFrameNanos { it }
         while (isActive) {
-            withFrameNanos { now ->
+            withInfiniteAnimationFrameNanos { now ->
                 val seconds = ((now - previous) / 1_000_000_000f).coerceAtMost(0.05f)
                 phase = (phase + seconds * speedDp / wavelengthDp) % 1f
                 previous = now

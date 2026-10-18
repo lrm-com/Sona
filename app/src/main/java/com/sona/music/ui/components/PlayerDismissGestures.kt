@@ -28,7 +28,7 @@ internal fun rememberPlayerDismissConnection(
     return remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (!enabledNow || source != NestedScrollSource.UserInput || offsetNow() <= 0f) return Offset.Zero
+                if (!enabledNow || source != NestedScrollSource.UserInput || offsetNow() <= 0f || available.y == 0f) return Offset.Zero
                 return Offset(0f, dragNow(available.y))
             }
 

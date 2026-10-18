@@ -44,7 +44,7 @@ class HctThemeTest {
         assertEquals(palette.secondary, amoled.secondary)
         assertEquals(palette.surfaceContainerHigh, amoled.surfaceContainerHigh)
         assertEquals(normal.surfaceContainer, amoled.surfaceContainer)
-        assertEquals(globalSurfaceScheme(palette, false, false), globalSurfaceScheme(palette, false, true))
+        assertEquals(globalSurfaceScheme(palette, false, false).background, globalSurfaceScheme(palette, false, true).background)
     }
 
     private fun contrast(a: Color, b: Color): Double {

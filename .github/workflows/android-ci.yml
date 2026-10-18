@@ -34,7 +34,36 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
       - name: Assemble APK and run JVM / Robolectric tests
-        run: bash gradlew :app:assembleDebug :app:testDebugUnitTest --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          bash gradlew :app:assembleDebug :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/sona-build.log"
+      # Expose actionable diagnostics through the Checks API as well as downloadable logs.
+      # This also works for clients that cannot reach GitHub's separate log/artifact CDN.
+      - name: Publish build and test diagnostics
+        if: always()
+        run: |
+          python3 - <<'PYDIAG'
+          import os, pathlib, xml.etree.ElementTree as ET
+          path = pathlib.Path(os.environ["RUNNER_TEMP"]) / "sona-build.log"
+          log = path.read_text(errors="replace") if path.exists() else "Build log unavailable"
+          def annotation(level, title, message):
+              escaped = message[:20000].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print(f"::{level} title={title}::{escaped}")
+          errors = [line for line in log.splitlines() if line.startswith(("e: ", "error: ")) or " FAILED" in line]
+          if "BUILD SUCCESSFUL" not in log:
+              annotation("error", "Android build diagnostics", "\n".join(errors) or "\n".join(log.splitlines()[-70:]))
+          count = failures = skipped = 0
+          for report in pathlib.Path("app/build/test-results").rglob("TEST-*.xml"):
+              suite = ET.parse(report).getroot()
+              count += int(suite.get("tests", 0))
+              failures += int(suite.get("failures", 0)) + int(suite.get("errors", 0))
+              skipped += int(suite.get("skipped", 0))
+              for case in suite.findall("testcase"):
+                  for failure in list(case.findall("failure")) + list(case.findall("error")):
+                      annotation("error", case.get("classname", "") + "." + case.get("name", ""), (failure.text or failure.get("message", ""))[:7000])
+          annotation("notice", "Android verification summary", f"Tests: {count}; failures/errors: {failures}; skipped: {skipped}. " +
+                     ("Gradle BUILD SUCCESSFUL (assembleDebug + testDebugUnitTest)." if "BUILD SUCCESSFUL" in log else "Gradle build FAILED; see diagnostics."))
+          PYDIAG
       - name: Test results
         if: always()
         uses: actions/upload-artifact@v4

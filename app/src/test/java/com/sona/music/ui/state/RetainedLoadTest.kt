@@ -4,6 +4,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
@@ -77,6 +79,24 @@ class RetainedLoadTest {
         gate.complete("old account")
         old.join()
         assertEquals("new account", load.snapshot.data)
+        assertTrue(load.snapshot.complete)
+    }
+
+    @Test fun disposeAllowsQuickBackEvenBeforeBlockingClientFinishesCancelling() = runTest {
+        val load = RetainedLoad<String>()
+        val gate = CompletableDeferred<Unit>()
+        val old = launch {
+            load.load { publish ->
+                withContext(NonCancellable) { gate.await(); publish("late partial"); "late final" }
+            }
+        }
+        runCurrent()
+        load.cancelActive() // the page effect's synchronous onDispose
+        old.cancel()
+        load.load { "quick back result" }
+        gate.complete(Unit)
+        old.join()
+        assertEquals("quick back result", load.snapshot.data)
         assertTrue(load.snapshot.complete)
     }
 

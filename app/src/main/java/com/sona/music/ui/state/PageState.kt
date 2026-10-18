@@ -46,6 +46,14 @@ internal class PageEntry(
         else songs.invalidate()
     }
 
+    fun cancelRequests() {
+        songs.cancelActive()
+        albums.cancelActive()
+        artist.cancelActive()
+        artistDetail.cancelActive()
+        search.cancelRequests()
+    }
+
     fun invalidate() {
         songs.invalidate(clear = true)
         albums.invalidate(clear = true)
@@ -119,6 +127,8 @@ internal class SearchPageState {
         }
         SearchBucket()
     }
+
+    fun cancelRequests() { buckets.values.forEach { it.result.cancelActive() } }
 
     fun clear() {
         buckets.values.forEach { it.result.invalidate(clear = true) }

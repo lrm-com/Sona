@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 
 /** The same compact primary tabs on artist and search pages, under their respective themes. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun SonaCategoryTabs(
     labels: List<String>,

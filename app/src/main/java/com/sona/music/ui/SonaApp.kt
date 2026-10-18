@@ -74,6 +74,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -132,6 +133,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.random.Random
@@ -169,7 +173,8 @@ fun SonaApp(
     val restoredQueue = remember { playbackQueueRepository.load() }
     val restoredSongs = remember(restoredQueue) { restoredQueue.songs.map(::sanitizeSongMetadata) }
     val queue = remember { mutableStateListOf<Song>().apply { addAll(restoredSongs) } }
-    val playerSheet = rememberPlayerSheetState(screenHeightPx, density.density)
+    var playerContainerHeightPx by remember { mutableFloatStateOf(screenHeightPx) }
+    val playerSheet = rememberPlayerSheetState(playerContainerHeightPx, density.density)
     val showPlayerSheet = playerSheet.visible
     var currentSong by remember {
         mutableStateOf(restoredSongs.firstOrNull { it.id == restoredQueue.currentSongId })
@@ -222,6 +227,9 @@ fun SonaApp(
     val navigation = remember { PageBackStack() }
     val pageStateHolder = rememberSaveableStateHolder()
     var accountEpoch by remember { mutableIntStateOf(0) }
+    val accountActionJob = remember(accountEpoch) { SupervisorJob(scope.coroutineContext[Job]) }
+    val accountActionScope = remember(accountActionJob) { CoroutineScope(scope.coroutineContext + accountActionJob) }
+    DisposableEffect(accountActionJob) { onDispose { accountActionJob.cancel() } }
     var navForwards by remember { mutableStateOf(true) }
     val startupShuffleSeed = remember { System.nanoTime().toInt() }
     val page = navigation.current
@@ -248,6 +256,7 @@ fun SonaApp(
 
     fun resetAccountPages(screen: OverlayScreen) {
         val oldEntries = navigation.entries
+        accountActionJob.cancel()
         accountEpoch++
         navigation.reset(screen)
         oldEntries.forEach { pageStateHolder.removeState(it.id) }
@@ -256,6 +265,14 @@ fun SonaApp(
         historyCount = 0
         userLibraryLoading = false
         userLibraryError = null
+        vipClaiming = false
+        addPlaylistLoading = false
+        addPlaylistPendingId = null
+        addPlaylistSong = null
+        actionTarget = null
+        artistChoiceSong = null
+        propertiesSong = null
+        showPlaylistSort = false
         homeSongs = emptyList()
         homePlaylists = emptyList()
         homeLoading = true
@@ -391,7 +408,7 @@ fun SonaApp(
     fun claimVip() {
         if (vipClaiming) return
         vipClaiming = true
-        scope.launch {
+        accountActionScope.launch {
             val today = LocalDate.now().toString()
             val userId = sessionRepository.session()?.userId
             settingsRepository.recordVipClaimAttempt(today, userId)
@@ -538,8 +555,8 @@ fun SonaApp(
         if (addPlaylistLoading) return
         addPlaylistLoading = true
         addPlaylistPendingId = playlist.id
-        scope.launch {
-            val message = runCatching {
+        accountActionScope.launch {
+            val message = cancellableResult {
                 val existing = cancellableResult { kugouClient.loadPlaylistSongs(playlist) }.getOrNull()
                 val duplicated = existing?.any { track ->
                     track.id == song.id || (song.hash.isNotBlank() && track.hash.equals(song.hash, true))
@@ -667,7 +684,7 @@ fun SonaApp(
             LocalWavyProgress provides settings.wavyProgress,
             LocalBottomBarHeight provides bottomBarHeightPx,
         ) {
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().onSizeChanged { playerContainerHeightPx = it.height.toFloat() }) {
         AnimatedContent(
             targetState = page,
             transitionSpec = {
