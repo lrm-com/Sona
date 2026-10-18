@@ -19,7 +19,7 @@
 
 ## 2. 歌手详情的共用头部
 
-`SharedDetailHeaderState` 独立保存折叠进度；歌曲列表、专辑网格、专辑列表各自有独立 lazy state。外层共同处理头部折叠及展开，切分类/视图时只换下面的滚动容器，不重新创建封面位置。
+`SharedHeaderState` 独立保存折叠进度；歌曲列表、专辑网格、专辑列表各自有独立 lazy state。外层共同处理头部折叠及展开，切分类/视图时只换下面的滚动容器，不重新创建封面位置。
 
 分类、搜索与歌曲工具栏放在共同的固定区域，不依赖某个列表是否足够长。空列表也能折叠头部；向下先滚当前内容，内容到顶之后才展开封面。封面最大高度同时受可用窗口高度约束，短屏不会把整个列表挤掉。
 
@@ -32,7 +32,7 @@
 
 ## 4. HCT、AMOLED 与主题作用域
 
-- 手动色、封面色和兼容回退采用真正的 Material Color Utilities HCT/CAM16，不再用 HSL 冒充 HCT。源码位于 `color/`，Apache-2.0 许可证及固定上游版本见 `third_party/material-color-utilities/`。
+- 手动色、封面色和兼容回退采用真正的 Material Color Utilities HCT/CAM16，不再用 HSL 冒充 HCT。源码位于 `color/`，Apache-2.0 许可证及固定上游版本见 `third_party/material-color-utilities/`；同一许可证与来源说明也随 APK 打包在 `assets/licenses/material-color-utilities/`。
 - 普通全局主题将已有色系调为有轻微色相的层次表面；Android 12+ Monet 仍从系统动态配色取色，不用手动色覆盖系统来源。
 - 新增持久化、默认关闭的 `amoled_background`。仅在深色模式把基础背景/最低层设为纯黑；卡片等抬升表面继续保留层次。浅色不启用黑底。
 - 歌手/专辑/歌单详情依据**当前页面**封面取色。全屏播放器依据当前播放封面取色；无封面使用中性回退。它们不受全局手动种子或 AMOLED 黑底覆盖。迷你播放器仍属于全局主题。
@@ -91,6 +91,8 @@ bash gradlew :app:assembleDebug :app:testDebugUnitTest -ProbolectricSdks=36 --no
 - 原生 Slider 拖动、无障碍 set-progress、RTL 点击、播放/暂停高度一致；大字号、窄/短歌词区域与来源行边界。
 
 每次运行上传 JUnit XML、HTML 报告、Gradle 日志；基线 job 在 APK 已产出时上传 `sona-debug`。编译/测试错误也发布为 Checks annotations，便于日志下载不可用时查看。具体结果以 PR checks 和运行链接为准，不把静态语法检查当作编译成功。
+
+代码版本 `521464b` 的 [CI 运行 39099782285](https://github.com/lrm-com/Sona/actions/runs/39099782285) 已通过：API 30/31 job 执行 62 个测试，API 36 job 执行 49 个测试；均为 0 失败、0 跳过，且两个 job 的 `assembleDebug + testDebugUnitTest` 均为 BUILD SUCCESSFUL。这两个计数包含在不同 Java 环境重复运行的普通 JVM 用例，并非 111 个不同测试方法。
 
 当前开发沙箱没有 Java/Android SDK，本地实际 Gradle 尝试在启动前报 `JAVA_HOME is not set`；编译与上述测试由 GitHub CI 完成。未进行手机/模拟器实测，尤其不能据此保证真实触摸手感、系统栏/厂商 ROM、大字体所有组合、帧率、电池行为、真实酷狗响应和后台音频都已通过。
 
