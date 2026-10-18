@@ -81,6 +81,7 @@ data class SonaSettings(
     val audioQuality: AudioQuality = AudioQuality.HIGH,
     val audioEffect: AudioEffectMode = AudioEffectMode.ORIGINAL,
     val immersivePlayer: Boolean = false,
+    val keepScreenOn: Boolean = false,
     val lyricFontSize: Int = 24,
     val lyricFontWeight: Int = 600,
     val lyricCentered: Boolean = false,
@@ -113,6 +114,7 @@ class SettingsRepository(context: Context) {
             .putString("audio_quality", next.audioQuality.name)
             .putString("audio_effect", next.audioEffect.name)
             .putBoolean("immersive_player", next.immersivePlayer)
+            .putBoolean("keep_screen_on", next.keepScreenOn)
             .putInt("lyric_font_size", next.lyricFontSize)
             .putInt("lyric_font_weight", next.lyricFontWeight)
             .putBoolean("lyric_centered", next.lyricCentered)
@@ -185,6 +187,7 @@ class SettingsRepository(context: Context) {
         audioQuality = enumValueOrDefault(preferences.getString("audio_quality", null), AudioQuality.HIGH),
         audioEffect = enumValueOrDefault(preferences.getString("audio_effect", null), AudioEffectMode.ORIGINAL),
         immersivePlayer = preferences.getBoolean("immersive_player", false),
+        keepScreenOn = preferences.getBoolean("keep_screen_on", false),
         lyricFontSize = preferences.getInt("lyric_font_size", 24),
         lyricFontWeight = preferences.getInt("lyric_font_weight", 600),
         lyricCentered = preferences.getBoolean("lyric_centered", false),

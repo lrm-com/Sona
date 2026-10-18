@@ -418,6 +418,21 @@ fun SonaApp(
         }
     }
 
+    fun beginPlayerDragDismiss() {
+        if (!showPlayerSheet || currentSong == null) return
+        playerSheetDragging = true
+    }
+
+    fun settlePlayerDragDismiss() {
+        if (!showPlayerSheet) return
+        playerSheetDragging = false
+        if (playerSheetOffsetPx > screenHeightPx * 0.22f) {
+            closePlayerSheet()
+        } else {
+            playerSheetOffsetPx = 0f
+        }
+    }
+
     LaunchedEffect(overlay, visibleOverlay, currentSong?.id) {
         if (overlay == OverlayScreen.PLAYER) {
             if (currentSong != null) showPlayerSheet = true
@@ -1397,6 +1412,9 @@ fun SonaApp(
                         onPrevious = { skip(-1) },
                         onNext = { skip(1) },
                         onClose = { closePlayerSheet() },
+                        onDragStart = ::beginPlayerDragDismiss,
+                        onDrag = ::dragPlayerSheet,
+                        onDragEnd = ::settlePlayerDragDismiss,
                         onQueue = { showQueue = true },
                         onCyclePlaybackMode = {
                             settingsRepository.update { it.copy(playbackMode = it.playbackMode.next()) }
