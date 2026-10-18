@@ -29,6 +29,14 @@ for name in ("assemble.log", "instrumentation.log"):
             errors = [line for line in text.splitlines() if line.startswith(("e: ", "error: ")) or " FAILED" in line]
             annotation("error", name, "\n".join(errors) or "\n".join(text.splitlines()[-60:]))
 
+# The emulator action's boot log is otherwise only available on the separate log CDN.
+if not count:
+    path = pathlib.Path(".artifacts/device-tests/emulator.log")
+    if path.exists():
+        lines = path.read_text(errors="replace").splitlines()
+        important = [line for line in lines if any(word in line.lower() for word in ("error", "fatal", "panic", "kvm", "vulkan", "accel", "emulator version"))]
+        annotation("error", "Emulator startup diagnostics", "\n".join(important[:45] + lines[-30:]))
+
 message = f"Android emulator API {os.environ.get('DEVICE_API', '?')}: tests={count}, failures/errors={failures}, skipped={skipped}. "
 message += "These are connected Android instrumentation tests, not Robolectric or physical-phone tests."
 annotation("notice" if count and not failures and not skipped else "error", "Android device verification", message)

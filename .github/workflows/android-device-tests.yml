@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 35
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 3
       matrix:
         api: [30, 31, 36]
     env:
@@ -44,10 +44,28 @@ jobs:
           cache-read-only: false
       - name: Enable KVM
         run: |
+          if [ ! -e /dev/kvm ]; then
+            echo '::error title=KVM unavailable::This runner has no /dev/kvm; no Android device tests have run.'
+            exit 1
+          fi
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          test -r /dev/kvm && test -w /dev/kvm
+          # udev trigger is asynchronous; do not race its permission update.
+          sudo udevadm settle
+          sudo chmod a+rw /dev/kvm
+          python3 - <<'PY'
+          import fcntl, os, stat
+          try:
+              fd = os.open('/dev/kvm', os.O_RDWR)
+              version = fcntl.ioctl(fd, 0xAE00)  # KVM_GET_API_VERSION; does not create a VM
+              os.close(fd)
+              assert version == 12, f'Unexpected KVM API {version}'
+              print(f'::notice title=KVM ready::API {version}; permissions {stat.filemode(os.stat("/dev/kvm").st_mode)}')
+          except Exception as error:
+              print(f'::error title=KVM access failed::{error}; no device tests have run.')
+              raise
+          PY
       - name: Build app and instrumentation APKs before starting emulator
         run: |
           set -o pipefail
@@ -60,6 +78,7 @@ jobs:
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
           bash gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process --stacktrace 2>&1 | tee .artifacts/device-tests/assemble.log
       - name: Run actual Android UI tests
+        timeout-minutes: 18
         # ReactiveCircus/android-emulator-runner v2.38.0 (pinned source commit).
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
@@ -67,10 +86,15 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          ram-size: 2048M
+          ram-size: 3072M
           heap-size: 256M
           emulator-boot-timeout: 600
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none
+          disable-linux-hw-accel: false
+          pre-emulator-launch-script: bash .github/scripts/android-emulator-preflight.sh
+          emulator-options: >-
+            -no-window -gpu swiftshader_indirect -feature -Vulkan -accel on
+            -noaudio -no-boot-anim -no-snapshot -camera-back none
+            > $GITHUB_WORKSPACE/.artifacts/device-tests/emulator.log 2>&1
           # Leave animation scale enabled: rebound/drag/settling behavior is part of the test.
           disable-animations: false
           script: bash .github/scripts/android-device-test.sh
