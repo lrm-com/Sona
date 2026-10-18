@@ -252,6 +252,18 @@ fun SettingsScreen(
                 )
                 SettingsCardDivider()
                 SettingRow(
+                    title = "播放页保持亮屏",
+                    subtitle = "打开全屏播放页时不自动息屏",
+                    leading = { Icon(Icons.Rounded.LightMode, contentDescription = null) },
+                    trailing = {
+                        Switch(
+                            checked = settings.keepScreenOn,
+                            onCheckedChange = { enabled -> onUpdate { it.copy(keepScreenOn = enabled) } },
+                        )
+                    },
+                )
+                SettingsCardDivider()
+                SettingRow(
                     title = "缓存管理",
                     subtitle = "上限 ${settings.cacheLimitMb} MB",
                     leading = { Icon(Icons.Rounded.Storage, contentDescription = null) },

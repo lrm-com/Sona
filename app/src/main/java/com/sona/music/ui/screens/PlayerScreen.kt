@@ -115,8 +115,17 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import com.sona.music.ui.components.detailArtworkUrl
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
@@ -166,6 +175,9 @@ fun PlayerScreen(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onClose: () -> Unit,
+    onDragStart: () -> Unit = {},
+    onDrag: (Float) -> Unit = {},
+    onDragEnd: () -> Unit = {},
     onQueue: () -> Unit,
     onCyclePlaybackMode: () -> Unit,
     onSelectAudioQuality: (AudioQuality) -> Unit,
@@ -182,6 +194,14 @@ fun PlayerScreen(
     var showQualitySettings by remember { mutableStateOf(false) }
     var showEffectSettings by remember { mutableStateOf(false) }
     var showSleepTimer by remember { mutableStateOf(false) }
+
+    // 保持亮屏：开关开启且全屏播放页可见时不自动息屏；离开播放页或关闭
+    // 开关自动清除，不用 WAKE_LOCK 权限（View.keepScreenOn 随视图可见性生效）。
+    val keepScreenOnView = LocalView.current
+    DisposableEffect(keepScreenOnView, settings.keepScreenOn) {
+        keepScreenOnView.keepScreenOn = settings.keepScreenOn
+        onDispose { keepScreenOnView.keepScreenOn = false }
+    }
 
     BackHandler(onBack = onClose)
     PlayerBackdrop(
@@ -218,6 +238,9 @@ fun PlayerScreen(
                 onOpenAlbum = onOpenAlbum,
                 onUpdateSettings = onUpdateSettings,
                 onSeek = onSeek,
+                onDragStart = onDragStart,
+                onDrag = onDrag,
+                onDragEnd = onDragEnd,
             )
             PlayerOverlayControls(
                 song = song,
@@ -229,6 +252,9 @@ fun PlayerScreen(
                 playbackMode = settings.playbackMode,
                 playbackSourceLabel = playbackSourceLabel,
                 onClose = onClose,
+                onDragStart = onDragStart,
+                onDrag = onDrag,
+                onDragEnd = onDragEnd,
                 onToggle = onTogglePlaying,
                 onSeek = onSeek,
                 onPrevious = onPrevious,
@@ -295,6 +321,60 @@ fun PlayerScreen(
     }
 }
 
+/**
+ * 下滑关闭：垂直拖动时 1:1 跟随手指移动整张播放页（偏移由 SonaApp 持有）。
+ * 回调用 rememberUpdatedState 保鲜、pointerInput 用 Unit 作 key，避免拖动导致
+ * 的重组重启手势检测器。仅挂在拖动手柄与封面上，不拦截歌词/详情页的滚动。
+ */
+@Composable
+private fun Modifier.swipeDownToClose(
+    onDragStart: () -> Unit,
+    onDrag: (Float) -> Unit,
+    onDragEnd: () -> Unit,
+): Modifier {
+    val currentOnDragStart by rememberUpdatedState(onDragStart)
+    val currentOnDrag by rememberUpdatedState(onDrag)
+    val currentOnDragEnd by rememberUpdatedState(onDragEnd)
+    return pointerInput(Unit) {
+        detectVerticalDragGestures(
+            onDragStart = { currentOnDragStart() },
+            onVerticalDrag = { change, amount ->
+                change.consume()
+                currentOnDrag(amount)
+            },
+            onDragEnd = { currentOnDragEnd() },
+            onDragCancel = { currentOnDragEnd() },
+        )
+    }
+}
+
+@Composable
+private fun PlayerDragHandle(
+    onClose: () -> Unit,
+    onDragStart: () -> Unit,
+    onDrag: (Float) -> Unit,
+    onDragEnd: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .statusBarsPadding()
+            .size(width = 112.dp, height = 32.dp)
+            .swipeDownToClose(onDragStart, onDrag, onDragEnd)
+            .clickable(onClick = onClose)
+            .semantics { contentDescription = "下滑或点按收起播放页" },
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Box(
+            Modifier
+                .padding(top = 8.dp)
+                .size(width = 40.dp, height = 4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)),
+        )
+    }
+}
+
 @Composable
 private fun PlayerContentPager(
     pagerState: PagerState,
@@ -316,6 +396,9 @@ private fun PlayerContentPager(
     onOpenAlbum: () -> Unit,
     onUpdateSettings: ((SonaSettings) -> SonaSettings) -> Unit,
     onSeek: (Long) -> Unit,
+    onDragStart: () -> Unit = {},
+    onDrag: (Float) -> Unit = {},
+    onDragEnd: () -> Unit = {},
 ) {
     HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
         when (page) {
@@ -333,6 +416,9 @@ private fun PlayerContentPager(
             )
             1 -> NowPlayingPage(
                 song = song,
+                onDragStart = onDragStart,
+                onDrag = onDrag,
+                onDragEnd = onDragEnd,
                 onOpenArtist = onOpenArtist,
                 onOpenArtistName = onOpenArtistName,
                 onOpenAlbum = onOpenAlbum,
@@ -367,6 +453,9 @@ private fun PlayerOverlayControls(
     playbackMode: PlaybackMode,
     playbackSourceLabel: String,
     onClose: () -> Unit,
+    onDragStart: () -> Unit = {},
+    onDrag: (Float) -> Unit = {},
+    onDragEnd: () -> Unit = {},
     onToggle: () -> Unit,
     onSeek: (Long) -> Unit,
     onPrevious: () -> Unit,
@@ -389,6 +478,13 @@ private fun PlayerOverlayControls(
                     .height(64.dp),
             )
         }
+        PlayerDragHandle(
+            onClose = onClose,
+            onDragStart = onDragStart,
+            onDrag = onDrag,
+            onDragEnd = onDragEnd,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
         Box(Modifier.align(Alignment.BottomCenter)) {
             when {
                 !fullControlsVisible -> Unit
@@ -514,6 +610,9 @@ private fun PlayerHeader(song: Song, playbackSourceLabel: String, onClose: () ->
 @Composable
 private fun NowPlayingPage(
     song: Song,
+    onDragStart: () -> Unit = {},
+    onDrag: (Float) -> Unit = {},
+    onDragEnd: () -> Unit = {},
     onOpenArtist: () -> Unit,
     onOpenArtistName: (String) -> Unit,
     onOpenAlbum: () -> Unit,
@@ -531,7 +630,9 @@ private fun NowPlayingPage(
         val coverSize = minOf(maxWidth, (maxHeight - 100.dp).coerceAtLeast(220.dp), 420.dp)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Surface(
-                modifier = Modifier.size(coverSize),
+                modifier = Modifier
+                    .size(coverSize)
+                    .swipeDownToClose(onDragStart, onDrag, onDragEnd),
                 shape = RoundedCornerShape(28.dp),
                 tonalElevation = 1.dp,
                 shadowElevation = 2.dp,
@@ -610,6 +711,8 @@ private fun SongDetailPage(
             FeatureTile(
                 icon = Icons.Rounded.WbSunny,
                 title = "保持亮屏",
+                selected = settings.keepScreenOn,
+                onClick = { onUpdateSettings { it.copy(keepScreenOn = !settings.keepScreenOn) } },
                 modifier = Modifier.weight(1f),
             )
             FeatureTile(
@@ -796,10 +899,27 @@ private fun LyricsPage(
         }
     }
 
-    LaunchedEffect(activeIndex, lyrics.size) {
-        if (lyrics.isNotEmpty() && activeIndex in lyrics.indices) {
+    // 手动滚动歌词时暂停自动跟随，停手 3 秒后恢复，避免列表和手指抢滚动。
+    var followLyrics by remember { mutableStateOf(true) }
+    var programmaticScroll by remember { mutableStateOf(false) }
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress) {
+            if (!programmaticScroll) followLyrics = false
+        } else if (!followLyrics) {
+            kotlinx.coroutines.delay(3_000)
+            followLyrics = true
+        }
+    }
+
+    LaunchedEffect(activeIndex, lyrics.size, followLyrics) {
+        if (followLyrics && lyrics.isNotEmpty() && activeIndex in lyrics.indices) {
             val centerOffset = -(listState.layoutInfo.viewportSize.height / 3)
-            listState.animateScrollToItem(activeIndex, centerOffset)
+            programmaticScroll = true
+            try {
+                listState.animateScrollToItem(activeIndex, centerOffset)
+            } finally {
+                programmaticScroll = false
+            }
         }
     }
 
@@ -867,6 +987,7 @@ private fun LyricsPage(
                         .background(tapBackground)
                         .clickable {
                             tappedIndex = index
+                            followLyrics = true
                             onSeek(line.timeMs)
                         }
                         .padding(horizontal = 10.dp, vertical = 4.dp)
@@ -1255,11 +1376,20 @@ private fun MainTransport(
             Icon(Icons.Rounded.SkipPrevious, contentDescription = "上一首", modifier = Modifier.size(36.dp))
         }
         FilledIconButton(onClick = onToggle, modifier = Modifier.size(88.dp)) {
-            Icon(
-                if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = if (isPlaying) "暂停" else "播放",
-                modifier = Modifier.size(52.dp),
-            )
+            AnimatedContent(
+                targetState = isPlaying,
+                transitionSpec = {
+                    (fadeIn(tween(140)) + scaleIn(tween(180), initialScale = 0.72f)) togetherWith
+                        (fadeOut(tween(100)) + scaleOut(tween(140), targetScale = 0.72f))
+                },
+                label = "playPauseToggle",
+            ) { playing ->
+                Icon(
+                    if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = if (playing) "暂停" else "播放",
+                    modifier = Modifier.size(52.dp),
+                )
+            }
         }
         FilledTonalIconButton(onClick = onNext, modifier = Modifier.size(68.dp)) {
             Icon(Icons.Rounded.SkipNext, contentDescription = "下一首", modifier = Modifier.size(36.dp))
