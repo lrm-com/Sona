@@ -59,7 +59,10 @@ class ArtistReturnDeviceTest {
         val cover = deviceTestCover()
         val seed = Song("artist-seed", "界面回归曲目", "测试歌手", "测试专辑", "3:00", 0, artworkUrl = cover)
         val tracks = List(120) { seed.copy(id = "song-$it", title = "歌曲 %03d".format(it)) }
-        val albums = List(60) { seed.copy(id = "album-$it", albumId = it + 1L, album = "专辑 %03d".format(it)) }
+        // Album endpoints map the album name to both title and album. Don't accidentally
+        // reuse the seed track title for every card, then search for nonexistent labels.
+        val albums = List(60) { seed.copy(id = "album-$it", albumId = it + 1L,
+            title = "专辑 %03d".format(it), album = "专辑 %03d".format(it)) }
         val artist = PageEntry(OverlayScreen.ARTIST, seedSong = seed)
         val navigation = PageBackStack().apply { push(artist) }
         val requests = mutableMapOf<Long, Int>()

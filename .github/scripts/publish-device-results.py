@@ -28,6 +28,16 @@ for name in ("assemble.log", "instrumentation.log"):
         if "BUILD SUCCESSFUL" not in text:
             errors = [line for line in text.splitlines() if line.startswith(("e: ", "error: ")) or " FAILED" in line]
             annotation("error", name, "\n".join(errors) or "\n".join(text.splitlines()[-60:]))
+            if name == "instrumentation.log" and not count:
+                # A booted emulator can fail before any testcase (installation/runner/UTP).
+                # A bare "connectedDebugAndroidTest FAILED" is not actionable when the
+                # separate log CDN is inaccessible. This only publishes existing output.
+                lines = text.splitlines()
+                start = next((i for i, line in enumerate(lines) if "What went wrong:" in line), None)
+                context = lines[start:start + 28] if start is not None else lines[-60:]
+                context += [line for line in lines if any(marker in line for marker in
+                    ("Caused by:", "INSTALL_FAILED", "Test run failed", "DeviceException", "No tests found"))]
+                annotation("error", "Instrumentation startup failure", "\n".join(context))
 
 # The emulator action's boot log is otherwise only available on the separate log CDN.
 if not count:
