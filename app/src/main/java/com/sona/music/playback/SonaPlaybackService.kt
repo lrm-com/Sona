@@ -312,13 +312,13 @@ class SonaPlaybackService : MediaSessionService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.hasExtra(EXTRA_RADIO_ACTION) == true) {
+        if (intent?.hasExtra(EXTRA_RADIO_COMMAND) == true) {
+            val command = radioCommands.consume(intent.getStringExtra(EXTRA_RADIO_COMMAND),
+                (application as SonaApplication).sessionRepository.session()?.userId)
+            if (command == null) { stopIfEmpty(); return super.onStartCommand(intent, flags, startId) }
             ensureRadioForeground()
-            requestRadio(mode = intent.getStringExtra(EXTRA_RADIO_MODE)?.let(RadioMode::fromWire),
-                selected = intent.getStringExtra(EXTRA_RADIO_KEY),
-                dislike = intent.getStringExtra(EXTRA_RADIO_ACTION) == "dislike",
-                previous = intent.getStringExtra(EXTRA_RADIO_ACTION) == "previous",
-                reload = intent.getStringExtra(EXTRA_RADIO_ACTION) == "reload")
+            requestRadio(mode = command.mode, selected = command.key, dislike = command.action == "dislike",
+                previous = command.action == "previous", reload = command.action == "reload")
             return super.onStartCommand(intent, flags, startId)
         }
         val url = intent?.getStringExtra(EXTRA_URL)
@@ -422,6 +422,7 @@ class SonaPlaybackService : MediaSessionService() {
         radio.setAccount(accountId)
         val oldPosition = activePlayer?.currentPosition?.coerceAtLeast(0L) ?: 0L
         val resume = activePlayer?.playWhenReady == true
+        val completed = natural || (_durationMs.value > 0L && oldPosition >= _durationMs.value - 2_000L)
         if (dislike && _radioPlayback.value) {
             activePlayer?.pause()
             radio.rejectCurrent(oldPosition, _timelineSongId.value)
@@ -440,7 +441,7 @@ class SonaPlaybackService : MediaSessionService() {
                     radio.state.value.canResume && _timelineSongId.value == radio.state.value.current?.song?.id) {
                     activePlayer?.play(); return@launch
                 }
-                choice = radio.prepare(selected, previous, oldPosition, natural, reload, _timelineSongId.value)
+                choice = radio.prepare(selected, previous, oldPosition, completed, reload, _timelineSongId.value)
                 val pending = choice ?: return@launch
                 val song = pending.track.song
                 val settings = app.settingsRepository.settings.value
@@ -476,7 +477,8 @@ class SonaPlaybackService : MediaSessionService() {
             } catch (error: Exception) {
                 choice?.let { radio.fail(it, error.message ?: "电台播放失败") }
                 if (error is CancellationException) throw error
-                _playbackError.value = error.message ?: "电台播放失败"
+                if (generation == playbackRequestId && app.sessionRepository.session()?.userId == accountId)
+                    _playbackError.value = error.message ?: "电台播放失败"
             } finally {
                 if (generation == playbackRequestId && pendingRadio == null) stopIfEmpty()
             }
@@ -723,9 +725,8 @@ class SonaPlaybackService : MediaSessionService() {
     }
 
     companion object {
-        private const val EXTRA_RADIO_ACTION = "com.sona.music.extra.RADIO_ACTION"
-        private const val EXTRA_RADIO_MODE = "com.sona.music.extra.RADIO_MODE"
-        private const val EXTRA_RADIO_KEY = "com.sona.music.extra.RADIO_KEY"
+        private const val EXTRA_RADIO_COMMAND = "com.sona.music.extra.RADIO_COMMAND"
+        private val radioCommands = RadioCommandGate { SystemClock.elapsedRealtime() }
         const val EXTRA_SONG_ID = "com.sona.music.extra.SONG_ID"
         const val EXTRA_URL = "com.sona.music.extra.URL"
         const val EXTRA_TITLE = "com.sona.music.extra.TITLE"
@@ -773,14 +774,14 @@ class SonaPlaybackService : MediaSessionService() {
         }
 
         fun startRadio(context: Context, action: String = "play", mode: RadioMode? = null, key: String? = null) {
+            val userId = (context.applicationContext as? SonaApplication)?.sessionRepository?.session()?.userId ?: return
+            val nonce = radioCommands.issue(userId, action, mode, key)
             ContextCompat.startForegroundService(context, Intent(context, SonaPlaybackService::class.java)
-                .putExtra(EXTRA_RADIO_ACTION, action).apply {
-                    mode?.let { putExtra(EXTRA_RADIO_MODE, it.wire) }
-                    key?.let { putExtra(EXTRA_RADIO_KEY, it) }
-                })
+                .putExtra(EXTRA_RADIO_COMMAND, nonce))
         }
 
         fun exitRadio(pause: Boolean = true) {
+            radioCommands.clear()
             val wasRadio = _radioPlayback.value
             if (!wasRadio && activeService?.radioJob?.isActive != true && activeService?.pendingRadio == null) return
             activeService?.let {

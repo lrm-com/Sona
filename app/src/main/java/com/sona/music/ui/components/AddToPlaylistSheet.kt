@@ -40,7 +40,7 @@ internal fun AddToPlaylistSheet(
                 playlists.isEmpty() && libraryLoading -> item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { SonaCircularProgressIndicator() } }
                 playlists.isEmpty() -> item { Text("没有可写的歌单：这里只显示自己的歌单与我喜欢", Modifier.padding(16.dp)) }
                 else -> items(playlists, key = { it.listId }) { playlist ->
-                    Row(Modifier.fillMaxWidth().clickable(enabled = !isLoading) { onAdd(playlist) }
+                    Row(Modifier.fillMaxWidth().nameActions(playlist.title, !isLoading) { onAdd(playlist) }
                         .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         PlaylistArtwork(playlist, Modifier.size(48.dp))
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {

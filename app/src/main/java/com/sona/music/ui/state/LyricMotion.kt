@@ -70,12 +70,12 @@ internal fun longNoteEmphasis(word: LyricWord, progress: Float): Float =
 
 /** Only real word endings can establish an instrumental gap; LRC line durations aren't invented. */
 internal fun lyricGapRemaining(lyrics: List<LyricLine>, positionMs: Long): Long? {
-    val nextIndex = lyrics.indexOfFirst { it.timeMs > positionMs }
+    val nextIndex = lyrics.indexOfFirst { lyricActivationTime(it) > positionMs }
     if (nextIndex < 0) return null
-    val next = lyrics[nextIndex].timeMs
+    val next = lyricActivationTime(lyrics[nextIndex])
     val end = if (nextIndex == 0) 0L else {
         val previous = lyrics[nextIndex - 1]
-        if (previous.words.isEmpty()) return null
+        if (!hasRealWordTiming(previous)) return null
         previous.timeMs + previous.words.maxOf { it.startOffsetMs + it.durationMs.coerceAtLeast(0L) }
     }
     return (next - positionMs).takeIf { next - end >= 5_000L && positionMs >= end && it >= 600L }

@@ -268,7 +268,8 @@ fun SongRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .nameActions(listOf(song.title, song.artist).filter { it.isNotBlank() }.joinToString("\n")) { if (selecting) selection?.toggle(song) else onClick() }
+            .nameActions(listOfNotNull(song.title, song.artist, song.album.takeIf { showAlbumColumn || showAlbumSubtitle })
+                .filter { it.isNotBlank() }.joinToString("\n")) { if (selecting) selection?.toggle(song) else onClick() }
             .padding(horizontal = 16.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

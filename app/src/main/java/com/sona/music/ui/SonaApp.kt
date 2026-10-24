@@ -735,7 +735,7 @@ fun SonaApp(
                         userLibraryReloadKey++
                         navigation.entries.filter { entry -> entry.playlist?.let {
                             com.sona.music.data.samePlaylistIdentity(it, playlist, userId)
-                        } == true }.forEach { it.songs.invalidate() }
+                        } == true }.forEach { it.songs.invalidate(); it.playlistDetails.invalidate() }
                     }
                     addPlaylistLoading = false
                 }
@@ -1071,7 +1071,7 @@ fun SonaApp(
             OverlayScreen.PLAYLIST -> selectedPlaylist?.let { playlist ->
                 PlaybackInset {
                     PlaylistDetailScreen(
-                        playlist = playlist,
+                        playlist = if (songLoad.complete) playlist.copy(songCount = playlistSongs.size) else playlist,
                         songs = visiblePlaylistSongs,
                         isLoading = playlistLoading,
                         error = playlistError,
@@ -1246,7 +1246,10 @@ fun SonaApp(
                                 playbackResolveJob?.cancel(); playbackRequestGeneration++
                                 SonaPlaybackService.startRadio(context, key = track.key)
                             },
-                            onRetry = { if (radioPlayback) SonaPlaybackService.startRadio(context) else scope.launch { radioController.preview(force = true) } },
+                            onRetry = {
+                                if (radioPlayback || radioState.retryKey != null) SonaPlaybackService.startRadio(context, key = radioState.retryKey)
+                                else scope.launch { radioController.preview(force = true) }
+                            },
                             onLogin = { navigateTo(OverlayScreen.LOGIN) })
                     },
                 )

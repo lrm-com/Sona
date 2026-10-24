@@ -109,8 +109,9 @@ class PersonalRadioTest {
         val radio = PersonalRadio({ _, _ -> recommendations() }, { 7L }, scope = backgroundScope)
         radio.preview(); radio.commit(radio.prepare()!!)
         val chosen = radio.state.value.buffer[2]
+        radio.completeCurrent(180_000)
         val pending = radio.prepare(chosen.key)!!
-        runCurrent() // previous occurrence feedback returns during audio URL resolution
+        runCurrent() // completed occurrence feedback returns during audio URL resolution
         assertTrue(radio.state.value.buffer.any { it.key == chosen.key })
         radio.fail(pending, "decoder failed")
         assertEquals(chosen.song.id, radio.prepare()!!.track.song.id)

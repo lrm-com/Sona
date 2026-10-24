@@ -5,9 +5,9 @@ Material 3, and Media3.
 
 ## Current app
 
-- Home recommendations: song list and playlist rail
+- Home: heart/niche/quick personal Radio with animated candidates, plus song and playlist recommendations
 - Profile: login entry, history, liked music, created and collected playlists
-- Playlist collection / removal with account-scoped server confirmation
+- Playlist collection / removal and multi-song additions with account-scoped confirmation, duplicate checks and partial-failure retry
 - Settings: system/light/dark mode, Android 12+ dynamic color, seed palettes
 - Cache management: storage usage, adjustable 256 MB to 4 GB limit, clear action
 - Player: swipe left for song details, center now-playing, swipe right for lyrics
@@ -19,7 +19,8 @@ fixtures are offline or intercepted; a passing fixture is not live-account valid
 `EchoCompatibleKugouGateway` remains an optional adapter to a self-hosted compatible service.
 
 See [state and player architecture](docs/state-theme-and-player.md) and
-[the latest UX refinements and validation limits](docs/refinement-followup.md).
+[the earlier UX refinements](docs/refinement-followup.md), and
+[Radio, batch actions and lyric correctness](docs/radio-and-library.md).
 
 ## EchoMusic API reference
 

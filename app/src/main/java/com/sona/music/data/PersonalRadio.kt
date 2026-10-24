@@ -48,7 +48,7 @@ data class RadioState(
     val display get() = if (active) current ?: preview else preview ?: current
     val canResume get() = active && current != null && current.key != rejected
     val visibleCandidates get() = buffer.filter { it.key != display?.key }.take(3)
-    val queue get() = (history + listOfNotNull(current) + buffer).distinctBy { songIdentity(it.song) }.map { it.song }
+    val queue get() = (history + listOfNotNull(current) + buffer).distinctBy { songIdentity(it.song) }.distinctBy { it.song.id }.map { it.song }
 }
 
 /** Application-scoped radio state. The playback service commits a candidate only at media READY.
@@ -104,7 +104,7 @@ class PersonalRadio(
 
     private fun wrap(songs: List<RadioRecommendation>, epoch: Long, mode: RadioMode): List<RadioTrack> =
         songs.filter { (it.song.hash.isNotBlank() || !it.song.streamUrl.isNullOrBlank()) && songIdentity(it.song) !in rejectedSongs }
-            .distinctBy { songIdentity(it.song) }.map { RadioTrack(it, ids.incrementAndGet(), epoch, mode) }
+            .distinctBy { songIdentity(it.song) }.distinctBy { it.song.id }.map { RadioTrack(it, ids.incrementAndGet(), epoch, mode) }
 
     suspend fun preview(mode: RadioMode = mutable.value.mode, force: Boolean = false): RadioTrack? {
         val userId = account() ?: return null
@@ -266,7 +266,7 @@ class PersonalRadio(
         // candidate in the existing buffer until commit; only dedupe the incoming additions.
         val additions = wrap(recommendations, s.epoch, s.mode).filter { songIdentity(it.song) !in excluded }
         val next = (s.buffer + additions).filter { songIdentity(it.song) !in rejectedSongs }
-            .distinctBy { songIdentity(it.song) }.take(40)
+            .distinctBy { songIdentity(it.song) }.distinctBy { it.song.id }.take(40)
         mutable.value = s.copy(buffer = next, preview = if (s.active) s.preview else next.firstOrNull() ?: s.preview)
     }
 
