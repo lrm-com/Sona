@@ -1,130 +1,61 @@
 package com.sona.music.ui.components
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.sona.music.data.BatchAddReport
 import com.sona.music.model.Playlist
 import com.sona.music.model.Song
 
 @Composable
-fun AddToPlaylistSheet(
-    song: Song,
-    playlists: List<Playlist>,
-    isLoggedIn: Boolean,
-    isLoading: Boolean,
-    libraryLoading: Boolean,
-    pendingPlaylistId: String?,
-    onAdd: (Playlist) -> Unit,
-    onLogin: () -> Unit,
-    onDismiss: () -> Unit,
+internal fun AddToPlaylistSheet(
+    songs: List<Song>, playlists: List<Playlist>, isLoggedIn: Boolean, isLoading: Boolean,
+    libraryLoading: Boolean, pendingPlaylistId: String?, report: BatchAddReport?, stopping: Boolean,
+    onAdd: (Playlist) -> Unit, onLogin: () -> Unit, onDismiss: () -> Unit, onStop: () -> Unit,
 ) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(max = 620.dp)
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = 16.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AlbumArtwork(song.accent, Modifier.size(72.dp), artworkUrl = song.artworkUrl)
-            Column(Modifier.weight(1f).padding(start = 16.dp)) {
-                Text("添加到歌单", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    song.title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
+    Column(Modifier.fillMaxWidth().heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.85f).navigationBarsPadding()) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text("添加 ${songs.size} 首到歌单", style = MaterialTheme.typography.titleLarge)
+            if (songs.size == 1) Text(songs.first().title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            report?.let {
+                Text(it.summary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+                if (isLoading && it.total > 0) SonaLinearProgressIndicator(progress = { it.done.toFloat() / it.total },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                it.error?.let { error -> Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             }
         }
         HorizontalDivider()
-        when {
-            !isLoggedIn -> {
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Icon(
-                        Icons.Rounded.LibraryMusic,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(40.dp),
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        "请先登录后再添加到歌单",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    TextButton(onClick = onLogin) { Text("去登录") }
-                }
-            }
-            playlists.isEmpty() && libraryLoading -> {
-                Box(Modifier.fillMaxWidth().padding(30.dp), contentAlignment = Alignment.Center) {
-                    SonaCircularProgressIndicator()
-                }
-            }
-            playlists.isEmpty() && !isLoading -> {
-                Text(
-                    "还没有歌单",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
-                )
-            }
-            else -> playlists.forEach { playlist ->
-                val pending = pendingPlaylistId == playlist.id
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = !isLoading) { onAdd(playlist) }
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PlaylistArtwork(playlist, Modifier.size(52.dp))
-                    Column(Modifier.weight(1f).padding(start = 16.dp)) {
-                        Text(
-                            playlist.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            if (playlist.songCount > 0) "${playlist.songCount} 首" else "空歌单",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (pending && isLoading) {
-                        SonaCircularProgressIndicator(Modifier.size(22.dp))
+        LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth()) {
+            when {
+                !isLoggedIn -> item { TextButton(onClick = onLogin, modifier = Modifier.padding(16.dp)) { Text("登录后添加到歌单") } }
+                playlists.isEmpty() && libraryLoading -> item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { SonaCircularProgressIndicator() } }
+                playlists.isEmpty() -> item { Text("没有可写的歌单：这里只显示自己的歌单与我喜欢", Modifier.padding(16.dp)) }
+                else -> items(playlists, key = { it.listId }) { playlist ->
+                    Row(Modifier.fillMaxWidth().clickable(enabled = !isLoading) { onAdd(playlist) }
+                        .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        PlaylistArtwork(playlist, Modifier.size(48.dp))
+                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                            Text(playlist.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (pendingPlaylistId == playlist.id && report?.retry?.isNotEmpty() == true && !isLoading)
+                                "点按只重试失败 / 未处理项" else "${playlist.songCount} 首", style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (isLoading && pendingPlaylistId == playlist.id) SonaCircularProgressIndicator(Modifier.size(22.dp))
                     }
                 }
             }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
+            if (isLoading) TextButton(onClick = onStop, enabled = !stopping) { Text(if (stopping) "正在完成当前批次…" else "停止后续批次") }
+            TextButton(onClick = onDismiss) { Text("关闭") }
         }
     }
 }

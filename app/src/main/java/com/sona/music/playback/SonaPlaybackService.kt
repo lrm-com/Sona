@@ -2,6 +2,15 @@ package com.sona.music.playback
 
 import android.content.Intent
 import android.content.Context
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import com.sona.music.SonaApplication
+import com.sona.music.data.RadioChoice
+import com.sona.music.data.RadioMode
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import android.app.Notification
 import android.app.PendingIntent
 import android.graphics.Bitmap
@@ -78,6 +87,10 @@ class SonaPlaybackService : MediaSessionService() {
     private var requestedEffect = ""
     private val artworkLoader by lazy { Coil.imageLoader(this) }
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val radio get() = (application as SonaApplication).personalRadio
+    private var radioJob: Job? = null
+    private var pendingRadio: RadioChoice? = null
+    private var pendingRadioGeneration = -1
     private var progressJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var stopAfterCurrent = false
@@ -108,11 +121,23 @@ class SonaPlaybackService : MediaSessionService() {
                 override fun onPlayerError(error: PlaybackException) {
                     _isPlaying.value = false
                     _playbackError.value = error.localizedMessage ?: "播放失败"
+                    pendingRadio?.let { radio.fail(it, "音源加载失败，候选未消耗，可重试") }
+                    pendingRadio = null
                     Log.e("SonaPlayback", "Media3 playback failed", error)
                     updateTimeline(player)
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_READY) {
+                        pendingRadio?.let { choice ->
+                            if (pendingRadioGeneration == playbackRequestId && radio.commit(choice)) {
+                                _loadedSong.value = choice.track.song
+                                _currentSongId.value = choice.track.song.id
+                                _queue.value = radio.state.value.queue
+                            } else player.pause()
+                            pendingRadio = null
+                        }
+                    }
                     updateTimeline(player)
                     if (playbackState == Player.STATE_ENDED) {
                         if (stopAfterCurrent) {
@@ -123,7 +148,8 @@ class SonaPlaybackService : MediaSessionService() {
                             _sleepTimerTotalMs.value = null
                         } else {
                             _endedCount.value += 1
-                            serviceScope.launch { autoAdvance() }
+                            if (_radioPlayback.value) requestRadio(natural = true)
+                            else serviceScope.launch { autoAdvance() }
                         }
                     }
                 }
@@ -165,26 +191,8 @@ class SonaPlaybackService : MediaSessionService() {
                     }
 
                     override fun onPlayerCommandRequest(
-                        session: MediaSession,
-                        controllerInfo: MediaSession.ControllerInfo,
-                        playerCommand: Int,
-                    ): Int {
-                        return when (playerCommand) {
-                            Player.COMMAND_SEEK_TO_NEXT,
-                            Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
-                            Player.COMMAND_SEEK_TO_NEXT_WINDOW -> {
-                                _nextRequestCount.value += 1
-                                SessionResult.RESULT_SUCCESS
-                            }
-                            Player.COMMAND_SEEK_TO_PREVIOUS,
-                            Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
-                            Player.COMMAND_SEEK_TO_PREVIOUS_WINDOW -> {
-                                _previousRequestCount.value += 1
-                                SessionResult.RESULT_SUCCESS
-                            }
-                            else -> SessionResult.RESULT_SUCCESS
-                        }
-                    }
+                        session: MediaSession, controllerInfo: MediaSession.ControllerInfo, playerCommand: Int,
+                    ): Int = SessionResult.RESULT_SUCCESS
 
                     override fun onMediaButtonEvent(
                         session: MediaSession,
@@ -195,11 +203,11 @@ class SonaPlaybackService : MediaSessionService() {
                         if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) return false
                         return when (event.keyCode) {
                             KeyEvent.KEYCODE_MEDIA_NEXT -> {
-                                _nextRequestCount.value += 1
+                                dispatchNext()
                                 true
                             }
                             KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
-                                _previousRequestCount.value += 1
+                                dispatchPrevious()
                                 true
                             }
                             else -> false
@@ -269,7 +277,7 @@ class SonaPlaybackService : MediaSessionService() {
                     }
 
                     override fun onNotificationCancelled(notificationId: Int, dismissedByUser: Boolean) {
-                        if (!dismissedByUser) {
+                        if (!dismissedByUser && radioJob?.isActive != true && pendingRadio == null) {
                             stopForeground(true)
                             stopSelf()
                         }
@@ -298,8 +306,21 @@ class SonaPlaybackService : MediaSessionService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.hasExtra(EXTRA_RADIO_ACTION) == true) {
+            ensureRadioForeground()
+            requestRadio(mode = intent.getStringExtra(EXTRA_RADIO_MODE)?.let(RadioMode::fromWire),
+                selected = intent.getStringExtra(EXTRA_RADIO_KEY),
+                dislike = intent.getStringExtra(EXTRA_RADIO_ACTION) == "dislike",
+                previous = intent.getStringExtra(EXTRA_RADIO_ACTION) == "previous",
+                reload = intent.getStringExtra(EXTRA_RADIO_ACTION) == "reload")
+            return super.onStartCommand(intent, flags, startId)
+        }
         val url = intent?.getStringExtra(EXTRA_URL)
         if (!url.isNullOrBlank()) {
+            radioJob?.cancel()
+            pendingRadio = null
+            _radioPlayback.value = false
+            radio.deactivate()
             _playbackError.value = null
             val requestId = ++playbackRequestId
             val songId = intent.getStringExtra(EXTRA_SONG_ID).orEmpty()
@@ -357,6 +378,7 @@ class SonaPlaybackService : MediaSessionService() {
                     _durationMs.value = 0L
                     _positionMs.value = startPositionMs
                     _timelineSongId.value = songId
+                    _loadedSong.value = _queue.value.firstOrNull { it.id == songId }
                     setMediaItem(
                         MediaItem.Builder()
                             .setMediaId(cacheKey.orEmpty())
@@ -375,9 +397,99 @@ class SonaPlaybackService : MediaSessionService() {
         return super.onStartCommand(intent, flags, startId)
     }
 
+    private fun ensureRadioForeground() {
+        if (activePlayer?.mediaItemCount != 0) return
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.createNotificationChannel(NotificationChannel(NOTIFICATION_CHANNEL_ID,
+            getString(R.string.playback_notification_channel_name), NotificationManager.IMPORTANCE_LOW))
+        // Starting the foreground service must not wait for network/stream resolution.
+        startForeground(NOTIFICATION_ID, NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("私人 FM")
+            .setContentText("正在准备电台…").setOngoing(true).setOnlyAlertOnce(true).build())
+    }
+
+    private fun requestRadio(mode: RadioMode? = null, selected: String? = null, dislike: Boolean = false,
+                             previous: Boolean = false, natural: Boolean = false, reload: Boolean = false) {
+        if (radioJob?.isActive == true || pendingRadio != null) return
+        val app = application as SonaApplication
+        val accountId = app.sessionRepository.session()?.userId ?: run { stopIfEmpty(); return }
+        radio.setAccount(accountId)
+        val oldPosition = activePlayer?.currentPosition?.coerceAtLeast(0L) ?: 0L
+        val resume = activePlayer?.playWhenReady == true
+        if (dislike && _radioPlayback.value) {
+            activePlayer?.pause()
+            radio.rejectCurrent(oldPosition)
+        }
+        val generation = ++playbackRequestId
+        _radioPlayback.value = true
+        _playbackError.value = null
+        radioJob = serviceScope.launch {
+            var choice: RadioChoice? = null
+            try {
+                if (mode != null && mode != radio.state.value.mode && radio.preview(mode, force = true) == null) return@launch
+                if (radio.state.value.loading) radio.state.first { !it.loading }
+                if (generation != playbackRequestId || app.sessionRepository.session()?.userId != accountId) return@launch
+                // Clicking the current disc resumes it, rather than reporting/consuming it twice.
+                if (!reload && !dislike && !previous && selected != null && selected == radio.state.value.current?.key &&
+                    radio.state.value.canResume && _timelineSongId.value == radio.state.value.current?.song?.id) {
+                    activePlayer?.play(); return@launch
+                }
+                choice = radio.prepare(selected, previous, oldPosition, natural, reload)
+                val pending = choice ?: return@launch
+                val song = pending.track.song
+                val settings = app.settingsRepository.settings.value
+                val cached = withContext(Dispatchers.IO) { findCachedAudio(this@SonaPlaybackService, song.id,
+                    settings.audioQuality.apiValue, settings.audioEffect.apiValue) }
+                val resolved = cached?.let { ResolvedSongStream(offlineCacheUri(it.cacheKey), it.quality, it.effect) }
+                    ?: if (song.hash.isNotBlank()) app.kugouDirectClient.resolveSongUrl(song, settings.audioQuality.apiValue, settings.audioEffect.apiValue)
+                    else song.streamUrl?.let { ResolvedSongStream(it, "auto") }
+                check(resolved != null) { "此候选暂时无法播放，请重试或选择另一首" }
+                if (generation != playbackRequestId || !radio.isPending(pending) || app.sessionRepository.session()?.userId != accountId) return@launch
+                val key = cached?.cacheKey ?: "song:${song.id}:${resolved.quality}:${resolved.effect.ifBlank { "original" }}"
+                resolvedQuality = resolved.quality
+                requestedEffect = resolved.effect
+                _audioInfo.value = null
+                _timelinePrepared.value = false
+                _timelineSeekable.value = false
+                _durationMs.value = 0L
+                _positionMs.value = if (reload) oldPosition else 0L
+                _timelineSongId.value = song.id
+                pendingRadio = pending
+                pendingRadioGeneration = generation
+                val artwork = song.artworkUrl?.takeIf(String::isNotBlank)?.let(Uri::parse)
+                val metadata = MediaMetadata.Builder().setTitle(song.title).setArtist(song.artist).setAlbumTitle(song.album)
+                    .apply { artwork?.let(::setArtworkUri) }.build()
+                activePlayer?.apply {
+                    setMediaItem(MediaItem.Builder().setMediaId(key).setUri(resolved.url).setCustomCacheKey(key).setMediaMetadata(metadata).build())
+                    if (reload && oldPosition > 0) seekTo(oldPosition)
+                    playWhenReady = if (reload) resume else true
+                    prepare()
+                }
+            } catch (error: Exception) {
+                choice?.let { radio.fail(it, error.message ?: "电台播放失败") }
+                if (error is CancellationException) throw error
+                _playbackError.value = error.message ?: "电台播放失败"
+            } finally {
+                if (generation == playbackRequestId && pendingRadio == null) stopIfEmpty()
+            }
+        }
+    }
+
+    private fun stopIfEmpty() {
+        if (activePlayer?.mediaItemCount == 0) {
+            stopForeground(true)
+            stopSelf()
+        }
+    }
+
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
 
     override fun onDestroy() {
+        radioJob?.cancel()
+        pendingRadio = null
+        _radioPlayback.value = false
+        radio.deactivate()
+        _loadedSong.value = null
         playerNotificationManager?.setPlayer(null)
         playerNotificationManager = null
         mediaSession?.run {
@@ -473,6 +585,7 @@ class SonaPlaybackService : MediaSessionService() {
         _durationMs.value = 0L
         _positionMs.value = 0L
         _timelineSongId.value = nextSong.id
+        _loadedSong.value = nextSong
         player.setMediaItem(
             MediaItem.Builder()
                 .setMediaId(cacheKey)
@@ -601,6 +714,9 @@ class SonaPlaybackService : MediaSessionService() {
     }
 
     companion object {
+        private const val EXTRA_RADIO_ACTION = "com.sona.music.extra.RADIO_ACTION"
+        private const val EXTRA_RADIO_MODE = "com.sona.music.extra.RADIO_MODE"
+        private const val EXTRA_RADIO_KEY = "com.sona.music.extra.RADIO_KEY"
         const val EXTRA_SONG_ID = "com.sona.music.extra.SONG_ID"
         const val EXTRA_URL = "com.sona.music.extra.URL"
         const val EXTRA_TITLE = "com.sona.music.extra.TITLE"
@@ -620,6 +736,10 @@ class SonaPlaybackService : MediaSessionService() {
         @Volatile
         private var activeService: SonaPlaybackService? = null
 
+        private val _radioPlayback = MutableStateFlow(false)
+        val radioPlayback = _radioPlayback.asStateFlow()
+        private val _loadedSong = MutableStateFlow<Song?>(null)
+        val loadedSong = _loadedSong.asStateFlow()
         private val _queue = MutableStateFlow<List<Song>>(emptyList())
         private val _currentSongId = MutableStateFlow<String?>(null)
         private val _playbackMode = MutableStateFlow(PlaybackMode.LIST_LOOP)
@@ -641,6 +761,33 @@ class SonaPlaybackService : MediaSessionService() {
             _audioQuality.value = quality
             _audioEffect.value = effect
             kugouClient = client
+        }
+
+        fun startRadio(context: Context, action: String = "play", mode: RadioMode? = null, key: String? = null) {
+            ContextCompat.startForegroundService(context, Intent(context, SonaPlaybackService::class.java)
+                .putExtra(EXTRA_RADIO_ACTION, action).apply {
+                    mode?.let { putExtra(EXTRA_RADIO_MODE, it.wire) }
+                    key?.let { putExtra(EXTRA_RADIO_KEY, it) }
+                })
+        }
+
+        fun exitRadio(pause: Boolean = true) {
+            if (!_radioPlayback.value) return
+            activeService?.let {
+                it.playbackRequestId++
+                it.radioJob?.cancel()
+                it.pendingRadio = null
+                it.radio.leave(activePlayer?.currentPosition?.coerceAtLeast(0L) ?: 0L)
+                if (pause) activePlayer?.pause()
+            }
+            _radioPlayback.value = false
+        }
+
+        private fun dispatchNext() {
+            if (_radioPlayback.value) activeService?.requestRadio() else _nextRequestCount.value += 1
+        }
+        private fun dispatchPrevious() {
+            if (_radioPlayback.value) activeService?.requestRadio(previous = true) else _previousRequestCount.value += 1
         }
 
         fun startSleepTimer(durationMs: Long, finishCurrent: Boolean): Boolean {
@@ -705,6 +852,13 @@ class SonaPlaybackService : MediaSessionService() {
             return true
         }
 
+        fun toggleRadio(): Boolean {
+            val service = activeService ?: return false
+            val player = activePlayer ?: return false
+            if (!_radioPlayback.value || !service.radio.state.value.canResume || service.radio.state.value.busy || player.playbackState == Player.STATE_ENDED) return false
+            return toggle()
+        }
+
         fun toggleSong(songId: String): Boolean = if (_timelineSongId.value == songId) toggle() else false
 
         fun seekToSong(songId: String, positionMs: Long): Boolean {
@@ -726,6 +880,8 @@ class SonaPlaybackService : MediaSessionService() {
         }
 
         fun stop() {
+            exitRadio()
+            _loadedSong.value = null
             activeService?.let { it.playbackRequestId++ }
             _queue.value = emptyList()
             _currentSongId.value = null
@@ -852,19 +1008,19 @@ class SonaPlaybackService : MediaSessionService() {
         override fun hasPreviousMediaItem(): Boolean = true
 
         override fun seekToNextMediaItem() {
-            _nextRequestCount.value += 1
+            dispatchNext()
         }
 
         override fun seekToPreviousMediaItem() {
-            _previousRequestCount.value += 1
+            dispatchPrevious()
         }
 
         override fun seekToNext() {
-            _nextRequestCount.value += 1
+            dispatchNext()
         }
 
         override fun seekToPrevious() {
-            _previousRequestCount.value += 1
+            dispatchPrevious()
         }
     }
 }

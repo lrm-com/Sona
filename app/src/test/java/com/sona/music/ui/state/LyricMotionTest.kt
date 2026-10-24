@@ -45,4 +45,25 @@ class LyricMotionTest {
         assertNull(lyricGapRemaining(listOf(first.copy(words = emptyList()), next), 2_000))
         assertNull(lyricGapRemaining(listOf(first, next), 500))
     }
+    @Test fun repeatedCompositionDoesNotReanchorAndFreshSamplesDoNotRewindTheSweep() {
+        val clock = LyricPlaybackClock()
+        assertTrue(clock.update(1000, true, 1_000_000_000))
+        assertFalse(clock.update(1000, true, 1_050_000_000))
+        assertEquals(1060L, clock.positionAt(1_060_000_000))
+        clock.update(1060, true, 1_080_000_000)
+        assertTrue(clock.positionAt(1_080_000_000) >= 1080)
+        clock.update(500, true, 1_090_000_000)
+        assertEquals(500L, clock.positionAt(1_090_000_000))
+    }
+
+    @Test fun realUnequalDurationsAndActivationOffsetsAreNotRewritten() {
+        val line = LyricLine(1000, "你好", words = listOf(LyricWord("你", 200, 300), LyricWord("好", 500, 900)))
+        assertEquals(1200L, lyricActivationTime(line))
+        assertEquals(.5f, lyricWordProgress(line.words[0], 350), .001f)
+        assertEquals(.5f, lyricWordProgress(line.words[1], 950), .001f)
+        assertFalse(hasRealWordTiming(line.copy(wordsEstimated = true)))
+        assertTrue(timedTextRanges(line.copy(wordsEstimated = true)).isEmpty())
+        assertTrue(lyricSweepFeather(3f, 2.99f, 2f) < .01f)
+    }
+
 }

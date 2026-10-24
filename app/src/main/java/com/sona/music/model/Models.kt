@@ -29,6 +29,7 @@ data class LyricLine(
     val translation: String? = null,
     val romanization: String? = null,
     val words: List<LyricWord> = emptyList(),
+    val wordsEstimated: Boolean = false,
 )
 
 data class LyricWord(

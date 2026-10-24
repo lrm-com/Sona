@@ -29,6 +29,8 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.Checkbox
+import com.sona.music.ui.state.LocalSongSelection
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -261,14 +263,17 @@ fun SongRow(
     showDuration: Boolean = false,
     showAlbumSubtitle: Boolean = true,
 ) {
+    val selection = LocalSongSelection.current?.state
+    val selecting = selection?.active == true
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .nameActions(listOf(song.title, song.artist).filter { it.isNotBlank() }.joinToString("\n")) { if (selecting) selection?.toggle(song) else onClick() }
             .padding(horizontal = 16.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (showIndex != null) {
+        if (selecting) Checkbox(checked = selection?.contains(song) == true, onCheckedChange = { selection?.toggle(song) })
+        else if (showIndex != null) {
             Text(
                 text = showIndex.toString().padStart(2, '0'),
                 style = MaterialTheme.typography.labelLarge,
@@ -312,7 +317,7 @@ fun SongRow(
                 modifier = Modifier.width(SongRowColumns.DurationWidth),
             )
         }
-        IconButton(onClick = { onMore?.invoke() }, enabled = onMore != null) {
+        if (!selecting) IconButton(onClick = { onMore?.invoke() }, enabled = onMore != null) {
             Icon(Icons.Rounded.MoreVert, contentDescription = "更多")
         }
     }
@@ -369,7 +374,7 @@ fun SongListColumnHeader(
 
 @Composable
 fun PlaylistTile(playlist: Playlist, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier = modifier.clickable(onClick = onClick)) {
+    Column(modifier = modifier.nameActions(playlist.title, onClick)) {
         Box {
             AlbumArtwork(
                 playlist.accent,

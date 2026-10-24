@@ -2,7 +2,7 @@ package com.sona.music.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,6 +49,7 @@ fun QueueSheet(
     onMove: (Int, Int) -> Unit,
     onClear: () -> Unit,
     onDismiss: () -> Unit,
+    dynamicQueue: Boolean = false,
 ) {
     val currentIndex = songs.indexOfFirst { it.id == currentSong.id }.coerceAtLeast(0)
     Column {
@@ -64,7 +65,7 @@ fun QueueSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            IconToggleButton(checked = shuffle, onCheckedChange = { onToggleShuffle() }, enabled = songs.isNotEmpty()) {
+            if (!dynamicQueue) IconToggleButton(checked = shuffle, onCheckedChange = { onToggleShuffle() }, enabled = songs.isNotEmpty()) {
                 Icon(Icons.Rounded.Shuffle, contentDescription = "随机播放")
             }
             IconButton(onClick = onClear) { Icon(Icons.Rounded.DeleteSweep, contentDescription = "清空播放列表") }
@@ -80,21 +81,7 @@ fun QueueSheet(
                         .fillMaxWidth()
                         .background(if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
                         .alpha(if (index < currentIndex && !active) 0.58f else 1f)
-                        .clickable { onSelect(song) }
-                        .pointerInput(song.id, index, songs.size) {
-                            detectDragGesturesAfterLongPress(
-                                onDragEnd = { dragDistance = 0f },
-                                onDragCancel = { dragDistance = 0f },
-                            ) { change, drag ->
-                                change.consume()
-                                dragDistance += drag.y
-                                if (abs(dragDistance) > 52.dp.toPx()) {
-                                    val target = (index + if (dragDistance > 0) 1 else -1).coerceIn(songs.indices)
-                                    if (target != index) onMove(index, target)
-                                    dragDistance = 0f
-                                }
-                            }
-                        }
+                        .nameActions("${song.title}\n${song.artist}") { onSelect(song) }
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -117,9 +104,20 @@ fun QueueSheet(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Icon(
+                    if (!dynamicQueue) Icon(
                         Icons.Rounded.DragHandle,
-                        contentDescription = "长按拖动排序",
+                        modifier = Modifier.size(48.dp).pointerInput(song.id, index, songs.size) {
+                            detectDragGestures(onDragEnd = { dragDistance = 0f }, onDragCancel = { dragDistance = 0f }) { change, drag ->
+                                change.consume()
+                                dragDistance += drag.y
+                                if (abs(dragDistance) > 52.dp.toPx()) {
+                                    val target = (index + if (dragDistance > 0) 1 else -1).coerceIn(songs.indices)
+                                    if (target != index) onMove(index, target)
+                                    dragDistance = 0f
+                                }
+                            }
+                        },
+                        contentDescription = "拖动手柄排序",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

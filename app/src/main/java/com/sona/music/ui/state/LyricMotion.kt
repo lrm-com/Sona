@@ -10,10 +10,20 @@ internal class LyricPlaybackClock {
     private var anchorMs = 0L
     private var anchorNanos = 0L
     private var playing = false
-    fun update(positionMs: Long, running: Boolean, nowNanos: Long) {
-        anchorMs = positionMs.coerceAtLeast(0L)
+    private var sampledPosition: Long? = null
+    fun update(positionMs: Long, running: Boolean, nowNanos: Long): Boolean {
+        val sample = positionMs.coerceAtLeast(0L)
+        if (sampledPosition == sample && playing == running) return false
+        val projected = positionAt(nowNanos)
+        val continuous = running && playing && sampledPosition != null && sample >= sampledPosition!! &&
+            kotlin.math.abs(projected - sample) < 250L
+        // Normal samples may arrive just behind an already painted frame. Do not rewind the
+        // sweep, but never hide a real seek or extrapolate arbitrarily beyond the audio clock.
+        anchorMs = if (continuous) maxOf(sample, projected.coerceAtMost(sample + 80L)) else sample
+        sampledPosition = sample
         anchorNanos = nowNanos
         playing = running
+        return true
     }
     fun positionAt(nowNanos: Long): Long = anchorMs + if (playing) {
         // Don't run arbitrarily far ahead of a stalled/disconnected playback clock.
@@ -37,6 +47,7 @@ internal data class TimedTextRange(val start: Int, val end: Int, val word: Lyric
 
 /** Keep the actual paragraph (spaces, punctuation, ligatures, wrapping) intact. No fake timing. */
 internal fun timedTextRanges(line: LyricLine): List<TimedTextRange> {
+    if (line.wordsEstimated) return emptyList()
     var cursor = 0
     val result = mutableListOf<TimedTextRange>()
     for (word in line.words) {
@@ -69,3 +80,13 @@ internal fun lyricGapRemaining(lyrics: List<LyricLine>, positionMs: Long): Long?
     }
     return (next - positionMs).takeIf { next - end >= 5_000L && positionMs >= end && it >= 600L }
 }
+
+/** Activation and the relative KRC time origin are deliberately separate. */
+internal fun lyricActivationTime(line: LyricLine): Long = line.timeMs +
+    if (!line.wordsEstimated) (line.words.firstOrNull()?.startOffsetMs ?: 0L).coerceAtLeast(0L) else 0L
+
+internal fun hasRealWordTiming(line: LyricLine): Boolean = !line.wordsEstimated && line.words.any { it.durationMs > 0L }
+
+/** A narrow feather tapers to zero at word endpoints; timing itself is never flattened. */
+internal fun lyricSweepFeather(width: Float, filled: Float, nominal: Float): Float =
+    minOf(nominal, width * 0.08f, filled * 0.5f, (width - filled) * 0.5f).coerceAtLeast(0.001f)

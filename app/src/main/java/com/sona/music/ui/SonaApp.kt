@@ -85,6 +85,12 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sona.music.data.PersonalRadio
+import com.sona.music.data.RadioMode
+import com.sona.music.ui.components.PersonalRadioCard
+import com.sona.music.data.BatchAddReport
+import com.sona.music.data.canAddToPlaylist
+import com.sona.music.data.runPlaylistBatch
 import com.sona.music.data.songArtistIdentities
 import com.sona.music.data.collectedPlaylist
 import com.sona.music.data.collectionKey
@@ -114,6 +120,7 @@ import com.sona.music.ui.components.pageMotion
 import com.sona.music.ui.components.PlayerArtworkTheme
 import com.sona.music.ui.components.DetailArtworkTheme
 import com.sona.music.ui.components.PlayerSheetOverlay
+import com.sona.music.ui.components.ArtistChoiceSheet
 import com.sona.music.ui.components.ArtistAvatar
 import com.sona.music.ui.components.AlbumArtwork
 import com.sona.music.ui.components.AddToPlaylistSheet
@@ -167,10 +174,17 @@ fun SonaApp(
     kugouClient: KugouDirectClient,
     playbackQueueRepository: PlaybackQueueRepository,
     offlineContentRepository: OfflineContentRepository,
+    radio: PersonalRadio? = null,
 ) {
     val settings by settingsRepository.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val radioController = remember(radio, kugouClient, sessionRepository) { radio ?: PersonalRadio(kugouClient::personalRadio,
+        { sessionRepository.session()?.userId }, sessionRepository::radioMode, sessionRepository::saveRadioMode) }
+    DisposableEffect(radioController) { onDispose { if (radio == null) radioController.close() } }
+    val radioState by radioController.state.collectAsStateWithLifecycle()
+    val radioPlayback by SonaPlaybackService.radioPlayback.collectAsStateWithLifecycle()
+    val loadedSong by SonaPlaybackService.loadedSong.collectAsStateWithLifecycle()
     val density = LocalDensity.current
     val screenHeightPx = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
     val restoredQueue = remember { playbackQueueRepository.load() }
@@ -226,7 +240,11 @@ fun SonaApp(
     var homeReloadKey by rememberSaveable { mutableStateOf(0) }
     var showPlaylistSort by rememberSaveable { mutableStateOf(false) }
     var actionTarget by remember { mutableStateOf<SongActionTarget?>(null) }
-    var addPlaylistSong by remember { mutableStateOf<Song?>(null) }
+    var addPlaylistSongs by remember { mutableStateOf<List<Song>?>(null) }
+    var batchSelection by remember { mutableStateOf<SongSelectionState?>(null) }
+    var batchReport by remember { mutableStateOf<BatchAddReport?>(null) }
+    var batchStopRequested by remember { mutableStateOf(false) }
+    var batchTargetId by remember { mutableStateOf<String?>(null) }
     var addPlaylistLoading by remember { mutableStateOf(false) }
     var addPlaylistPendingId by remember { mutableStateOf<String?>(null) }
     var showAuthExpiredDialog by rememberSaveable { mutableStateOf(false) }
@@ -276,6 +294,8 @@ fun SonaApp(
 
     fun resetAccountPages(screen: OverlayScreen) {
         val oldEntries = navigation.entries
+        SonaPlaybackService.exitRadio()
+        radioController.setAccount(sessionRepository.session()?.userId)
         playerSheet.hideImmediately()
         accountActionJob.cancel()
         playbackResolveJob?.cancel()
@@ -291,7 +311,11 @@ fun SonaApp(
         vipClaiming = false
         addPlaylistLoading = false
         addPlaylistPendingId = null
-        addPlaylistSong = null
+        batchStopRequested = true
+        batchReport = null
+        batchTargetId = null
+        batchSelection = null
+        addPlaylistSongs = null
         actionTarget = null
         artistChoiceSong = null
         propertiesSong = null
@@ -299,6 +323,16 @@ fun SonaApp(
         homeSongs = emptyList()
         homePlaylists = emptyList()
         homeLoading = true
+    }
+
+    LaunchedEffect(accountEpoch, loggedIn) { radioController.setAccount(sessionRepository.session()?.userId) }
+    LaunchedEffect(accountEpoch, loggedIn, overlay) {
+        if (loggedIn && overlay == OverlayScreen.NONE && !radioState.active && radioState.preview == null && !radioState.loading) {
+            radioController.preview()
+        }
+    }
+    LaunchedEffect(radioPlayback, radioState.queue) {
+        if (radioPlayback) { queue.clear(); queue.addAll(radioState.queue) }
     }
 
     PageLoadEffects(
@@ -314,6 +348,7 @@ fun SonaApp(
     }
 
     fun syncPlaybackContext(mode: PlaybackMode = settingsRepository.settings.value.playbackMode) {
+        if (SonaPlaybackService.radioPlayback.value) return
         val latest = settingsRepository.settings.value
         SonaPlaybackService.setPlaybackContext(
             queue = queue.toList(), currentSongId = currentSong?.id.orEmpty(), mode = mode,
@@ -324,10 +359,12 @@ fun SonaApp(
     fun setPlaybackMode(mode: PlaybackMode) {
         settingsRepository.update { it.copy(playbackMode = mode) }
         syncPlaybackContext(mode)
+        snack(when (mode) { PlaybackMode.SEQUENCE -> "顺序播放"; PlaybackMode.LIST_LOOP -> "列表循环";
+            PlaybackMode.SINGLE_LOOP -> "单曲循环"; PlaybackMode.SHUFFLE -> "随机播放" })
     }
 
     fun persistQueue() {
-        playbackQueueRepository.save(queue, currentSong?.id)
+        if (!SonaPlaybackService.radioPlayback.value) playbackQueueRepository.save(queue, currentSong?.id)
     }
 
     fun openPlayer() { if (currentSong != null) playerSheet.open() }
@@ -511,6 +548,8 @@ fun SonaApp(
         effectOverride: AudioEffectMode? = null,
         startPositionMs: Long = 0L,
     ) {
+        SonaPlaybackService.exitRadio()
+        radioController.deactivate()
         val cleanSong = sanitizeSongMetadata(song)
         if (sourceQueue != null) {
             queue.clear()
@@ -606,7 +645,16 @@ fun SonaApp(
         actionTarget = SongActionTarget(sanitizeSongMetadata(song), source.map(::sanitizeSongMetadata))
     }
 
+    fun leaveRadioForQueueEdit() {
+        if (SonaPlaybackService.radioPlayback.value) {
+            SonaPlaybackService.exitRadio(pause = false)
+            radioController.deactivate()
+            playbackSourceLabel = "当前播放列表"
+        }
+    }
+
     fun playNext(song: Song) {
+        leaveRadioForQueueEdit()
         val clean = sanitizeSongMetadata(song)
         if (currentSong?.id == clean.id) {
             snack("Already playing")
@@ -621,6 +669,7 @@ fun SonaApp(
     }
 
     fun addToQueue(song: Song) {
+        leaveRadioForQueueEdit()
         val clean = sanitizeSongMetadata(song)
         if (queue.any { it.id == clean.id }) {
             snack("Already in queue")
@@ -632,30 +681,65 @@ fun SonaApp(
         snack("Added to queue")
     }
 
-    fun addSongToPlaylist(song: Song, playlist: Playlist) {
+    fun openAddSongs(songs: List<Song>, selection: SongSelectionState? = null) {
+        if (addPlaylistLoading) { snack("正在完成当前批次，请稍候"); return }
+        if (songs.isEmpty()) return
+        addPlaylistSongs = songs.toList()
+        batchSelection = selection
+        batchReport = null
+        batchTargetId = null
+        batchStopRequested = false
+    }
+
+    fun addSongsToPlaylist(songs: List<Song>, playlist: Playlist) {
         if (addPlaylistLoading) return
+        val userId = sessionRepository.session()?.userId ?: return
+        if (!canAddToPlaylist(playlist, userId)) { snack("请选择当前账号可写的歌单"); return }
+        val input = if (batchTargetId == playlist.id && batchReport != null) batchReport!!.retry else songs
+        if (input.isEmpty()) return
+        val previous = if (batchTargetId == playlist.id) batchReport else null
+        val owner = batchSelection
+        val epoch = accountEpoch
+        batchTargetId = playlist.id
+        batchStopRequested = false
         addPlaylistLoading = true
         addPlaylistPendingId = playlist.id
         accountActionScope.launch {
-            val message = cancellableResult {
-                val existing = cancellableResult { kugouClient.loadPlaylistSongs(playlist) }.getOrNull()
-                val duplicated = existing?.any { track ->
-                    track.id == song.id || (song.hash.isNotBlank() && track.hash.equals(song.hash, true))
-                } == true
-                when {
-                    duplicated -> "歌单中已有此内容"
-                    !kugouClient.addPlaylistTrack(playlist.listId.ifBlank { playlist.id }, song) -> null
-                    else -> {
-                        userLibraryReloadKey++
-                        navigation.entries.filter { it.playlist?.id == playlist.id }.forEach { it.songs.invalidate() }
-                        "添加成功"
-                    }
+            var accepted = 0
+            try {
+                val existing = kugouClient.playlistSongsForAdd(playlist)
+                if (epoch != accountEpoch) return@launch
+                val report = runPlaylistBatch(input, existing,
+                    canContinue = { !batchStopRequested && epoch == accountEpoch },
+                    send = { chunk -> kugouClient.addPlaylistTracks(playlist, chunk, userId) },
+                    publish = { progress -> if (epoch == accountEpoch) {
+                        accepted = progress.added.size
+                        batchReport = progress.copy(added = previous?.added.orEmpty() + progress.added,
+                            existing = previous?.existing.orEmpty() + progress.existing)
+                    } })
+                if (epoch == accountEpoch) {
+                    snack(batchReport?.summary ?: report.summary)
+                    if (report.retry.isEmpty()) { owner?.finish(); addPlaylistSongs = null }
                 }
-            }.getOrNull()
-            snack(message ?: "添加到歌单失败，请稍后重试")
-            addPlaylistLoading = false
-            addPlaylistPendingId = null
-            if (message != null) addPlaylistSong = null
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                if (epoch == accountEpoch) {
+                    batchReport = BatchAddReport(added = previous?.added.orEmpty(), existing = previous?.existing.orEmpty(),
+                        unprocessed = input, error = error.message ?: "读取或提交失败")
+                    snack("未完成添加，请查看失败原因后重试")
+                }
+            } finally {
+                if (epoch == accountEpoch) {
+                    if (accepted > 0) {
+                        collectionVersion++
+                        userLibraryReloadKey++
+                        navigation.entries.filter { entry -> entry.playlist?.let {
+                            com.sona.music.data.samePlaylistIdentity(it, playlist, userId)
+                        } == true }.forEach { it.songs.invalidate() }
+                    }
+                    addPlaylistLoading = false
+                }
+            }
         }
     }
 
@@ -663,7 +747,7 @@ fun SonaApp(
         sessionRepository.clearSession()
         loggedIn = false
         account = null
-        addPlaylistSong = null
+        addPlaylistSongs = null
         showAuthExpiredDialog = false
         resetAccountPages(OverlayScreen.LOGIN)
     }
@@ -767,11 +851,19 @@ fun SonaApp(
     }
 
     fun togglePlayback() {
+        if (SonaPlaybackService.radioPlayback.value) {
+            if (!radioController.state.value.busy && !SonaPlaybackService.toggleRadio()) SonaPlaybackService.startRadio(context)
+            return
+        }
         val song = currentSong ?: return
         if (!SonaPlaybackService.toggleSong(song.id)) play(song, startPositionMs = seekState.pending(song.id) ?: 0L)
     }
 
     fun skip(offset: Int) {
+        if (SonaPlaybackService.radioPlayback.value) {
+            SonaPlaybackService.startRadio(context, action = if (offset < 0) "previous" else "play")
+            return
+        }
         val current = currentSong ?: return
         if (queue.isEmpty()) return
         val index = queue.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
@@ -786,12 +878,14 @@ fun SonaApp(
 
     // The service is the single owner of automatic advancement. Observing it must not
     // issue a second play request (especially a second random choice in shuffle mode).
-    LaunchedEffect(timelineSongId) {
+    LaunchedEffect(timelineSongId, loadedSong) {
         val loadedId = timelineSongId ?: return@LaunchedEffect
-        if (currentSong?.id != loadedId && playbackResolveJob?.isActive != true) {
-            queue.firstOrNull { it.id == loadedId }?.let { actual ->
-                seekState.select(actual.id)
-                currentSong = actual
+        if (playbackResolveJob?.isActive != true) {
+            val actual = loadedSong?.takeIf { it.id == loadedId } ?: queue.firstOrNull { it.id == loadedId }
+            actual?.let {
+                seekState.select(it.id)
+                currentSong = if (currentSong?.id == it.id && it.artists.isEmpty()) it.copy(artists = currentSong!!.artists) else it
+                if (SonaPlaybackService.radioPlayback.value) playbackSourceLabel = radioController.state.value.mode.title
                 persistQueue()
             }
         }
@@ -829,7 +923,7 @@ fun SonaApp(
                     currentSong?.let { song ->
                         MiniPlayer(song, isPlaying, shownPositionMs(), shownDurationMs,
                             ::openPlayer, ::beginPlayerDragOpen, ::dragPlayerSheet, ::settlePlayerDragOpen,
-                            ::togglePlayback, { showQueue = true })
+                            ::togglePlayback, { showQueue = true }, controlsEnabled = !radioPlayback || !radioState.busy)
                     }
                 }
             },
@@ -887,6 +981,20 @@ fun SonaApp(
         val recommendSongs = songLoad.data.orEmpty()
         val recommendLoading = songLoad.initialLoading && loggedIn
         val recommendError = songLoad.error
+        val selectable = when (targetOverlay) {
+            OverlayScreen.PLAYLIST -> visiblePlaylistSongs
+            OverlayScreen.ARTIST -> if (collectionTab == CollectionTab.SONGS) visibleCollectionSongs else emptyList()
+            OverlayScreen.ALBUM -> visibleCollectionSongs
+            OverlayScreen.HISTORY -> sortedHistorySongs
+            OverlayScreen.RECOMMEND -> recommendSongs
+            OverlayScreen.SEARCH -> if (targetPage.search.category == SearchCategory.SONGS)
+                targetPage.search.active.result.snapshot.data?.songs.orEmpty() else emptyList()
+            OverlayScreen.NONE -> (homeSongs.take(4) + homeSongs.drop(4).take(2).ifEmpty { homeSongs.takeLast(2) }).distinctBy { it.id }
+            else -> emptyList()
+        }
+        CompositionLocalProvider(LocalSongSelection provides SongSelectionContext(targetPage.selection, selectable) {
+            if (targetPage === page) openAddSongs(it, targetPage.selection)
+        }) {
         when (targetOverlay) {
             OverlayScreen.MINE -> PlaybackInset {
                 MineScreen(
@@ -908,6 +1016,7 @@ fun SonaApp(
                     vipClaiming = vipClaiming,
                     onBack = ::navigateBack,
                     onSettings = { navigateTo(OverlayScreen.SETTINGS) },
+                    onRefresh = { userLibraryReloadKey++ },
                     onOpenHistory = {
                         navigateTo(OverlayScreen.HISTORY)
                     },
@@ -929,7 +1038,8 @@ fun SonaApp(
                     val next = transform(settings)
                     settingsRepository.update { next }
                     if (next.audioEffect != settings.audioEffect || next.audioQuality != settings.audioQuality) {
-                        currentSong?.let {
+                        if (radioPlayback) SonaPlaybackService.startRadio(context, action = "reload")
+                        else currentSong?.let {
                             play(
                                 it,
                                 sourceLabel = playbackSourceLabel,
@@ -1005,7 +1115,7 @@ fun SonaApp(
                     onQueryChange = { search.draft = it },
                     onSearch = search::submit,
                     onRefresh = { bucket.result.invalidate() },
-                    onCategoryChange = { search.category = it },
+                    onCategoryChange = { if (it != SearchCategory.SONGS) targetPage.selection.finish(); search.category = it },
                     onBack = ::navigateBack,
                     onPlaySong = { play(it, songs, "搜索：${search.submitted}") },
                     onMoreSong = { showSongActions(it, songs) },
@@ -1030,7 +1140,7 @@ fun SonaApp(
                         searchQuery = collectionSearchQuery,
                         onSearchQueryChange = { targetPage.filter = it },
                         tab = collectionTab,
-                        onTabChange = { targetPage.collectionTab = it },
+                        onTabChange = { if (it != CollectionTab.SONGS) targetPage.selection.finish(); targetPage.collectionTab = it },
                         albums = visibleCollectionAlbums,
                         albumsLoading = collectionAlbumsLoading,
                         albumsError = collectionAlbumsError,
@@ -1043,6 +1153,7 @@ fun SonaApp(
                             targetPage.artistSort = it
                         },
                         onOpenAlbum = { openCollection(it, OverlayScreen.ALBUM) },
+                        artistIntro = collectionArtistDetail?.intro.orEmpty(),
                         headerArtworkUrl = collectionArtistDetail?.artworkUrl?.takeIf { it.isNotBlank() }
                             ?: collectionResolvedArtist?.artists?.firstOrNull {
                                 it.id == collectionResolvedArtist?.artistId
@@ -1116,15 +1227,32 @@ fun SonaApp(
                         openPlaylist(it)
                     },
                     onOpenProfile = { navigateTo(OverlayScreen.MINE) },
-                    onOpenDailyRecommend = {
-                        navigateTo(OverlayScreen.RECOMMEND, recommend = RecommendKind.DAILY)
-                    },
-                    onOpenPersonalFm = {
-                        navigateTo(OverlayScreen.RECOMMEND, recommend = RecommendKind.PERSONAL_FM)
+                    radioContent = {
+                        PersonalRadioCard(radioState, playing = radioPlayback && isPlaying && radioState.current?.song?.id == timelineSongId,
+                            onMode = { mode ->
+                                if (radioPlayback) SonaPlaybackService.startRadio(context, mode = mode)
+                                else scope.launch { radioController.preview(mode, force = true) }
+                            },
+                            onPlay = {
+                                playbackResolveJob?.cancel(); playbackRequestGeneration++
+                                if (radioPlayback && radioState.canResume) togglePlayback()
+                                else SonaPlaybackService.startRadio(context, key = radioState.display?.key)
+                            },
+                            onDislike = {
+                                if (radioPlayback && radioState.active) SonaPlaybackService.startRadio(context, action = "dislike")
+                                else scope.launch { radioController.preview(force = true) }
+                            },
+                            onSelect = { track ->
+                                playbackResolveJob?.cancel(); playbackRequestGeneration++
+                                SonaPlaybackService.startRadio(context, key = track.key)
+                            },
+                            onRetry = { if (radioPlayback) SonaPlaybackService.startRadio(context) else scope.launch { radioController.preview(force = true) } },
+                            onLogin = { navigateTo(OverlayScreen.LOGIN) })
                     },
                 )
             }
         }
+        } // Song selection belongs to this page instance.
         } // SaveableStateProvider: scroll/expanded UI belongs to this navigation instance.
         } // AnimatedContent: only page content transitions; one persistent mini player.
         } // LocalPlaybackPadding
@@ -1159,20 +1287,28 @@ fun SonaApp(
                         onClose = { closePlayerSheet() },
                         foreground = !playerSheet.closing,
                         gesturesEnabled = !showQueue && actionTarget == null && propertiesSong == null &&
-                            addPlaylistSong == null && artistChoiceSong == null && !showAuthExpiredDialog,
+                            addPlaylistSongs == null && artistChoiceSong == null && !showAuthExpiredDialog,
                         sheetOffset = { playerSheet.offsetPx },
                         onSheetDrag = playerSheet::dragBy,
                         onSheetDragEnd = playerSheet::finishDismissDrag,
                         onSheetDragCancel = playerSheet::cancelDrag,
                         onQueue = { showQueue = true },
-                        onCyclePlaybackMode = { setPlaybackMode(settingsRepository.settings.value.playbackMode.next()) },
+                        radioModeLabel = if (radioPlayback) radioState.mode.title else null,
+                        modeEnabled = !radioPlayback || !radioState.busy,
+                        canPrevious = !radioPlayback || radioState.history.isNotEmpty(),
+                        onCyclePlaybackMode = {
+                            if (radioPlayback) SonaPlaybackService.startRadio(context, mode = radioState.mode.next())
+                            else setPlaybackMode(settingsRepository.settings.value.playbackMode.next())
+                        },
                         onSelectAudioQuality = { quality ->
                             settingsRepository.update { it.copy(audioQuality = quality) }
-                            play(sheetSong, sourceLabel = playbackSourceLabel, qualityOverride = quality, startPositionMs = playbackPositionMs)
+                            if (radioPlayback) SonaPlaybackService.startRadio(context, action = "reload")
+                            else play(sheetSong, sourceLabel = playbackSourceLabel, qualityOverride = quality, startPositionMs = playbackPositionMs)
                         },
                         onSelectAudioEffect = { effect ->
                             settingsRepository.update { it.copy(audioEffect = effect) }
-                            play(sheetSong, sourceLabel = playbackSourceLabel, effectOverride = effect, startPositionMs = playbackPositionMs)
+                            if (radioPlayback) SonaPlaybackService.startRadio(context, action = "reload")
+                            else play(sheetSong, sourceLabel = playbackSourceLabel, effectOverride = effect, startPositionMs = playbackPositionMs)
                         },
                         onOpenArtist = {
                             openArtist(sheetSong)
@@ -1214,7 +1350,7 @@ fun SonaApp(
             )
         }
 
-        val hasModal = showQueue || actionTarget != null || propertiesSong != null || addPlaylistSong != null ||
+        val hasModal = showQueue || actionTarget != null || propertiesSong != null || addPlaylistSongs != null ||
             showAuthExpiredDialog || artistChoiceSong != null || showPlaylistSort || collectionToRemove != null
         if (hasModal) PageModalTheme(currentSong.takeIf { showPlayerSheet }, page) {
             collectionToRemove?.let { target ->
@@ -1234,6 +1370,7 @@ fun SonaApp(
                 ModalBottomSheet(onDismissRequest = { showQueue = false }) {
                     QueueSheet(
                         songs = queue,
+                        dynamicQueue = radioPlayback,
                         currentSong = currentSong!!,
                         shuffle = settings.playbackMode == PlaybackMode.SHUFFLE,
                         onToggleShuffle = {
@@ -1241,7 +1378,8 @@ fun SonaApp(
                                 PlaybackMode.LIST_LOOP else PlaybackMode.SHUFFLE)
                         },
                         onSelect = {
-                            play(it)
+                            if (radioPlayback) radioController.keyForSong(it.id)?.let { key -> SonaPlaybackService.startRadio(context, key = key) }
+                            else play(it)
                             showQueue = false
                         },
                         onMove = { from, to ->
@@ -1257,6 +1395,7 @@ fun SonaApp(
                             currentSong = null
                             playbackQueueRepository.clear()
                             SonaPlaybackService.stop()
+                            radioController.deactivate()
                             showQueue = false
                         },
                         onDismiss = { showQueue = false },
@@ -1282,8 +1421,13 @@ fun SonaApp(
                         },
                         onAddToPlaylist = {
                             actionTarget = null
-                            addPlaylistSong = target.song
+                            openAddSongs(listOf(target.song))
                         },
+                        onSelectMultiple = if (page.screen in setOf(OverlayScreen.NONE, OverlayScreen.SEARCH, OverlayScreen.ARTIST,
+                            OverlayScreen.ALBUM, OverlayScreen.PLAYLIST, OverlayScreen.HISTORY, OverlayScreen.RECOMMEND) && !showPlayerSheet) ({
+                            actionTarget = null
+                            page.selection.start(target.song)
+                        }) else null,
                         onArtist = { openArtist(target.song) },
                         onAlbum = { openCollection(target.song, OverlayScreen.ALBUM) },
                         onProperties = {
@@ -1302,21 +1446,15 @@ fun SonaApp(
                 SongPropertiesDialog(song = song, onDismiss = { propertiesSong = null })
             }
 
-            addPlaylistSong?.let { song ->
-                ModalBottomSheet(
-                    onDismissRequest = { if (!addPlaylistLoading) addPlaylistSong = null },
-                ) {
-                    AddToPlaylistSheet(
-                        song = song,
-                        playlists = userPlaylists,
-                        isLoggedIn = loggedIn,
-                        isLoading = addPlaylistLoading,
-                        libraryLoading = userLibraryLoading,
-                        pendingPlaylistId = addPlaylistPendingId,
-                        onAdd = { playlist -> addSongToPlaylist(song, playlist) },
-                        onLogin = { goToLoginAfterExpiry() },
-                        onDismiss = { if (!addPlaylistLoading) addPlaylistSong = null },
-                    )
+            addPlaylistSongs?.let { songs ->
+                fun dismissBatch() { batchStopRequested = true; addPlaylistSongs = null }
+                ModalBottomSheet(onDismissRequest = ::dismissBatch) {
+                    AddToPlaylistSheet(songs = songs,
+                        playlists = userPlaylists.filter { canAddToPlaylist(it, sessionRepository.session()?.userId) },
+                        isLoggedIn = loggedIn, isLoading = addPlaylistLoading, libraryLoading = userLibraryLoading,
+                        pendingPlaylistId = addPlaylistPendingId, report = batchReport, stopping = batchStopRequested,
+                        onAdd = { addSongsToPlaylist(songs, it) }, onLogin = ::goToLoginAfterExpiry,
+                        onDismiss = ::dismissBatch, onStop = { batchStopRequested = true })
                 }
             }
 
@@ -1470,41 +1608,6 @@ private fun splitArtistNames(value: String): List<String> =
         .distinct()
         .ifEmpty { listOf(value.ifBlank { "未知歌手" }) }
 
-@Composable
-private fun ArtistChoiceSheet(
-    song: Song,
-    onSelect: (SongArtist) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val artists = songArtistIdentities(song)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Text("艺术家", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 4.dp))
-        artists.forEach { artist ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onSelect(artist) }
-                    .padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ArtistAvatar(artist.artworkUrl, Modifier.size(48.dp))
-                Text(
-                    artist.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 16.dp).weight(1f),
-                )
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            TextButton(onClick = onDismiss) { Text("取消") }
-        }
-    }
-}
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PlaylistSortSheet(
@@ -1581,6 +1684,7 @@ private fun MiniPlayer(
     onEndOpenDrag: (Float) -> Unit,
     onToggle: () -> Unit,
     onQueue: () -> Unit,
+    controlsEnabled: Boolean = true,
 ) {
     var dragStarted by remember { mutableStateOf(false) }
     Surface(
@@ -1627,7 +1731,7 @@ private fun MiniPlayer(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            IconButton(onClick = onToggle) {
+            IconButton(onClick = onToggle, enabled = controlsEnabled) {
                 AnimatedContent(
                     targetState = isPlaying,
                     transitionSpec = {

@@ -1,5 +1,6 @@
 package com.sona.music.ui.components
 
+import com.sona.music.ui.state.LocalSongSelection
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicTextField
@@ -84,6 +85,7 @@ fun DetailTopBar(
     searchPlaceholder: String = "在当前页面搜索",
     actions: @Composable RowScope.() -> Unit = {},
 ) {
+    if (LocalSongSelection.current?.state?.active == true) { SongSelectionToolbar(); return }
     var searching by rememberSaveable { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
@@ -162,9 +164,12 @@ internal fun DetailOverflowMenu(
     onExtra: (() -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val selection = LocalSongSelection.current
     Box {
         IconButton(onClick = { expanded = true }) { Icon(Icons.Rounded.MoreVert, "更多详情操作") }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+            if (selection != null && selection.available.isNotEmpty()) DropdownMenuItem(text = { Text("选择歌曲") },
+                onClick = { expanded = false; selection.state.start() })
             onSort?.let { action -> DropdownMenuItem(text = { Text(sortLabel) }, onClick = { expanded = false; action() }) }
             if (extraLabel != null && onExtra != null) DropdownMenuItem(
                 text = { Text(extraLabel) }, enabled = extraEnabled, onClick = { expanded = false; onExtra() })

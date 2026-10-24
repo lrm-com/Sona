@@ -1,5 +1,9 @@
 package com.sona.music.ui.screens
 
+import com.sona.music.ui.state.LocalSongSelection
+import com.sona.music.ui.components.SongSelectionToolbar
+import com.sona.music.ui.components.SongSelectionEntry
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
@@ -65,8 +69,7 @@ fun HomeScreen(
     onOpenSearch: () -> Unit,
     onOpenPlaylist: (Playlist) -> Unit,
     onOpenProfile: () -> Unit,
-    onOpenDailyRecommend: () -> Unit,
-    onOpenPersonalFm: () -> Unit,
+    radioContent: @Composable () -> Unit,
 ) {
     val refreshState = rememberPullToRefreshState()
     PullToRefreshBox(
@@ -103,7 +106,7 @@ fun HomeScreen(
                 contentPadding = PaddingValues(bottom = 16.dp),
             ) {
         item {
-            Row(
+            if (LocalSongSelection.current?.state?.active == true) SongSelectionToolbar() else Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
@@ -151,28 +154,7 @@ fun HomeScreen(
                 }
             }
         }
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                HomeFeatureCard(
-                    title = "每日推荐",
-                    subtitle = "为你量身定制",
-                    onClick = onOpenDailyRecommend,
-                    coverContent = { modifier -> DailyRecommendCover(modifier) },
-                )
-                HomeFeatureCard(
-                    title = "私人FM",
-                    subtitle = "实时推送契合口味的音乐",
-                    onClick = onOpenPersonalFm,
-                    coverContent = { modifier -> PersonalFmCover(modifier) },
-                )
-            }
-        }
+        item(key = "personal-radio") { radioContent() }
         item {
             SectionHeader(
                 title = if (usingFallback) "公开热门" else "为你推荐",

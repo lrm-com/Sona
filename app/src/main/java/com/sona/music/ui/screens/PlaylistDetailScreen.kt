@@ -1,5 +1,7 @@
 package com.sona.music.ui.screens
 
+import com.sona.music.ui.state.LocalSongSelection
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
@@ -107,7 +109,7 @@ fun PlaylistDetailScreen(
                         if (playlist.collectCount > 0) DetailPill("${compactCount(playlist.collectCount)} 收藏")
                     }
                     FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(onClick = onPlayAll, enabled = songs.isNotEmpty()) {
+                        Button(onClick = onPlayAll, enabled = songs.isNotEmpty() && LocalSongSelection.current?.state?.active != true) {
                             Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                             Text("播放")
                         }

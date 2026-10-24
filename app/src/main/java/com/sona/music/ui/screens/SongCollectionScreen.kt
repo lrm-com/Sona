@@ -1,5 +1,7 @@
 package com.sona.music.ui.screens
 
+import com.sona.music.ui.state.LocalSongSelection
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -51,10 +53,11 @@ fun SongCollectionScreen(
     albumCount: Int = 0,
     albumView: AlbumView = AlbumView.GRID,
     onAlbumViewChange: (AlbumView) -> Unit = {},
-    artistSort: ArtistSongSort = ArtistSongSort.NEW,
+    artistSort: ArtistSongSort = ArtistSongSort.HOT,
     onArtistSortChange: (ArtistSongSort) -> Unit = {},
     onOpenAlbum: (Song) -> Unit = {},
     headerArtworkUrl: String? = null,
+    artistIntro: String = "",
     onRetry: () -> Unit = {},
     onRefresh: () -> Unit = onRetry,
     onBack: () -> Unit,
@@ -94,6 +97,7 @@ fun SongCollectionScreen(
                     currentSongId = currentSongId,
                     emptyText = "暂时没有可显示的歌曲",
                     showColumnHeader = false,
+                    header = { if (isArtist && artistIntro.isNotBlank()) ArtistIntroduction(artistIntro) },
                     showAlbumColumn = false,
                     showDuration = false,
                     empty = !showAlbums && songs.isEmpty(),
@@ -226,7 +230,7 @@ private fun CollectionTitle(title: String, subtitle: String, canPlay: Boolean, o
     if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyLarge,
         color = Color.White.copy(alpha = 0.86f), maxLines = 1, overflow = TextOverflow.Ellipsis)
     Box(Modifier.padding(top = 10.dp)) {
-        Button(onClick = onPlayAll, enabled = canPlay) {
+        Button(onClick = onPlayAll, enabled = canPlay && LocalSongSelection.current?.state?.active != true) {
             Icon(Icons.Rounded.PlayArrow, contentDescription = null)
             Text("播放")
         }
@@ -266,7 +270,7 @@ private fun LazyListScope.albumListItems(albums: List<Song>, onOpenAlbum: (Song)
 
 @Composable
 private fun AlbumCard(album: Song, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.clickable(onClick = onClick)) {
+    Column(modifier.nameActions(album.title, onClick)) {
         AlbumArtwork(
             accent = album.accent,
             modifier = Modifier.fillMaxWidth().aspectRatio(1f),
@@ -293,7 +297,7 @@ private fun AlbumCard(album: Song, onClick: () -> Unit, modifier: Modifier = Mod
 @Composable
 private fun AlbumRow(album: Song, onClick: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 7.dp),
+        modifier = Modifier.fillMaxWidth().nameActions(album.title, onClick).padding(horizontal = 16.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AlbumArtwork(
@@ -365,5 +369,17 @@ private fun AlbumInfoLine(label: String, value: String) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(0.66f),
         )
+    }
+}
+
+@Composable
+private fun ArtistIntroduction(intro: String) {
+    val clean = remember(intro) {
+        androidx.core.text.HtmlCompat.fromHtml(intro.replace("\n", "<br>"), androidx.core.text.HtmlCompat.FROM_HTML_MODE_LEGACY).toString().trim()
+    }
+    if (clean.isNotBlank()) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Text("艺术家简介", style = MaterialTheme.typography.titleMedium)
+        ExpandableText(clean, collapsedLines = 3, style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
     }
 }

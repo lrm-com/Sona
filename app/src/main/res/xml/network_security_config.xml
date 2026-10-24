@@ -6,4 +6,8 @@
         <domain includeSubdomains="false">tracker.kugou.com</domain>
         <domain includeSubdomains="true">kugou.com</domain>
     </domain-config>
+    <!-- EchoMusic's grade query transport; query contains no token/session cookie. -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain>userinfo.user.kugou.com</domain>
+    </domain-config>
 </network-security-config>

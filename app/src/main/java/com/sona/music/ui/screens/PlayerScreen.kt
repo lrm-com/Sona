@@ -65,6 +65,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -76,6 +77,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
@@ -167,6 +169,8 @@ import com.sona.music.ui.components.TimedLyricParagraph
 import com.sona.music.ui.components.rememberLyricPosition
 import com.sona.music.ui.components.rememberPlayerResumed
 import com.sona.music.ui.components.rememberPlayerMotionEnabled
+import com.sona.music.ui.state.hasRealWordTiming
+import com.sona.music.ui.state.lyricActivationTime
 import com.sona.music.ui.state.lyricDepth
 import com.sona.music.ui.state.lyricGapRemaining
 import com.sona.music.ui.components.softEdges
@@ -226,6 +230,9 @@ fun PlayerScreen(
     uiState: PlayerUiState = rememberPlayerUiState(),
     canSeek: Boolean = true,
     onOpenArtistIdentity: ((SongArtist) -> Unit)? = null,
+    radioModeLabel: String? = null,
+    modeEnabled: Boolean = true,
+    canPrevious: Boolean = true,
 ) {
     val pagerState = uiState.pager
     SideEffect { uiState.lyrics.trackChanged(song.id) }
@@ -294,7 +301,7 @@ fun PlayerScreen(
             )
             when {
                 !fullControlsVisible -> Unit
-                immersive -> CoreTransport(song, isPlaying, positionMs, durationMs, onTogglePlaying, onSeek, onPrevious, onNext, canSeek)
+                immersive -> CoreTransport(song, isPlaying, positionMs, durationMs, onTogglePlaying, onSeek, onPrevious, onNext, canSeek, canPrevious, modeEnabled)
                 else -> FullControls(
                     song = song, isPlaying = isPlaying, positionMs = positionMs, durationMs = durationMs,
                     onToggle = onTogglePlaying, onSeek = onSeek, onPrevious = onPrevious, onNext = onNext,
@@ -302,6 +309,7 @@ fun PlayerScreen(
                     onOpenQuality = { showQualitySettings = true }, onOpenSleepTimer = { showSleepTimer = true },
                     onOpenSongInfo = onOpenSongActions,
                     canSeek = canSeek,
+                    radioModeLabel = radioModeLabel, modeEnabled = modeEnabled, canPrevious = canPrevious,
                 )
             }
         }
@@ -528,7 +536,7 @@ private fun NowPlayingPage(
                 song.title,
                 style = MaterialTheme.typography.headlineSmall,
                 maxLines = 1,
-                modifier = Modifier.fillMaxWidth().basicMarquee(),
+                modifier = Modifier.fillMaxWidth().testTag("player-song-title").basicMarquee(),
             )
             Text(
                 song.artist.ifBlank { "未知歌手" },
@@ -771,9 +779,9 @@ internal fun LyricsPage(
     state: PlayerLyricsState = rememberPlayerLyricsState(),
     isPlaying: Boolean = false,
 ) {
-    val activeIndex = lyrics.indexOfLast { it.timeMs <= positionMs }.coerceAtLeast(0)
+    val activeIndex = lyrics.indexOfLast { lyricActivationTime(it) <= positionMs }.coerceAtLeast(0)
     val listState = state.list
-    val framePosition = rememberLyricPosition(positionMs, isPlaying)
+    val framePosition = rememberLyricPosition(positionMs, isPlaying, lyrics)
     val motion = rememberPlayerMotionEnabled() && settings.lyricAnimationMode == LyricAnimationMode.AUTO
     val density = LocalDensity.current
     val blurEffects: List<RenderEffect?> = remember(density.density) {
@@ -876,7 +884,7 @@ internal fun LyricsPage(
                         .clickable {
                             tappedIndex = index
                             state.followPlayback = true
-                            onSeek(line.timeMs)
+                            onSeek(lyricActivationTime(line))
                         }
                         .heightIn(min = 48.dp)
                         .padding(horizontal = 10.dp, vertical = 3.dp)
@@ -902,7 +910,7 @@ internal fun LyricsPage(
                     if (
                         active &&
                         settings.lyricAnimationMode == LyricAnimationMode.AUTO &&
-                        line.words.isNotEmpty()
+                        hasRealWordTiming(line)
                     ) {
                         TimedLyricParagraph(
                             line = line,
@@ -1040,21 +1048,23 @@ private fun FullControls(
     onOpenSleepTimer: () -> Unit,
     onOpenSongInfo: () -> Unit,
     canSeek: Boolean,
+    radioModeLabel: String?, modeEnabled: Boolean, canPrevious: Boolean,
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth().testTag("player-controls").padding(horizontal = 22.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().testTag("player-controls").padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         PlayerSeekControls(song, isPlaying, positionMs, durationMs, onSeek, canSeek)
-        MainTransport(isPlaying, onToggle, onPrevious, onNext)
+        MainTransport(isPlaying, onToggle, onPrevious, onNext, canPrevious, modeEnabled)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PlayerIcon(
-                playbackMode.icon,
-                playbackMode.label,
+                if (radioModeLabel == null) playbackMode.icon else Icons.Rounded.Radio,
+                radioModeLabel?.let { "$it · 切换电台模式" } ?: playbackMode.label,
                 onCyclePlaybackMode,
+                enabled = modeEnabled,
                 tint = if (playbackMode == PlaybackMode.SEQUENCE) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
             )
             PlayerIcon(Icons.Rounded.Timer, "自动关闭", onOpenSleepTimer)
@@ -1112,10 +1122,13 @@ internal fun PlayerProgressSlider(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val activeColor = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
+    // Native Slider reserves half the thumb at either end. Widen the native control,
+    // not its painted track, so visible endpoints meet the 16dp content guides.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
     Slider(
         value = value.coerceIn(0f, 1f),
         onValueChange = { onValueChange(it.coerceIn(0f, 1f)) },
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        modifier = Modifier.requiredWidth(maxWidth + 4.dp).align(Alignment.Center).heightIn(min = 48.dp),
         enabled = enabled,
         valueRange = 0f..1f,
         onValueChangeFinished = onValueChangeFinished,
@@ -1130,12 +1143,13 @@ internal fun PlayerProgressSlider(
                 wavy = wavy,
                 // Track-slot width already excludes the thumb. Its origin is the native
                 // minimum thumb center, including RTL; no overlay or manual thumb offset.
-                modifier = Modifier.fillMaxWidth().height(24.dp),
+                modifier = Modifier.fillMaxWidth().height(24.dp).testTag("player-progress-track"),
                 thumbGapDp = 5f,
                 color = activeColor,
             )
         },
     )
+    }
 }
 
 private fun formatPlaybackTime(milliseconds: Long): String {
@@ -1162,12 +1176,13 @@ private fun CoreTransport(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     canSeek: Boolean,
+    canPrevious: Boolean, transportEnabled: Boolean,
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth().testTag("player-controls").padding(horizontal = 22.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().testTag("player-controls").padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         PlayerSeekControls(song, isPlaying, positionMs, durationMs, onSeek, canSeek)
-        MainTransport(isPlaying, onToggle, onPrevious, onNext)
+        MainTransport(isPlaying, onToggle, onPrevious, onNext, canPrevious, transportEnabled)
     }
 }
 
@@ -1177,16 +1192,18 @@ private fun MainTransport(
     onToggle: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
+    canPrevious: Boolean = true,
+    transportEnabled: Boolean = true,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FilledTonalIconButton(onClick = onPrevious, modifier = Modifier.size(68.dp)) {
+        FilledTonalIconButton(onClick = onPrevious, enabled = canPrevious && transportEnabled, modifier = Modifier.size(68.dp)) {
             Icon(Icons.Rounded.SkipPrevious, contentDescription = "上一首", modifier = Modifier.size(36.dp))
         }
-        FilledIconButton(onClick = onToggle, modifier = Modifier.size(88.dp)) {
+        FilledIconButton(onClick = onToggle, enabled = transportEnabled, modifier = Modifier.size(88.dp)) {
             AnimatedContent(
                 targetState = isPlaying,
                 transitionSpec = {
@@ -1202,7 +1219,7 @@ private fun MainTransport(
                 )
             }
         }
-        FilledTonalIconButton(onClick = onNext, modifier = Modifier.size(68.dp)) {
+        FilledTonalIconButton(onClick = onNext, enabled = transportEnabled, modifier = Modifier.size(68.dp)) {
             Icon(Icons.Rounded.SkipNext, contentDescription = "下一首", modifier = Modifier.size(36.dp))
         }
     }
@@ -1215,15 +1232,16 @@ private fun PlayerIcon(
     onClick: () -> Unit = {},
     iconSize: Int = 28,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    enabled: Boolean = true,
 ) {
-    IconButton(onClick = onClick) {
+    IconButton(onClick = onClick, enabled = enabled) {
         Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(iconSize.dp))
     }
 }
 
 private val PlaybackMode.icon: ImageVector
     get() = when (this) {
-        PlaybackMode.SEQUENCE -> Icons.AutoMirrored.Rounded.QueueMusic
+        PlaybackMode.SEQUENCE -> Icons.AutoMirrored.Rounded.PlaylistPlay
         PlaybackMode.LIST_LOOP -> Icons.Rounded.Repeat
         PlaybackMode.SINGLE_LOOP -> Icons.Rounded.RepeatOne
         PlaybackMode.SHUFFLE -> Icons.Rounded.Shuffle

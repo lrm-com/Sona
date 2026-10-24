@@ -1,6 +1,7 @@
 package com.sona.music
 
 import android.app.Application
+import com.sona.music.data.PersonalRadio
 import com.sona.music.data.CacheMaintenance
 import com.sona.music.data.EchoCompatibleKugouGateway
 import com.sona.music.data.KugouDirectClient
@@ -15,6 +16,8 @@ class SonaApplication : Application() {
     val playbackQueueRepository by lazy { PlaybackQueueRepository(this) }
     val offlineContentRepository by lazy { OfflineContentRepository(this) }
     val kugouDirectClient by lazy { KugouDirectClient(sessionRepository) }
+    val personalRadio by lazy { PersonalRadio(kugouDirectClient::personalRadio,
+        { sessionRepository.session()?.userId }, sessionRepository::radioMode, sessionRepository::saveRadioMode) }
     val kugouGateway by lazy {
         BuildConfig.KUGOU_GATEWAY_URL.takeIf(String::isNotBlank)?.let { baseUrl ->
             EchoCompatibleKugouGateway(

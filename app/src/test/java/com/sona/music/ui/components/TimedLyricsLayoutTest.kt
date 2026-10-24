@@ -32,7 +32,7 @@ class TimedLyricsLayoutTest {
             LyricWord("Hello", 0, 800), LyricWord("beautiful", 800, 1800), LyricWord("world!", 2600, 1400)))
         compose.setContent {
             MaterialTheme { Box(Modifier.width(180.dp)) {
-                TimedLyricParagraph(line, { position.longValue }, Color.Gray, Color.White, 24, 600, false, true)
+                TimedLyricParagraph(line, { position.longValue }, Color.White.copy(alpha = .34f), Color.White, 24, 600, false, true)
             } }
         }
         compose.onAllNodesWithText(line.text).assertCountEquals(1)

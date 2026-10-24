@@ -35,10 +35,11 @@ internal class PageEntry(
     val artistDetail = RetainedLoad<KugouArtistDetail?>()
     val playlistDetails = RetainedLoad<Playlist>()
     val search = SearchPageState()
+    val selection = SongSelectionState()
     var filter by mutableStateOf("")
     var collectionTab by mutableStateOf(CollectionTab.SONGS)
     var albumView by mutableStateOf(AlbumView.GRID)
-    var artistSort by mutableStateOf(ArtistSongSort.NEW)
+    var artistSort by mutableStateOf(ArtistSongSort.HOT)
     var playlistSort by mutableStateOf(PlaylistSort.ADDED_DATE)
     var sortDirection by mutableStateOf(SortDirection.DESC)
 
@@ -68,6 +69,7 @@ internal class PageEntry(
     }
 
     fun invalidate() {
+        selection.finish()
         songs.invalidate(clear = true)
         albums.invalidate(clear = true)
         artist.invalidate(clear = true)

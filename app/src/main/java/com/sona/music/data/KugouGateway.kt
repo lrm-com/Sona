@@ -66,6 +66,7 @@ data class KugouAccount(
     val vipLabel: String = "",
     val level: Int = 0,
     val signature: String = "",
+    val profile: AccountProfile = AccountProfile(),
     val tvip: KugouVipMembership = KugouVipMembership("tvip", "畅听会员"),
     val svip: KugouVipMembership = KugouVipMembership("svip", "概念会员"),
 )
@@ -100,6 +101,9 @@ class SessionRepository(context: Context) {
         )
     }
 
+    fun radioMode(userId: Long): RadioMode = RadioMode.fromWire(preferences.getString("radio_mode_$userId", null))
+    fun saveRadioMode(userId: Long, mode: RadioMode) { preferences.edit().putString("radio_mode_$userId", mode.wire).apply() }
+
     fun device(): KugouDevice? {
         val dfid = preferences.getString("dfid", null)?.takeIf(String::isNotBlank) ?: return null
         val mid = preferences.getString("mid", null)?.takeIf(String::isNotBlank) ?: return null
@@ -117,6 +121,7 @@ class SessionRepository(context: Context) {
             vipLabel = preferences.getString("vip_label", "").orEmpty(),
             level = preferences.getInt("level", 0),
             signature = preferences.getString("signature", "").orEmpty(),
+            profile = AccountProfile.fromJson(preferences.getString("profile", null)),
             tvip = loadVip("tvip", "畅听会员"),
             svip = loadVip("svip", "概念会员"),
         )
@@ -138,6 +143,7 @@ class SessionRepository(context: Context) {
     }
 
     fun saveSession(value: KugouSession) {
+        if (preferences.getLong("user_id", 0L) != value.userId) clearSession()
         preferences.edit()
             .putString("token", value.token)
             .putLong("user_id", value.userId)
@@ -156,6 +162,7 @@ class SessionRepository(context: Context) {
     }
 
     fun saveAccount(value: KugouAccount) {
+        if (session()?.userId != value.userId) return
         preferences.edit()
             .putLong("account_user_id", value.userId)
             .putString("nickname", value.nickname)
@@ -163,6 +170,7 @@ class SessionRepository(context: Context) {
             .putString("vip_label", value.vipLabel)
             .putInt("level", value.level)
             .putString("signature", value.signature)
+            .putString("profile", value.profile.json().toString())
             .putBoolean("tvip_active", value.tvip.active)
             .putString("tvip_begin", value.tvip.beginTime)
             .putString("tvip_end", value.tvip.endTime)
@@ -184,6 +192,7 @@ class SessionRepository(context: Context) {
             .remove("vip_label")
             .remove("level")
             .remove("signature")
+            .remove("profile")
             .remove("tvip_active")
             .remove("tvip_begin")
             .remove("tvip_end")
@@ -571,7 +580,7 @@ class KugouDirectClient(
 
     suspend fun loadUserLibrary(): KugouUserLibrary = withContext(Dispatchers.IO) {
         val session = sessionRepository.session() ?: error("请先登录酷狗账号")
-        val previous = sessionRepository.account()
+        val previous = sessionRepository.account()?.takeIf { it.userId == session.userId }
         val detail = runCatching { requestUserDetail(session) }
             .onFailure { Log.w("SonaKugou", "user detail failed", it) }
             .getOrNull()
@@ -579,6 +588,14 @@ class KugouDirectClient(
             .onFailure { Log.w("SonaKugou", "user vip failed", it) }
             .getOrNull()
 
+        val grade = runCatching { requestGradeInfo(session.userId) }.getOrElse {
+            if (it is CancellationException) throw it
+            Log.w("SonaKugou", "grade query unavailable", it)
+            null
+        }
+        check(sessionRepository.session()?.userId == session.userId) { "账号已切换" }
+
+        val profile = accountProfile(detail, grade, previous?.profile ?: AccountProfile())
         val account = KugouAccount(
             userId = session.userId,
             nickname = findFirstString(detail, "nickname", "username", "user_name", "name")
@@ -590,10 +607,11 @@ class KugouDirectClient(
             ).orEmpty(),
             vipLabel = findFirstString(vip, "vip_name", "vip_label", "product_name", "name")
                 .ifBlank { previous?.vipLabel.orEmpty() },
-            level = findFirstLong(detail, "p_grade", "level", "user_level").toInt()
+            level = profile.level ?: findFirstLong(detail, "p_grade", "level", "user_level").toInt()
                 .takeIf { it > 0 } ?: previous?.level ?: 0,
-            signature = findFirstString(detail, "signature", "description", "intro")
+            signature = findFirstString(detail, "descri", "signature", "description", "intro")
                 .ifBlank { previous?.signature.orEmpty() },
+            profile = profile,
             tvip = extractVipMembership(vip, "tvip", "畅听会员") ?: previous?.tvip
                 ?: KugouVipMembership("tvip", "畅听会员"),
             svip = extractVipMembership(vip, "svip", "概念会员") ?: previous?.svip
@@ -615,6 +633,22 @@ class KugouDirectClient(
             playlistsLoaded = playlistsResult.isSuccess,
             historyLoaded = historyResult.isSuccess,
         )
+    }
+
+    /** EchoMusic user_grade_info.js query mode only: no d_sec/diff_sec reporting. */
+    private fun requestGradeInfo(userId: Long): JSONObject {
+        val now = System.currentTimeMillis() / 1000L
+        val version = "10597"
+        val body = JSONObject().put("mid", device.mid).put("type", 1).put("uuid", device.guid).put("userid", userId)
+            .put("p", rsaRawEncrypt(JSONObject().put("clienttime", now).put("userid", userId).toString()).uppercase())
+            .put("appid", LITE_APP_ID).put("clientver", version).put("clienttime", now)
+            .put("key", md5("${LITE_APP_ID}LnT6xpN3khm36zse0QzvmgTZ3waWdRSA$version$now"))
+        return request(baseUrl = "http://userinfo.user.kugou.com", path = "/v2/get_grade_info",
+            customParams = mapOf("dfid" to device.dfid), signType = SignType.NONE, method = "POST",
+            body = body.toString(), clearDefaultParams = true, omitCredentials = true, clienttime = now,
+            headers = mapOf("Content-Type" to "text/plain; charset=ISO-8859-1",
+                "User-Agent" to "Android15-1070-$version-201-0-get_user_grade_info-wifi",
+                "KG-THash" to java.security.SecureRandom().nextInt(0x10000000).toString(16).padStart(7, '0')))
     }
 
     private fun requestUserDetail(session: KugouSession): JSONObject {
@@ -799,46 +833,42 @@ class KugouDirectClient(
         extractList(response).mapNotNull(::mapSong).distinctBy { it.id }
     }
 
-    /** 私人 FM：EchoMusic 的 `/personal/fm` 路由（KuGouMusicApi `personal_fm.js`）。 */
-    suspend fun personalFmSongs(): List<com.sona.music.model.Song> = withContext(Dispatchers.IO) {
-        val session = sessionRepository.session()
-        val clientTime = System.currentTimeMillis()
-        val body = JSONObject()
-            .put("appid", LITE_APP_ID.toInt())
-            .put("clienttime", clientTime)
-            .put("mid", device.mid)
-            .put("action", "play")
-            .put("recommend_source_locked", 0)
-            .put("song_pool_id", 0)
-            .put("callerid", 0)
-            .put("m_type", 1)
-            .put("platform", "ios")
-            .put("area_code", 1)
-            .put("remain_songcnt", 0)
-            .put("clientver", LITE_CLIENT_VERSION.toInt())
-            .put("is_overplay", 0)
-            .put("mode", "normal")
-            .put("fakem", "ca981cfc583a4c37f28d2d49000013c16a0a")
-            .put("key", signParamsKey(clientTime))
-            .apply {
-                session?.let {
-                    put("userid", it.userId)
-                    put("kguid", it.userId)
-                    put("token", it.token)
-                }
-            }
-            .toString()
-        val response = request(
-            baseUrl = "https://gateway.kugou.com",
-            path = "/v2/personal_recommend",
-            customParams = emptyMap(),
-            signType = SignType.ANDROID,
-            method = "POST",
-            body = body,
-            headers = mapOf("x-router" to "persnfm.service.kugou.com"),
-        )
-        extractList(response).mapNotNull(::mapSong).distinctBy { it.id }
+    /** EchoMusic personal_fm.js: feedback and recommendation retrieval share this route. */
+    suspend fun personalRadio(radioRequest: RadioRequest, expectedUserId: Long): List<RadioRecommendation> = withContext(Dispatchers.IO) {
+        val session = requireCollectionSession(expectedUserId)
+        require(radioRequest.action in setOf("login", "play", "garbage", "click_red", "cancel_red"))
+        val now = System.currentTimeMillis()
+        val body = JSONObject().put("appid", LITE_APP_ID.toInt()).put("clienttime", now).put("mid", device.mid)
+            .put("action", radioRequest.action).put("recommend_source_locked", 0).put("song_pool_id", 0)
+            .put("callerid", 0).put("m_type", 1).put("platform", "ios").put("area_code", 1)
+            .put("remain_songcnt", radioRequest.remaining.coerceAtLeast(0)).put("clientver", LITE_CLIENT_VERSION.toInt())
+            .put("is_overplay", if (radioRequest.overplay == true) 1 else 0).put("mode", radioRequest.mode.wire)
+            .put("fakem", "ca981cfc583a4c37f28d2d49000013c16a0a").put("key", signParamsKey(now))
+            .put("userid", session.userId).put("kguid", session.userId).put("token", session.token)
+        radioRequest.track?.let { track ->
+            if (track.song.hash.isNotBlank()) body.put("hash", track.song.hash)
+            if (track.songId.isNotBlank()) body.put("songid", track.songId)
+            if (track.curMark.isNotBlank()) body.put("cur_mark", track.curMark)
+            radioRequest.playtimeSeconds?.let { body.put("playtime", it.coerceAtLeast(0L)) }
+        }
+        val response = request(baseUrl = "https://gateway.kugou.com", path = "/v2/personal_recommend",
+            customParams = emptyMap(), signType = SignType.ANDROID, method = "POST", body = body.toString(),
+            headers = mapOf("x-router" to "persnfm.service.kugou.com"), sessionSnapshot = session)
+        extractList(response).mapNotNull { record ->
+            val song = mapSong(record) ?: return@mapNotNull null
+            val info = record.optJSONObject("rec_song_info")
+            val base = record.optJSONObject("base")
+            RadioRecommendation(song,
+                firstString(info, "cur_mark", "curMark").ifBlank { firstString(record, "cur_mark", "curMark") },
+                firstString(record, "songid", "song_id").ifBlank { firstString(base, "songid", "song_id") }
+                    .ifBlank { firstLong(record, "audio_id").takeIf { it > 0 }?.toString().orEmpty() }
+                    .ifBlank { song.mixSongId.takeIf { it > 0 }?.toString().orEmpty() }
+                    .ifBlank { song.id.takeIf { it.all(Char::isDigit) }.orEmpty() })
+        }.distinctBy { songIdentity(it.song) }
     }
+
+    suspend fun personalFmSongs(): List<com.sona.music.model.Song> = personalRadio(RadioRequest(RadioMode.HEART),
+        sessionRepository.session()?.userId ?: error("请先登录")).map { it.song }
 
     suspend fun searchSongs(keyword: String): List<com.sona.music.model.Song> = withContext(Dispatchers.IO) {
         val response = request(
@@ -1052,7 +1082,7 @@ class KugouDirectClient(
         song: com.sona.music.model.Song,
         page: Int,
         pageSize: Int = 100,
-        sort: ArtistSongSort = ArtistSongSort.NEW,
+        sort: ArtistSongSort = ArtistSongSort.HOT,
     ): SongPage = withContext(Dispatchers.IO) {
         require(song.artistId > 0) { "尚未解析歌手身份，请重试" }
         // EchoMusic server@ba3645f: artist_audios_new.js. Unlike v1 this includes authors[].base.
@@ -1422,49 +1452,36 @@ class KugouDirectClient(
      *
      * @return 是否被服务端接受；HTTP/签名/登录过期异常向上抛出。
      */
-    suspend fun addPlaylistTrack(
-        listId: String,
-        song: com.sona.music.model.Song,
-    ): Boolean = withContext(Dispatchers.IO) {
-        val session = sessionRepository.session() ?: error("请先登录酷狗账号")
-        val response = request(
-            baseUrl = "https://gateway.kugou.com",
-            path = "/cloudlist.service/v6/add_song",
-            customParams = mapOf(
-                "last_time" to (System.currentTimeMillis() / 1000L).toString(),
-                "last_area" to "gztx",
-                "userid" to session.userId.toString(),
-                "token" to session.token,
-            ),
-            signType = SignType.ANDROID,
-            method = "POST",
-            body = JSONObject()
-                .put("userid", session.userId)
-                .put("token", session.token)
-                .put("listid", listId)
-                .put("list_ver", 0)
-                .put("type", 0)
-                .put("slow_upload", 1)
-                .put("scene", "false;null")
-                .put(
-                    "data",
-                    JSONArray().put(
-                        JSONObject()
-                            .put("number", 1)
-                            .put("name", song.title)
-                            .put("hash", song.hash)
-                            .put("size", 0)
-                            .put("sort", 0)
-                            .put("timelen", 0)
-                            .put("bitrate", 0)
-                            .put("album_id", song.albumId)
-                            .put("mixsongid", song.mixSongId),
-                    ),
-                )
-                .toString(),
-            allowBusinessError = true,
-        )
+    suspend fun addPlaylistTracks(playlist: com.sona.music.model.Playlist, songs: List<com.sona.music.model.Song>, expectedUserId: Long): Boolean = withContext(Dispatchers.IO) {
+        val session = requireCollectionSession(expectedUserId)
+        require(canAddToPlaylist(playlist, session.userId)) { "只能添加到当前账号可写的歌单" }
+        require(songs.isNotEmpty()) { "未选择歌曲" }
+        val now = System.currentTimeMillis() / 1000L
+        val data = JSONArray().apply { songs.forEach { song ->
+            put(JSONObject().put("number", 1).put("name", song.title).put("hash", song.hash)
+                .put("size", 0).put("sort", 0).put("timelen", 0).put("bitrate", 0)
+                .put("album_id", song.albumId).put("mixsongid", song.mixSongId))
+        } }
+        val response = request(baseUrl = "https://gateway.kugou.com", path = "/cloudlist.service/v6/add_song",
+            customParams = mapOf("last_time" to now.toString(), "last_area" to "gztx", "userid" to session.userId.toString(), "token" to session.token),
+            signType = SignType.ANDROID, method = "POST", sessionSnapshot = session, clienttime = now,
+            body = JSONObject().put("userid", session.userId).put("token", session.token).put("listid", playlist.listId)
+                .put("list_ver", 0).put("type", 0).put("slow_upload", 1).put("scene", "false;null").put("data", data).toString())
         response.optInt("status", 0) == 1
+    }
+
+    /** Full, validated snapshot for duplicate detection; a partial read is not an empty playlist. */
+    suspend fun playlistSongsForAdd(playlist: com.sona.music.model.Playlist): List<com.sona.music.model.Song> {
+        val all = mutableListOf<com.sona.music.model.Song>()
+        val seen = mutableSetOf<String>()
+        var page = 1
+        do {
+            val result = loadPlaylistSongPage(playlist, page++, 200)
+            val added = result.songs.filter { seen.add(songIdentity(it)) }
+            all += added
+            check(!result.hasMore || (added.isNotEmpty() && page <= 250)) { "歌单尚未完整读取，无法安全检查重复歌曲" }
+        } while (result.hasMore)
+        return all
     }
 
     suspend fun userPlaylistCollections(expectedUserId: Long): List<com.sona.music.model.Playlist> = withContext(Dispatchers.IO) {
@@ -1623,11 +1640,12 @@ class KugouDirectClient(
         clienttime: Long? = null,
         sessionSnapshot: KugouSession? = null,
         responseDecoder: ((ByteArray) -> String)? = null,
+        omitCredentials: Boolean = false,
     ): JSONObject {
         // 酷狗校验 query 与 body 的 clienttime 必须一致；跨秒会导致 "err signature"，
         // 所以携带 clienttime/key 的 POST body 要把同一秒传进来。
         val now = (clienttime ?: (System.currentTimeMillis() / 1000L)).toString()
-        val session = sessionSnapshot ?: sessionRepository.session()
+        val session = if (omitCredentials) null else sessionSnapshot ?: sessionRepository.session()
         val requestDfid = customParams["dfid"]?.takeIf(String::isNotBlank) ?: device.dfid
         val baseParams = linkedMapOf<String, String>().apply {
             if (!clearDefaultParams) {
@@ -1658,7 +1676,7 @@ class KugouDirectClient(
             header("dfid", requestDfid)
             header("clienttime", params["clienttime"] ?: now)
             header("mid", device.mid)
-            buildCookie(session, requestDfid).takeIf(String::isNotBlank)?.let { header("Cookie", it) }
+            if (!omitCredentials) buildCookie(session, requestDfid).takeIf(String::isNotBlank)?.let { header("Cookie", it) }
             header("kg-rc", "1")
             header("kg-thash", "5d816a0")
             header("kg-rec", "1")
@@ -2313,17 +2331,11 @@ class KugouDirectClient(
                     durationMs = (word.groupValues[2].toLongOrNull() ?: 0L).coerceAtLeast(1L),
                 )
             }.toMutableList()
-            if (words.isEmpty()) {
-                val text = body.replace(Regex("<.*?>"), "").trim()
-                if (text.isNotBlank()) {
-                    words += buildFallbackWords(text, lineDuration)
-                }
-            }
-            if (words.isEmpty()) return@forEach
+            val estimated = words.isEmpty()
+            val text = if (estimated) body.replace(Regex("<.*?>"), "").trim() else words.joinToString("") { it.text }.trim()
+            if (text.isBlank()) return@forEach
             parsed += com.sona.music.model.LyricLine(
-                timeMs = lineStart + words.first().startOffsetMs.coerceAtMost(0L),
-                text = words.joinToString("") { it.text }.trim(),
-                words = words,
+                timeMs = lineStart, text = text, words = words, wordsEstimated = estimated,
             )
         }
 
@@ -2347,21 +2359,6 @@ class KugouDirectClient(
                 .fold(line) { current, secondary -> stripTrailingSecondaryText(current, secondary) }
             cleanLine.copy(translation = translated, romanization = romanized)
         }.filter { it.text.isNotBlank() }.sortedBy { it.timeMs }
-    }
-
-    private fun buildFallbackWords(text: String, durationMs: Long): List<com.sona.music.model.LyricWord> {
-        val chars = text.toList()
-        if (chars.isEmpty()) return emptyList()
-        val total = durationMs.coerceAtLeast(chars.size * 120L)
-        return chars.mapIndexed { index, char ->
-            val start = index * total / chars.size
-            val end = (index + 1) * total / chars.size
-            com.sona.music.model.LyricWord(
-                text = char.toString(),
-                startOffsetMs = start,
-                durationMs = (end - start).coerceAtLeast(1L),
-            )
-        }
     }
 
     private fun stripTrailingSecondaryText(

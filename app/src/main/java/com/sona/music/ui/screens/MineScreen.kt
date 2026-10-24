@@ -1,5 +1,9 @@
 package com.sona.music.ui.screens
 
+import com.sona.music.ui.components.nameActions
+import com.sona.music.ui.components.AccountProfileCard
+import androidx.compose.material.icons.rounded.Refresh
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -72,6 +76,7 @@ fun MineScreen(
     onSettings: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenPlaylist: (Playlist) -> Unit,
+    onRefresh: (() -> Unit)? = null,
 ) {
     var selectedPlaylistTab by rememberSaveable { mutableIntStateOf(0) }
     val specialPlaylists = playlists.filter {
@@ -97,6 +102,9 @@ fun MineScreen(
                     }
                 },
                 actions = {
+                    if (loggedIn && onRefresh != null) androidx.compose.material3.IconButton(onClick = onRefresh, enabled = !isLoading) {
+                        Icon(Icons.Rounded.Refresh, "刷新个人资料")
+                    }
                     androidx.compose.material3.IconButton(onClick = onSettings) {
                         Icon(Icons.Rounded.Settings, contentDescription = "设置")
                     }
@@ -170,6 +178,7 @@ fun MineScreen(
                 )
             }
         }
+        if (loggedIn) item { AccountProfileCard(account) }
         item { Spacer(Modifier.height(8.dp)) }
         if (loggedIn) {
             item {
@@ -299,7 +308,7 @@ private fun EmptyPlaylistTab(message: String) {
 @Composable
 private fun PlaylistRow(playlist: Playlist, onOpenPlaylist: (Playlist) -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().clickable { onOpenPlaylist(playlist) }
+        modifier = Modifier.fillMaxWidth().nameActions(playlist.title) { onOpenPlaylist(playlist) }
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

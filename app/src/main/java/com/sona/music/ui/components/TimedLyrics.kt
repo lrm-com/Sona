@@ -11,6 +11,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.text.TextLayoutResult
@@ -26,16 +27,20 @@ import com.sona.music.ui.state.TimedTextRange
 import com.sona.music.ui.state.longNoteEmphasis
 import com.sona.music.ui.state.lyricWordProgress
 import com.sona.music.ui.state.timedTextRanges
+import com.sona.music.ui.state.lyricSweepFeather
 import kotlinx.coroutines.isActive
 import kotlin.math.max
 import kotlin.math.min
 
 @Composable
-internal fun rememberLyricPosition(positionMs: Long, playing: Boolean): State<Long> {
-    val clock = remember { LyricPlaybackClock() }
-    val display = remember { mutableLongStateOf(positionMs) }
-    SideEffect { clock.update(positionMs, playing, System.nanoTime()); display.longValue = positionMs }
-    LaunchedEffect(playing) {
+internal fun rememberLyricPosition(positionMs: Long, playing: Boolean, timelineKey: Any? = Unit): State<Long> {
+    val clock = remember(timelineKey) { LyricPlaybackClock() }
+    val display = remember(timelineKey) { mutableLongStateOf(positionMs) }
+    SideEffect {
+        val now = System.nanoTime()
+        if (clock.update(positionMs, playing, now)) display.longValue = clock.positionAt(now)
+    }
+    LaunchedEffect(clock, playing) {
         if (playing) while (isActive) withInfiniteAnimationFrameNanos { display.longValue = clock.positionAt(System.nanoTime()) }
     }
     return display
@@ -105,17 +110,20 @@ internal fun TimedLyricParagraph(
                     if (amount <= 0f) continue
                     val full = amount >= rect.width - 0.01f
                     val edge = if (region.rtl) rect.right - amount else rect.left + amount
-                    val feather = 2.dp.toPx().coerceAtMost(rect.width / 3f)
+                    val feather = lyricSweepFeather(rect.width, amount, 1.dp.toPx())
                     val lift = 0.8.dp.toPx() * emphasis
                     withTransform({
                         translate(top = -lift)
                         scale(1f + 0.025f * emphasis, 1f + 0.025f * emphasis, pivot = rect.center)
                     }) {
                         clipRect(rect.left, rect.top, rect.right, rect.bottom) {
-                            if (full) drawText(measured, color = highlightColor)
-                            else drawText(measured, brush = Brush.linearGradient(
-                                if (region.rtl) listOf(Color.Transparent, highlightColor) else listOf(highlightColor, Color.Transparent),
-                                start = Offset(edge - feather, 0f), end = Offset(edge + feather, 0f)))
+                            val transparentHighlight = highlightColor.copy(alpha = 0f)
+                            val brush = if (full) SolidColor(highlightColor) else Brush.linearGradient(
+                                if (region.rtl) listOf(transparentHighlight, highlightColor) else listOf(highlightColor, transparentHighlight),
+                                start = Offset(edge - feather, 0f), end = Offset(edge + feather, 0f))
+                            // The layout's base text has alpha=.34. Brush drawing inherits it
+                            // unless explicitly overridden: that caused a snap at every word end.
+                            drawText(measured, brush = brush, alpha = 1f)
                         }
                     }
                 }

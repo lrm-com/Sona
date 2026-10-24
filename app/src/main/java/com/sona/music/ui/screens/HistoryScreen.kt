@@ -1,5 +1,9 @@
 package com.sona.music.ui.screens
 
+import com.sona.music.ui.state.LocalSongSelection
+import com.sona.music.ui.components.SongSelectionToolbar
+import com.sona.music.ui.components.SongSelectionEntry
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -43,7 +47,7 @@ fun HistoryScreen(
         contentPadding = PaddingValues(bottom = 20.dp),
     ) {
         item {
-            TopAppBar(
+            if (LocalSongSelection.current?.state?.active == true) SongSelectionToolbar() else TopAppBar(
                 title = { Text("播放历史", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
