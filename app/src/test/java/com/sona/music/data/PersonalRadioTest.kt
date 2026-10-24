@@ -105,4 +105,15 @@ class PersonalRadioTest {
         assertFalse(radio.state.value.busy)
         assertNotNull(radio.state.value.error)
     }
+    @Test fun feedbackArrivalDoesNotConsumeAnUncommittedCandidateAndRetryKeepsTheSelectedSong() = runTest {
+        val radio = PersonalRadio({ _, _ -> recommendations() }, { 7L }, scope = backgroundScope)
+        radio.preview(); radio.commit(radio.prepare()!!)
+        val chosen = radio.state.value.buffer[2]
+        val pending = radio.prepare(chosen.key)!!
+        runCurrent() // previous occurrence feedback returns during audio URL resolution
+        assertTrue(radio.state.value.buffer.any { it.key == chosen.key })
+        radio.fail(pending, "decoder failed")
+        assertEquals(chosen.song.id, radio.prepare()!!.track.song.id)
+    }
+
 }

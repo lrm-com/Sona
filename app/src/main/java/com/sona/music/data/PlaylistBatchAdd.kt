@@ -27,9 +27,9 @@ internal fun playlistBatches(songs: List<Song>, budget: Int = 4000): List<List<S
     var length = 0
     for (song in songs) {
         val payload = "${song.title}|${song.hash}|${song.albumId}|${song.mixSongId}"
-        val size = payload.toByteArray(Charsets.UTF_8).sumOf { byte ->
+        val size = payload.toByteArray(Charsets.UTF_8).fold(0) { total, byte ->
             val char = (byte.toInt() and 0xff).toChar()
-            if (char in 'a'..'z' || char in 'A'..'Z' || char in '0'..'9' || char in "-_.!~*'()") 1 else 3
+            total + if (char in 'a'..'z' || char in 'A'..'Z' || char in '0'..'9' || char in "-_.!~*'()") 1 else 3
         }
         if (current.isNotEmpty() && length + 1 + size > budget) {
             result += current.toList(); current = mutableListOf(); length = 0

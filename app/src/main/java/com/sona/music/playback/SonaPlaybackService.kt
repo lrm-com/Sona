@@ -421,7 +421,6 @@ class SonaPlaybackService : MediaSessionService() {
             radio.rejectCurrent(oldPosition)
         }
         val generation = ++playbackRequestId
-        _radioPlayback.value = true
         _playbackError.value = null
         radioJob = serviceScope.launch {
             var choice: RadioChoice? = null
@@ -440,7 +439,7 @@ class SonaPlaybackService : MediaSessionService() {
                 val settings = app.settingsRepository.settings.value
                 val cached = withContext(Dispatchers.IO) { findCachedAudio(this@SonaPlaybackService, song.id,
                     settings.audioQuality.apiValue, settings.audioEffect.apiValue) }
-                val resolved = cached?.let { ResolvedSongStream(offlineCacheUri(it.cacheKey), it.quality, it.effect) }
+                val resolved = cached?.let { ResolvedSongStream(offlineCacheUri(it.cacheKey), it.quality, effect = it.effect) }
                     ?: if (song.hash.isNotBlank()) app.kugouDirectClient.resolveSongUrl(song, settings.audioQuality.apiValue, settings.audioEffect.apiValue)
                     else song.streamUrl?.let { ResolvedSongStream(it, "auto") }
                 check(resolved != null) { "此候选暂时无法播放，请重试或选择另一首" }
@@ -454,6 +453,8 @@ class SonaPlaybackService : MediaSessionService() {
                 _durationMs.value = 0L
                 _positionMs.value = if (reload) oldPosition else 0L
                 _timelineSongId.value = song.id
+                _radioPlayback.value = true
+                _loadedSong.value = song
                 pendingRadio = pending
                 pendingRadioGeneration = generation
                 val artwork = song.artworkUrl?.takeIf(String::isNotBlank)?.let(Uri::parse)
@@ -772,13 +773,14 @@ class SonaPlaybackService : MediaSessionService() {
         }
 
         fun exitRadio(pause: Boolean = true) {
-            if (!_radioPlayback.value) return
+            val wasRadio = _radioPlayback.value
+            if (!wasRadio && activeService?.radioJob?.isActive != true && activeService?.pendingRadio == null) return
             activeService?.let {
                 it.playbackRequestId++
                 it.radioJob?.cancel()
                 it.pendingRadio = null
-                it.radio.leave(activePlayer?.currentPosition?.coerceAtLeast(0L) ?: 0L)
-                if (pause) activePlayer?.pause()
+                if (wasRadio) it.radio.leave(activePlayer?.currentPosition?.coerceAtLeast(0L) ?: 0L) else it.radio.deactivate()
+                if (pause && wasRadio) activePlayer?.pause()
             }
             _radioPlayback.value = false
         }
@@ -855,7 +857,9 @@ class SonaPlaybackService : MediaSessionService() {
         fun toggleRadio(): Boolean {
             val service = activeService ?: return false
             val player = activePlayer ?: return false
-            if (!_radioPlayback.value || !service.radio.state.value.canResume || service.radio.state.value.busy || player.playbackState == Player.STATE_ENDED) return false
+            if (!_radioPlayback.value || !service.radio.state.value.canResume || service.radio.state.value.busy ||
+                player.playbackState == Player.STATE_ENDED || player.playbackState == Player.STATE_IDLE ||
+                _playbackError.value != null || _timelineSongId.value != service.radio.state.value.current?.song?.id) return false
             return toggle()
         }
 

@@ -41,6 +41,7 @@ data class RadioState(
     val loading: Boolean = false,
     val error: String? = null,
     val rejected: String? = null,
+    val retryKey: String? = null,
 ) {
     val busy get() = loading || pending != null
     val display get() = if (active) current ?: preview else preview ?: current
@@ -121,7 +122,7 @@ class PersonalRadio(
                 if (!current(epoch, userId) || token != operation) return null
                 check(result.isNotEmpty()) { "暂时没有可播放的电台推荐" }
                 mutable.value = mutable.value.copy(preview = result.first(), buffer = result,
-                    history = if (previous.mode == mode) previous.history else emptyList(), loading = false, error = null)
+                    history = if (previous.mode == mode) previous.history else emptyList(), loading = false, error = null, retryKey = null)
                 persistMode(userId, mode)
                 result.first()
             }
@@ -202,16 +203,17 @@ class PersonalRadio(
         synchronized(lock) {
             val s = mutable.value
             if (s.busy || s.accountId != userId) return null
+            val wanted = selectedKey ?: s.retryKey.takeIf { !previous && !natural && !reload }
             val track = when {
                 reload -> s.current?.takeIf { s.canResume }
                 previous -> s.history.lastOrNull()
-                selectedKey != null -> (s.buffer + s.history + listOfNotNull(s.current)).firstOrNull { it.key == selectedKey }
+                wanted != null -> (s.buffer + s.history + listOfNotNull(s.current)).firstOrNull { it.key == wanted }
                 else -> s.buffer.firstOrNull { it.key != s.rejected }
             } ?: return null
             if (track.key == s.rejected) return null
             choice = RadioChoice(track, ++operation, previous || s.history.any { it.key == track.key }, reload)
             outgoing = s.current?.takeIf { s.active && !reload && it.key != track.key }
-            mutable.value = s.copy(pending = choice, error = null)
+            mutable.value = s.copy(pending = choice, error = null, retryKey = null)
         }
         outgoing?.let { report(it, "play", positionMs, natural) }
         return choice
@@ -234,20 +236,23 @@ class PersonalRadio(
         val forward = if (choice.fromHistory && old != null && old.key != s.rejected) listOf(old) else emptyList()
         val selected = if (choice.fromHistory || (!choice.reload && old?.key == choice.track.key))
             choice.track.copy(occurrence = ids.incrementAndGet()) else choice.track
-        mutable.value = s.copy(current = selected, preview = selected, active = true, pending = null, history = history,
+        mutable.value = s.copy(current = selected, preview = selected, active = true, pending = null, retryKey = null, history = history,
             buffer = (forward + s.buffer).filterNot { sameSong(it.song, selected.song) }.distinctBy { songIdentity(it.song) }, rejected = null)
         prefetch()
         true
     }
 
     fun fail(choice: RadioChoice, message: String) = synchronized(lock) {
-        if (isPending(choice)) mutable.value = mutable.value.copy(pending = null, error = message)
+        if (isPending(choice)) mutable.value = mutable.value.copy(pending = null, error = message, retryKey = choice.track.key)
     }
 
     private fun append(recommendations: List<RadioRecommendation>) {
         val s = mutable.value
         val excluded = listOfNotNull(s.current, s.pending?.track).map { songIdentity(it.song) }.toSet()
-        val next = (s.buffer + wrap(recommendations, s.epoch, s.mode)).filter { songIdentity(it.song) !in excluded }
+        // A feedback response can arrive while a stream is resolving. Keep the pending
+        // candidate in the existing buffer until commit; only dedupe the incoming additions.
+        val additions = wrap(recommendations, s.epoch, s.mode).filter { songIdentity(it.song) !in excluded }
+        val next = (s.buffer + additions).filter { songIdentity(it.song) !in rejectedSongs }
             .distinctBy { songIdentity(it.song) }.take(40)
         mutable.value = s.copy(buffer = next, preview = if (s.active) s.preview else next.firstOrNull() ?: s.preview)
     }
