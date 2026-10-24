@@ -218,26 +218,15 @@ class PlayerDeviceTest {
         compose.onNodeWithText("偏好音质").assertIsDisplayed()
         captureDeviceScreen("player-quality-sheet")
         compose.runOnIdle { assertTrue(fixture.sheet.visible); assertEquals(0f, fixture.sheet.offsetPx, 0.5f) }
-        // The real modal BackHandler must close its own sheet, not the player below it.
-        // Use the test automation channel, not app-UID Instrumentation key injection.
-        // The latter can throw INJECT_EVENTS for dialog windows on API 31. Still inject
-        // a real Back key and assert the actual modal BackHandler, never call onDismiss.
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val automation = instrumentation.uiAutomation
+        // Select and synchronize the actual dialog window, not an accessibility root
+        // (UiAutomation.rootInActiveWindow may remain null on API 30). Still send a real
+        // Back key and assert the modal handler, never call the dismissal callback directly.
+        androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.isRoot())
+            .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
+            .perform(androidx.test.espresso.action.ViewActions.pressKey(android.view.KeyEvent.KEYCODE_BACK))
         compose.waitUntil(5_000) {
-            val root = automation.rootInActiveWindow
-            val inApp = root?.packageName?.toString() == instrumentation.targetContext.packageName
-            root?.recycle()
-            inApp
+            compose.onAllNodesWithText("偏好音质").fetchSemanticsNodes().isEmpty()
         }
-        val down = android.os.SystemClock.uptimeMillis()
-        for (action in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP)) {
-            val event = android.view.KeyEvent(down, android.os.SystemClock.uptimeMillis(), action,
-                android.view.KeyEvent.KEYCODE_BACK, 0, 0, android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
-                android.view.KeyEvent.FLAG_FROM_SYSTEM, android.view.InputDevice.SOURCE_KEYBOARD)
-            assertTrue("Back key must be injected into the focused app window", automation.injectInputEvent(event, true))
-        }
-        compose.waitForIdle()
         compose.onNodeWithText("偏好音质").assertDoesNotExist()
         compose.runOnIdle { assertTrue(fixture.sheet.visible); assertEquals(0, fixture.toggles) }
     }
