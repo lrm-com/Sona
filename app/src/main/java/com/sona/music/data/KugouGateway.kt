@@ -617,7 +617,8 @@ class KugouDirectClient(
             svip = extractVipMembership(vip, "svip", "概念会员") ?: previous?.svip
                 ?: KugouVipMembership("svip", "概念会员"),
         )
-        sessionRepository.saveAccount(account)
+        // Fetch only. The active UI request commits this account snapshot after cancellation
+        // checks, so a slower canceled refresh cannot overwrite newer cached profile data.
 
         val playlistsResult = runCatching { requestUserPlaylists(session) }
             .onFailure { Log.w("SonaKugou", "user playlists failed", it) }

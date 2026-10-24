@@ -80,4 +80,18 @@ class NewEchoContractsTest {
         assertEquals("10597", json.getString("clientver")); assertFalse(json.has("token"))
         assertFalse(json.has("d_sec")); assertFalse(json.has("diff_sec"))
     }
+    @Test fun genuineKrcKeepsUnequalDurationsAndLinesWithoutTagsDoNotInventWordTiming() {
+        val (_, client) = fixture { error("parser test must not request the network") }
+        val parser = KugouDirectClient::class.java.getDeclaredMethod("parseKrc", String::class.java).apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val lines = parser.invoke(client, "[1000,1500]<200,300,0>你<500,900,0>好\n[3000,2000]没有逐字标签") as List<com.sona.music.model.LyricLine>
+        assertEquals(listOf(300L, 900L), lines[0].words.map { it.durationMs })
+        assertEquals(listOf(200L, 500L), lines[0].words.map { it.startOffsetMs })
+        assertEquals(1000L, lines[0].timeMs)
+        assertFalse(lines[0].wordsEstimated)
+        assertTrue(lines[1].wordsEstimated)
+        assertTrue(lines[1].words.isEmpty())
+        assertEquals("没有逐字标签", lines[1].text)
+    }
+
 }

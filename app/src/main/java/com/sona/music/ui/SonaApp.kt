@@ -418,6 +418,7 @@ fun SonaApp(
         val result = cancellableResult { kugouClient.loadUserLibrary() }
         val library = result.getOrNull()
         if (library != null) {
+            sessionRepository.saveAccount(library.account)
             account = library.account
             if (startedCollectionVersion == collectionVersion) {
                 userPlaylists = if (library.playlistsLoaded) library.playlists else cachedLibrary?.playlists.orEmpty()
