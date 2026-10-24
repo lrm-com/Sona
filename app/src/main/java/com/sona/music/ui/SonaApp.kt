@@ -108,11 +108,13 @@ import com.sona.music.data.ThemeColorSource
 import com.sona.music.model.LyricLine
 import com.sona.music.model.Playlist
 import com.sona.music.model.Song
+import com.sona.music.model.SongArtist
 import com.sona.music.playback.SonaPlaybackService
 import com.sona.music.ui.components.pageMotion
 import com.sona.music.ui.components.PlayerArtworkTheme
 import com.sona.music.ui.components.DetailArtworkTheme
 import com.sona.music.ui.components.PlayerSheetOverlay
+import com.sona.music.ui.components.ArtistAvatar
 import com.sona.music.ui.components.AlbumArtwork
 import com.sona.music.ui.components.AddToPlaylistSheet
 import com.sona.music.ui.components.LocalWavyProgress
@@ -185,14 +187,15 @@ fun SonaApp(
         mutableStateOf(restoredSongs.firstOrNull { it.id == restoredQueue.currentSongId })
     }
     val isPlaying by SonaPlaybackService.isPlaying.collectAsStateWithLifecycle()
-    val playbackPositionMs by SonaPlaybackService.positionMs.collectAsStateWithLifecycle()
+    val playbackPositionState = SonaPlaybackService.positionMs.collectAsStateWithLifecycle()
+    val playbackPositionMs by playbackPositionState
     val playbackDurationMs by SonaPlaybackService.durationMs.collectAsStateWithLifecycle()
     val timelineSongId by SonaPlaybackService.timelineSongId.collectAsStateWithLifecycle()
     val timelinePrepared by SonaPlaybackService.timelinePrepared.collectAsStateWithLifecycle()
     val timelineSeekable by SonaPlaybackService.timelineSeekable.collectAsStateWithLifecycle()
     val shownDurationMs = if (currentSong?.id == timelineSongId && playbackDurationMs > 0L) playbackDurationMs
         else metadataDurationMs(currentSong?.duration.orEmpty())
-    val shownPositionMs = seekState.position(currentSong?.id, timelineSongId, playbackPositionMs)
+    fun shownPositionMs() = seekState.position(currentSong?.id, timelineSongId, playbackPositionMs)
     val canSeek = currentSong?.id != timelineSongId || !timelinePrepared || timelineSeekable
     val playbackAudioInfo by SonaPlaybackService.audioInfo.collectAsStateWithLifecycle()
     val sleepTimerRemainingMs by SonaPlaybackService.sleepTimerRemainingMs.collectAsStateWithLifecycle()
@@ -459,13 +462,16 @@ fun SonaApp(
         }
     }
 
-    LaunchedEffect(timelineSongId, playbackPositionMs, playbackDurationMs, timelinePrepared, timelineSeekable) {
-        seekState.acknowledge(timelineSongId, playbackPositionMs, playbackDurationMs, timelinePrepared)
-        if (timelinePrepared && !timelineSeekable && seekState.pending(timelineSongId) != null) {
-            seekState.clear(timelineSongId)
-            snack("此音源不支持定位播放")
+    LaunchedEffect(artistChoiceSong?.id) {
+        val target = artistChoiceSong ?: return@LaunchedEffect
+        val artists = kugouClient.enrichArtistPortraits(target)
+        if (artistChoiceSong?.id == target.id && artists != artistChoiceSong?.artists) {
+            artistChoiceSong = requireNotNull(artistChoiceSong).copy(artists = artists)
         }
     }
+
+    ObservePlaybackSeek(seekState, timelineSongId, playbackDurationMs, timelinePrepared, timelineSeekable,
+        playbackPositionState, onUnsupported = { snack("此音源不支持定位播放") })
 
     fun seekSelectedSong(position: Long) {
         val song = currentSong ?: return
@@ -731,7 +737,7 @@ fun SonaApp(
     }
 
     fun openArtistName(song: Song, artist: String) {
-        openCollection(song.copy(artist = artist, artistId = song.artists.singleOrNull {
+        openCollection(song.copy(artist = artist, artistId = songArtistIdentities(song).singleOrNull {
             it.name.equals(artist, true) && it.id > 0
         }?.id ?: 0), OverlayScreen.ARTIST)
     }
@@ -821,7 +827,7 @@ fun SonaApp(
             bottomBar = {
                 if (showMini) Column(Modifier.onSizeChanged { bottomBarHeightPx.intValue = it.height }) {
                     currentSong?.let { song ->
-                        MiniPlayer(song, isPlaying, shownPositionMs, shownDurationMs,
+                        MiniPlayer(song, isPlaying, shownPositionMs(), shownDurationMs,
                             ::openPlayer, ::beginPlayerDragOpen, ::dragPlayerSheet, ::settlePlayerDragOpen,
                             ::togglePlayback, { showQueue = true })
                     }
@@ -971,7 +977,7 @@ fun SonaApp(
                         onMoreSong = { showSongActions(it, visiblePlaylistSongs) },
                         onPlayAll = { visiblePlaylistSongs.firstOrNull()?.let { song -> play(song, visiblePlaylistSongs, "${playlist.title}（歌单）") } },
                         onOpenSort = { showPlaylistSort = true },
-                        collectionVisible = !isOwnOrSystemPlaylist(playlist, sessionRepository.session()?.userId),
+                        collectionVisible = playlist.source == 1 && !isOwnOrSystemPlaylist(playlist, sessionRepository.session()?.userId),
                         collected = collectionConfirmed[collectionKey(playlist)] ?: (collectedPlaylist(playlist, userPlaylists, sessionRepository.session()?.userId) != null),
                         collectionBusy = collectionPending != null,
                         collectionKnown = (collectionsKnown && (targetPage.playlistDetails.snapshot.data != null || playlist.accountUserId > 0)) || !loggedIn,
@@ -1133,7 +1139,7 @@ fun SonaApp(
                         canSeek = canSeek,
                         song = sheetSong,
                         isPlaying = isPlaying,
-                        positionMs = shownPositionMs,
+                        positionMs = shownPositionMs(),
                         durationMs = shownDurationMs,
                         lyrics = lyrics,
                         lyricsLoading = lyricsLoading,
@@ -1171,8 +1177,9 @@ fun SonaApp(
                         onOpenArtist = {
                             openArtist(sheetSong)
                         },
-                        onOpenArtistName = { artist ->
-                            openArtistName(sheetSong, artist)
+                        onOpenArtistName = { artist -> openArtistName(sheetSong, artist) },
+                        onOpenArtistIdentity = { artist ->
+                            openCollection(sheetSong.copy(artist = artist.name, artistId = artist.id), OverlayScreen.ARTIST)
                         },
                         onOpenAlbum = {
                             openCollection(sheetSong, OverlayScreen.ALBUM)
@@ -1333,7 +1340,7 @@ fun SonaApp(
                         song = song,
                         onSelect = { artist ->
                             artistChoiceSong = null
-                            openArtistName(song, artist)
+                            openCollection(song.copy(artist = artist.name, artistId = artist.id), OverlayScreen.ARTIST)
                         },
                         onDismiss = { artistChoiceSong = null },
                     )
@@ -1466,10 +1473,10 @@ private fun splitArtistNames(value: String): List<String> =
 @Composable
 private fun ArtistChoiceSheet(
     song: Song,
-    onSelect: (String) -> Unit,
+    onSelect: (SongArtist) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val artists = songArtistIdentities(song).map { it.name }.ifEmpty { splitArtistNames(song.artist) }
+    val artists = songArtistIdentities(song)
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text("艺术家", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 4.dp))
         artists.forEach { artist ->
@@ -1480,9 +1487,9 @@ private fun ArtistChoiceSheet(
                     .padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AlbumArtwork(song.accent, Modifier.size(64.dp), artworkUrl = song.artworkUrl)
+                ArtistAvatar(artist.artworkUrl, Modifier.size(48.dp))
                 Text(
-                    artist,
+                    artist.name,
                     style = MaterialTheme.typography.titleLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

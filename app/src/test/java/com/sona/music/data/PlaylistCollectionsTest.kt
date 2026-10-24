@@ -28,7 +28,7 @@ class PlaylistCollectionsTest {
         assertEquals(8, add.getInt("list_create_userid"))
         assertEquals(201, CloudPlaylistProtocol.deleteBody(saved, 7).getInt("listid"))
         for (unsafe in listOf(public, saved.copy(accountUserId = 99), saved.copy(listCreateUserId = 7),
-            saved.copy(kind = PlaylistKind.LIKED), saved.copy(listId = ""))) {
+            saved.copy(kind = PlaylistKind.LIKED), saved.copy(kind = PlaylistKind.CREATED, listCreateUserId = 0), saved.copy(source = 2), saved.copy(listId = ""))) {
             assertTrue(runCatching { CloudPlaylistProtocol.deleteBody(unsafe, 7) }.isFailure)
         }
     }

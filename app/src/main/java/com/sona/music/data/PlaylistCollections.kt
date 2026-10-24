@@ -14,7 +14,8 @@ import org.json.JSONObject
 
 internal fun isOwnOrSystemPlaylist(playlist: Playlist, userId: Long?): Boolean =
     playlist.kind == PlaylistKind.LIKED ||
-        (userId != null && playlist.listCreateUserId == userId)
+        (userId != null && (playlist.listCreateUserId == userId ||
+            (playlist.accountUserId == userId && playlist.kind == PlaylistKind.CREATED)))
 
 /** Public collection IDs and account-local list IDs are different namespaces. */
 internal fun samePlaylistIdentity(a: Playlist, b: Playlist, userId: Long): Boolean {

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.flow.collect
 import kotlin.math.abs
 
 /** A selection is not an ExoPlayer instance. A cold/restored selection can be scrubbed silently. */
@@ -59,4 +60,26 @@ internal fun metadataDurationMs(value: String): Long {
         seconds = seconds * 60L + number
     }
     return seconds.takeIf { it in 1..Long.MAX_VALUE / 1000L }?.times(1000L) ?: 0L
+}
+
+/** Observe clock acknowledgements without making the app/navigation root recompose every tick. */
+@androidx.compose.runtime.Composable
+internal fun ObservePlaybackSeek(
+    state: PlaybackSeekState,
+    songId: String?,
+    durationMs: Long,
+    prepared: Boolean,
+    seekable: Boolean,
+    position: androidx.compose.runtime.State<Long>,
+    onUnsupported: () -> Unit,
+) {
+    val callback by androidx.compose.runtime.rememberUpdatedState(onUnsupported)
+    androidx.compose.runtime.LaunchedEffect(state, songId, durationMs, prepared, seekable) {
+        androidx.compose.runtime.snapshotFlow { state.pending(songId) to position.value }.collect { (pending, value) ->
+            if (prepared && !seekable && pending != null) {
+                state.clear(songId)
+                callback()
+            } else state.acknowledge(songId, value, durationMs, prepared)
+        }
+    }
 }

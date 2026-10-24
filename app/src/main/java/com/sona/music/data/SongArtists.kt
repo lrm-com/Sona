@@ -27,7 +27,7 @@ internal object SongArtists {
         for (source in sources) {
             val id = number(source, "author_id", "AuthorId", "singer_id", "singerid")
             val name = text(source, "author_name", "AuthorName", "SingerName", "singername", "singer")
-            if (id > 0 && name.isNotBlank()) return listOf(SongArtist(id, name))
+            if (id > 0 && name.isNotBlank()) return listOf(SongArtist(id, name, text(source, "avatar", "Avatar", "sizable_avatar", "singer_img", "imgurl", "pic", "artworkUrl").takeIf { it.isNotBlank() }))
         }
         return emptyList()
     }

@@ -153,6 +153,7 @@ import com.sona.music.data.songArtistIdentities
 import com.sona.music.data.SonaSettings
 import com.sona.music.model.LyricLine
 import com.sona.music.model.Song
+import com.sona.music.model.SongArtist
 import com.sona.music.playback.PlaybackAudioInfo
 import com.sona.music.ui.components.ArtistAvatar
 import com.sona.music.ui.components.AlbumArtwork
@@ -224,6 +225,7 @@ fun PlayerScreen(
     onSheetDragCancel: () -> Unit = {},
     uiState: PlayerUiState = rememberPlayerUiState(),
     canSeek: Boolean = true,
+    onOpenArtistIdentity: ((SongArtist) -> Unit)? = null,
 ) {
     val pagerState = uiState.pager
     SideEffect { uiState.lyrics.trackChanged(song.id) }
@@ -284,6 +286,7 @@ fun PlayerScreen(
                 onOpenEffectSettings = { showEffectSettings = true },
                 onOpenQualitySettings = { showQualitySettings = true },
                 onOpenArtist = onOpenArtist,
+                onOpenArtistIdentity = onOpenArtistIdentity,
                 onOpenArtistName = onOpenArtistName,
                 onOpenAlbum = onOpenAlbum,
                 onUpdateSettings = onUpdateSettings,
@@ -379,6 +382,7 @@ private fun PlayerContentPager(
     onOpenLyricSettings: () -> Unit,
     onOpenEffectSettings: () -> Unit,
     onOpenArtist: () -> Unit,
+    onOpenArtistIdentity: ((SongArtist) -> Unit)?,
     onOpenArtistName: (String) -> Unit,
     onOpenAlbum: () -> Unit,
     onUpdateSettings: ((SonaSettings) -> SonaSettings) -> Unit,
@@ -395,6 +399,7 @@ private fun PlayerContentPager(
                 onOpenEffectSettings = onOpenEffectSettings,
                 onOpenQualitySettings = onOpenQualitySettings,
                 onOpenArtist = onOpenArtist,
+                onOpenArtistIdentity = onOpenArtistIdentity,
                 onOpenArtistName = onOpenArtistName,
                 onOpenAlbum = onOpenAlbum,
                 topInset = topInset,
@@ -534,7 +539,7 @@ private fun NowPlayingPage(
                     .fillMaxWidth()
                     .padding(top = 4.dp)
                     .clickable {
-                        if (artists.size == 1) onOpenArtist() else onOpenArtistName(artists.first())
+                        onOpenArtist()
                     }
                     .basicMarquee(),
             )
@@ -563,13 +568,14 @@ private fun SongDetailPage(
     onOpenEffectSettings: () -> Unit,
     onOpenQualitySettings: () -> Unit,
     onOpenArtist: () -> Unit,
+    onOpenArtistIdentity: ((SongArtist) -> Unit)?,
     onOpenArtistName: (String) -> Unit,
     onOpenAlbum: () -> Unit,
     topInset: androidx.compose.ui.unit.Dp,
     bottomInset: androidx.compose.ui.unit.Dp,
 ) {
     val immersive = settings.immersivePlayer
-    val artists = songArtistIdentities(song).map { it.name }.ifEmpty { splitArtistNames(song.artist) }
+    val artists = songArtistIdentities(song).ifEmpty { listOf(SongArtist(song.artistId, song.artist.ifBlank { "未知歌手" })) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -667,19 +673,20 @@ private fun SongDetailPage(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
-                            if (artists.size == 1) onOpenArtist() else onOpenArtistName(artist)
+                            if (onOpenArtistIdentity != null) onOpenArtistIdentity(artist)
+                            else if (artists.size == 1) onOpenArtist() else onOpenArtistName(artist.name)
                         }
                         .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ArtistAvatar(song.artists.firstOrNull { it.name.equals(artist, true) }?.artworkUrl, Modifier.size(48.dp))
+                    ArtistAvatar(artist.artworkUrl, Modifier.size(48.dp))
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text(
                             if (artists.size > 1) "艺术家 ${index + 1}" else "歌曲艺人",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            artist,
+                            artist.name,
                             color = MaterialTheme.colorScheme.onSurface,
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,

@@ -48,4 +48,13 @@ class ArtistMetadataTest {
         cache.invalidate(9)
         assertNull(cache.get(9)); assertEquals(3, calls)
     }
+    @Test fun sameNameCollaboratorsRemainDifferentPeople() = runTest {
+        val input = song.copy(artists = listOf(SongArtist(1, "同名"), SongArtist(2, "同名")))
+        val output = completeArtistPortraits(input, { error("already identified") }, {
+            KugouArtistDetail(artworkUrl = "person-$it.jpg")
+        })
+        assertEquals(listOf(1L, 2L), output.map { it.id })
+        assertEquals(listOf("person-1.jpg", "person-2.jpg"), output.map { it.artworkUrl })
+    }
+
 }
