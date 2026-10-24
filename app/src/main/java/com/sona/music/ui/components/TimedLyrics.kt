@@ -106,8 +106,9 @@ internal fun TimedLyricParagraph(
                     val full = amount >= rect.width - 0.01f
                     val edge = if (region.rtl) rect.right - amount else rect.left + amount
                     val feather = 2.dp.toPx().coerceAtMost(rect.width / 3f)
+                    val lift = 0.8.dp.toPx() * emphasis
                     withTransform({
-                        translate(top = -0.8.dp.toPx() * emphasis)
+                        translate(top = -lift)
                         scale(1f + 0.025f * emphasis, 1f + 0.025f * emphasis, pivot = rect.center)
                     }) {
                         clipRect(rect.left, rect.top, rect.right, rect.bottom) {

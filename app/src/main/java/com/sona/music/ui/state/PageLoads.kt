@@ -29,6 +29,11 @@ internal fun PageLoadEffects(
     DisposableEffect(page.id, accountEpoch) {
         onDispose { page.cancelRequests() }
     }
+    LaunchedEffect(page.id, accountEpoch, page.playlistDetails.revision) {
+        if (page.screen == OverlayScreen.PLAYLIST) {
+            page.playlistDetails.load { client.playlistCollectionMetadata(requireNotNull(page.playlist)) }
+        }
+    }
     LaunchedEffect(page.id, accountEpoch, page.artist.revision) {
         if (page.screen == OverlayScreen.ARTIST) {
             page.artist.load { client.resolveArtist(requireNotNull(page.seedSong)) }

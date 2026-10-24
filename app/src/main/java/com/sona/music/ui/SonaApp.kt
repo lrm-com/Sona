@@ -381,7 +381,10 @@ fun SonaApp(
             account = library.account
             if (startedCollectionVersion == collectionVersion) {
                 userPlaylists = if (library.playlistsLoaded) library.playlists else cachedLibrary?.playlists.orEmpty()
-                if (library.playlistsLoaded) collectionsKnown = true
+                if (library.playlistsLoaded) {
+                    collectionsKnown = true
+                    if (collectionPending == null) collectionConfirmed = emptyMap()
+                }
             }
             historySongs = if (library.historyLoaded) library.historySongs else cachedLibrary?.historySongs.orEmpty()
             historyCount = historySongs.size
@@ -697,7 +700,12 @@ fun SonaApp(
                 // confirmed membership and never invite a duplicate submission in that case.
                 val refreshed = cancellableResult { kugouClient.userPlaylistCollections(userId) }
                 if (epoch != accountEpoch) return@launch
-                refreshed.onSuccess { userPlaylists = it }
+                refreshed.onSuccess {
+                    userPlaylists = it
+                    if ((collectedPlaylist(metadata, it, userId) != null) == !remove) {
+                        collectionConfirmed = collectionConfirmed - key
+                    }
+                }
                 val snapshot = userPlaylists
                 val history = historySongs
                 withContext(Dispatchers.IO) { offlineContentRepository.saveUserLibrary(userId, snapshot, history) }
@@ -836,7 +844,7 @@ fun SonaApp(
             onDispose { if (!navigation.contains(targetPage)) pageStateHolder.removeState(targetPage.id) }
         }
         val targetOverlay = targetPage.screen
-        val selectedPlaylist = targetPage.playlist
+        val selectedPlaylist = targetPage.playlistDetails.snapshot.data ?: targetPage.playlist
         val collectionSeedSong = targetPage.seedSong
         val songLoad = targetPage.songs.snapshot
         val playlistSongs = songLoad.data.orEmpty()
@@ -957,7 +965,7 @@ fun SonaApp(
                         currentSongId = currentSong?.id,
                         searchQuery = playlistSearchQuery,
                         onSearchQueryChange = { targetPage.filter = it },
-                        onRetry = { targetPage.songs.invalidate() },
+                        onRetry = { targetPage.refresh(); if (loggedIn) userLibraryReloadKey++ },
                         onBack = ::navigateBack,
                         onPlaySong = { play(it, visiblePlaylistSongs, "${playlist.title}（歌单）") },
                         onMoreSong = { showSongActions(it, visiblePlaylistSongs) },
@@ -966,7 +974,7 @@ fun SonaApp(
                         collectionVisible = !isOwnOrSystemPlaylist(playlist, sessionRepository.session()?.userId),
                         collected = collectionConfirmed[collectionKey(playlist)] ?: (collectedPlaylist(playlist, userPlaylists, sessionRepository.session()?.userId) != null),
                         collectionBusy = collectionPending != null,
-                        collectionKnown = collectionsKnown || !loggedIn,
+                        collectionKnown = (collectionsKnown && (targetPage.playlistDetails.snapshot.data != null || playlist.accountUserId > 0)) || !loggedIn,
                         onCollection = { requestPlaylistCollection(playlist) },
                     )
                 }
@@ -1365,7 +1373,7 @@ private fun PageModalTheme(playerSong: Song?, page: PageEntry, content: @Composa
             page.seedSong?.artworkUrl ?: page.songs.snapshot.data?.firstOrNull { !it.artworkUrl.isNullOrBlank() }?.artworkUrl,
             content,
         )
-        page.screen == OverlayScreen.PLAYLIST -> DetailArtworkTheme(page.playlist?.artworkUrl, content)
+        page.screen == OverlayScreen.PLAYLIST -> DetailArtworkTheme((page.playlistDetails.snapshot.data ?: page.playlist)?.artworkUrl, content)
         else -> content()
     }
 }

@@ -33,6 +33,7 @@ internal class PageEntry(
     val albums = RetainedLoad<List<Song>>()
     val artist = RetainedLoad<Song>()
     val artistDetail = RetainedLoad<KugouArtistDetail?>()
+    val playlistDetails = RetainedLoad<Playlist>()
     val search = SearchPageState()
     var filter by mutableStateOf("")
     var collectionTab by mutableStateOf(CollectionTab.SONGS)
@@ -44,6 +45,7 @@ internal class PageEntry(
     fun retry() {
         if (artist.snapshot.data == null) artist.invalidate()
         if (artistDetail.snapshot.data == null) artistDetail.invalidate()
+        if (playlistDetails.snapshot.data == null) playlistDetails.invalidate()
         if (screen == OverlayScreen.ARTIST && collectionTab == CollectionTab.ALBUMS) albums.invalidate()
         else songs.invalidate()
     }
@@ -52,6 +54,7 @@ internal class PageEntry(
         songs.invalidate()
         albums.invalidate()
         artistDetail.invalidate()
+        playlistDetails.invalidate()
         if (artist.snapshot.data == null) artist.invalidate()
     }
 
@@ -60,6 +63,7 @@ internal class PageEntry(
         albums.cancelActive()
         artist.cancelActive()
         artistDetail.cancelActive()
+        playlistDetails.cancelActive()
         search.cancelRequests()
     }
 
@@ -68,6 +72,7 @@ internal class PageEntry(
         albums.invalidate(clear = true)
         artist.invalidate(clear = true)
         artistDetail.invalidate(clear = true)
+        playlistDetails.invalidate(clear = true)
         search.clear()
     }
 

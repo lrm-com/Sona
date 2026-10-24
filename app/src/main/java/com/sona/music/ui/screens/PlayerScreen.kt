@@ -156,7 +156,6 @@ import com.sona.music.model.Song
 import com.sona.music.playback.PlaybackAudioInfo
 import com.sona.music.ui.components.ArtistAvatar
 import com.sona.music.ui.components.AlbumArtwork
-import android.os.Build
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.platform.LocalDensity

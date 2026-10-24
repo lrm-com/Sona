@@ -1907,7 +1907,8 @@ class KugouDirectClient(
             title = title,
             subtitle = firstString(record, "intro", "description", "recommend_reason", "publishtime").ifBlank { "酷狗推荐歌单" },
             songCount = firstLong(record, "songcount", "song_count", "count").toInt(),
-            kind = com.sona.music.model.PlaylistKind.CREATED,
+            kind = if (record.optInt("is_def") in 1..2 || record.optInt("is_default") == 1)
+                com.sona.music.model.PlaylistKind.LIKED else com.sona.music.model.PlaylistKind.CREATED,
             accent = paletteColor(id),
             artworkUrl = normalizeCover(cover),
             description = firstString(record, "intro", "description", "recommend_reason", "special_desc", "desc"),
