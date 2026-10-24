@@ -20,7 +20,7 @@ class OfflineContentRepository(context: Context) {
     fun loadUserLibrary(userId: Long): CachedUserLibrary? =
         readObject(fileFor("library", userId.toString()))?.let { root ->
             CachedUserLibrary(
-                playlists = root.optJSONArray("playlists").toPlaylists(),
+                playlists = root.optJSONArray("playlists").toPlaylists().map { it.copy(accountUserId = userId) },
                 historySongs = root.optJSONArray("historySongs").toSongs(),
             )
         }
@@ -147,6 +147,7 @@ class OfflineContentRepository(context: Context) {
         .put("listCreateUserId", playlist.listCreateUserId)
         .put("listCreateListId", playlist.listCreateListId)
         .put("source", playlist.source)
+        .put("accountUserId", playlist.accountUserId)
 
     private fun playlistFromJson(item: JSONObject): Playlist? {
         val id = item.optString("id").takeIf(String::isNotBlank) ?: return null
@@ -174,6 +175,7 @@ class OfflineContentRepository(context: Context) {
             listCreateUserId = item.optLong("listCreateUserId"),
             listCreateListId = item.optLong("listCreateListId"),
             source = item.optInt("source", 1),
+            accountUserId = item.optLong("accountUserId"),
         )
     }
 

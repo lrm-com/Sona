@@ -105,7 +105,9 @@ fun DetailListView(
     Box(modifier.fillMaxSize().background(background)) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().navigationBarsPadding().testTag("detail-list"),
+            modifier = Modifier.fillMaxSize().navigationBarsPadding()
+                .softEdges(top = if (listState.canScrollBackward) 12.dp else 0.dp,
+                    bottom = if (listState.canScrollForward) 20.dp else 0.dp).testTag("detail-list"),
         ) {
             header?.let { content ->
                 item(key = "detail-header") { content() }

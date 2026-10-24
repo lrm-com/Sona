@@ -1,0 +1,72 @@
+package com.sona.music.ui.screens
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
+import com.sona.music.model.Playlist
+import com.sona.music.model.PlaylistKind
+import com.sona.music.model.Song
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [30, 31, 36])
+class CompactDetailLayoutTest {
+    @get:Rule val compose = createComposeRule()
+    private val songs = List(60) { Song("$it", "歌曲 $it", "艺术家", "专辑", "3:00", 0) }
+
+    @Test fun artistSearchIsOnDemandAndClosingItKeepsTheFilterWithoutPinningAnotherRow() {
+        val query = mutableStateOf("")
+        compose.setContent {
+            MaterialTheme { Box(Modifier.size(360.dp, 700.dp)) {
+                SongCollectionScreen(SongCollectionKind.ARTIST, songs.first(), songs, false, null,
+                    searchQuery = query.value, onSearchQueryChange = { query.value = it },
+                    onBack = {}, onPlaySong = {}, onMoreSong = {}, onPlayAll = {})
+            } }
+        }
+        compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        compose.onNodeWithContentDescription("页内搜索").performClick()
+        compose.onNodeWithTag("detail-search-input").performTextInput("保留关键词")
+        compose.onNodeWithContentDescription("收起页内搜索").performClick()
+        compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        compose.runOnIdle { assertEquals("保留关键词", query.value) }
+        repeat(3) { compose.onNodeWithTag("detail-list").performTouchInput { swipeUp() } }
+        val bar = compose.onNodeWithTag("detail-top-bar").fetchSemanticsNode().boundsInRoot
+        val body = compose.onNodeWithTag("detail-list").fetchSemanticsNode().boundsInRoot
+        val categoryHeight = with(compose.density) { 48.dp.toPx() }
+        assertEquals("Only the category row remains between title and list", categoryHeight, body.top - bar.bottom, 2f)
+        compose.onNodeWithContentDescription("页内搜索").performClick()
+        compose.onNodeWithTag("detail-search-input").assertTextContains("保留关键词")
+    }
+
+    @Test fun playlistCollectionUpdatesInPlaceAndIsAvailableFromTheCollapsedMenu() {
+        val collected = mutableStateOf(false)
+        var writes = 0
+        compose.setContent {
+            MaterialTheme { Box(Modifier.size(360.dp, 700.dp)) {
+                PlaylistDetailScreen(Playlist("public", "歌单", "", 60, PlaylistKind.CREATED, 0), songs,
+                    false, null, sortLabel = "添加时间", onRetry = {}, onBack = {}, onPlaySong = {}, onMoreSong = {},
+                    onPlayAll = {}, onOpenSort = {}, collectionVisible = true, collected = collected.value,
+                    onCollection = { collected.value = !collected.value; writes++ })
+            } }
+        }
+        compose.onNodeWithText("收藏歌单").performClick()
+        compose.onNodeWithText("已收藏").assertIsDisplayed()
+        repeat(3) { compose.onNodeWithTag("detail-list").performTouchInput { swipeUp() } }
+        val bar = compose.onNodeWithTag("detail-top-bar").fetchSemanticsNode().boundsInRoot
+        val body = compose.onNodeWithTag("detail-list").fetchSemanticsNode().boundsInRoot
+        assertEquals("No pinned search/column row", bar.bottom, body.top, 2f)
+        compose.onNodeWithContentDescription("更多详情操作").performClick()
+        compose.onNodeWithText("取消收藏歌单").performClick()
+        compose.runOnIdle { assertEquals(2, writes); assertFalse(collected.value) }
+    }
+}

@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -38,6 +39,9 @@ import java.time.ZoneId
 import com.sona.music.model.Playlist
 import com.sona.music.model.PlaylistKind
 import com.sona.music.model.Song
+import com.sona.music.ui.components.SharedDetailHeaderLayout
+import com.sona.music.ui.components.rememberSharedHeaderState
+import com.sona.music.ui.components.DetailOverflowMenu
 import com.sona.music.ui.components.DetailListView
 import com.sona.music.ui.components.DetailTopBar
 import com.sona.music.ui.components.ExpandableText
@@ -65,8 +69,20 @@ fun PlaylistDetailScreen(
     onMoreSong: (Song) -> Unit,
     onPlayAll: () -> Unit,
     onOpenSort: () -> Unit,
+    collectionVisible: Boolean = false,
+    collected: Boolean = false,
+    collectionBusy: Boolean = false,
+    collectionKnown: Boolean = true,
+    onCollection: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
+    val sharedHeader = rememberSharedHeaderState()
+    val collectionLabel = when {
+        collectionBusy -> "正在同步收藏…"
+        !collectionKnown -> "检查收藏状态"
+        collected -> "已收藏"
+        else -> "收藏歌单"
+    }
     DetailArtworkTheme(playlist.artworkUrl) {
         val background = MaterialTheme.colorScheme.background
         val isDefaultFavorite = playlist.title.contains("默认收藏")
@@ -76,100 +92,54 @@ fun PlaylistDetailScreen(
             isLiked -> Icons.Rounded.Favorite
             else -> Icons.Rounded.MusicNote
         }
-        Box(Modifier.fillMaxSize().background(background)) {
-            DetailListView(
-                songs = songs,
-                isLoading = isLoading,
-                isLoadingMore = isLoadingMore,
-                hasMore = hasMore,
-                error = error,
-                onRetry = onRetry,
-                content = {
-                    SongListItems(
-                        songs = songs,
-                        onClick = { index -> onPlaySong(songs[index]) },
-                        onMore = onMoreSong,
-                        showAlbumColumn = false,
-                        showDuration = false,
-                        highlightIndex = it,
-                    )
-                },
-                modifier = Modifier.fillMaxSize(),
-                listState = listState,
-                currentSongId = currentSongId,
-                emptyText = "这个歌单暂时没有可显示的歌曲",
-                showAlbumColumn = false,
-                showDuration = false,
-                header = {
-                    Column(Modifier.fillMaxWidth()) {
-                        ImmersiveCoverHeader(
-                            fallbackIcon = fallbackIcon,
-                            listState = listState,
-                        ) {
-                            Text(
-                                playlist.title,
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = Color.White,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (playlist.creatorName.isNotBlank()) {
-                                Text(
-                                    playlist.creatorName,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = Color.White.copy(alpha = 0.86f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            FlowRow(
-                                modifier = Modifier.padding(top = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                playlist.tags.take(4).forEach { tag ->
-                                    DetailPill(tag)
-                                }
-                                if (playlist.playCount > 0) DetailPill("${compactCount(playlist.playCount)} 播放")
-                                if (playlist.collectCount > 0) DetailPill("${compactCount(playlist.collectCount)} 收藏")
-                            }
-                            Box(Modifier.padding(top = 10.dp)) {
-                                Button(
-                                    onClick = onPlayAll,
-                                    enabled = songs.isNotEmpty(),
-                                ) {
-                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                                    Text("播放")
-                                }
-                            }
+        SharedDetailHeaderLayout(
+            state = sharedHeader,
+            header = { height, progress ->
+                ImmersiveCoverHeader(fallbackIcon = fallbackIcon, collapseProgress = progress, headerHeight = height) {
+                    Text(playlist.title, style = MaterialTheme.typography.headlineSmall, color = Color.White,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (playlist.creatorName.isNotBlank()) Text(playlist.creatorName,
+                        style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.86f),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        playlist.tags.take(4).forEach { DetailPill(it) }
+                        if (playlist.playCount > 0) DetailPill("${compactCount(playlist.playCount)} 播放")
+                        if (playlist.collectCount > 0) DetailPill("${compactCount(playlist.collectCount)} 收藏")
+                    }
+                    FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Button(onClick = onPlayAll, enabled = songs.isNotEmpty()) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                            Text("播放")
                         }
-                        PlaylistInfoBlock(playlist = playlist, songs = songs)
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("歌曲", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                            TextButton(onClick = onOpenSort) {
-                                Icon(Icons.Rounded.Sort, contentDescription = null)
-                                Text(sortLabel)
-                            }
+                        if (collectionVisible) TextButton(onClick = onCollection, enabled = !collectionBusy) {
+                            Icon(if (collected) Icons.Rounded.Star else Icons.Rounded.StarBorder, contentDescription = null)
+                            Text(collectionLabel)
                         }
                     }
-                },
-                stickyTop = {
-                    SongListSearchField(
-                        query = searchQuery,
-                        onQueryChange = onSearchQueryChange,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                        placeholder = "在歌单中搜索",
-                    )
-                },
-            )
-            DetailTopBar(
-                listState = listState,
-                title = playlist.title,
-                onBack = onBack,
-                actions = { IconButton(onClick = onRetry) { Icon(Icons.Rounded.Refresh, "刷新歌单") } },
+                }
+            },
+            chrome = {},
+            topBar = { progress ->
+                DetailTopBar(listState, playlist.title, onBack, collapseProgress = progress,
+                    searchQuery = searchQuery, onSearchQueryChange = onSearchQueryChange,
+                    searchPlaceholder = "在歌单中搜索",
+                    actions = {
+                        DetailOverflowMenu(onRetry, onOpenSort, "排序 · $sortLabel",
+                            extraLabel = if (collectionVisible) { if (collected) "取消收藏歌单" else collectionLabel } else null,
+                            extraEnabled = !collectionBusy, onExtra = onCollection)
+                    })
+            },
+        ) {
+            DetailListView(
+                songs = songs, isLoading = isLoading, isLoadingMore = isLoadingMore, hasMore = hasMore,
+                error = error, onRetry = onRetry,
+                content = { SongListItems(songs, { index -> onPlaySong(songs[index]) }, onMoreSong,
+                    showAlbumColumn = false, showDuration = false, highlightIndex = it) },
+                modifier = Modifier.fillMaxSize(), listState = listState, currentSongId = currentSongId,
+                emptyText = "这个歌单暂时没有可显示的歌曲",
+                showColumnHeader = false, showAlbumColumn = false, showDuration = false,
+                headerCollapsed = sharedHeader.fraction > 0f, onBackToTop = sharedHeader::expand,
+                header = { PlaylistInfoBlock(playlist, songs) },
             )
         }
     }

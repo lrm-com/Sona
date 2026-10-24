@@ -42,4 +42,10 @@ class SongArtistsTest {
         assertEquals(artists, SongArtists.read(JSONObject(record.toString())))
         assertTrue(SongArtists.read(JSONObject("""{"artistId":6743}""")).isEmpty())
     }
+    @Test
+    fun readsPortraitFieldCaseUsedBySearchAndHomeMetadata() {
+        val json = JSONObject("""{"Singers":[{"AuthorId":9,"AuthorName":"艺人","Avatar":"https://example/artist.jpg"}]}""")
+        assertEquals("https://example/artist.jpg", SongArtists.read(json).single().artworkUrl)
+    }
+
 }

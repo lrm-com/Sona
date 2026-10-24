@@ -149,11 +149,27 @@ import com.sona.music.data.AudioEffectMode
 import com.sona.music.data.AudioQuality
 import com.sona.music.data.canGenerateFromOriginal
 import com.sona.music.data.PlaybackMode
+import com.sona.music.data.songArtistIdentities
 import com.sona.music.data.SonaSettings
 import com.sona.music.model.LyricLine
 import com.sona.music.model.Song
 import com.sona.music.playback.PlaybackAudioInfo
+import com.sona.music.ui.components.ArtistAvatar
 import com.sona.music.ui.components.AlbumArtwork
+import android.os.Build
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.RenderEffect
+import androidx.compose.ui.graphics.TileMode
+import com.sona.music.ui.components.TimedLyricParagraph
+import com.sona.music.ui.components.rememberLyricPosition
+import com.sona.music.ui.components.rememberPlayerResumed
+import com.sona.music.ui.components.rememberPlayerMotionEnabled
+import com.sona.music.ui.state.lyricDepth
+import com.sona.music.ui.state.lyricGapRemaining
+import com.sona.music.ui.components.softEdges
 import com.sona.music.ui.components.PlayerArtworkTheme
 import com.sona.music.ui.state.PlayerUiState
 import com.sona.music.ui.state.PlayerLyricsState
@@ -208,6 +224,7 @@ fun PlayerScreen(
     onSheetDragEnd: (Float) -> Unit = {},
     onSheetDragCancel: () -> Unit = {},
     uiState: PlayerUiState = rememberPlayerUiState(),
+    canSeek: Boolean = true,
 ) {
     val pagerState = uiState.pager
     SideEffect { uiState.lyrics.trackChanged(song.id) }
@@ -217,6 +234,7 @@ fun PlayerScreen(
     var showSleepTimer by remember { mutableStateOf(false) }
 
     PlayerKeepScreenOn(settings.keepScreenOn, foreground)
+    val resumed = rememberPlayerResumed()
     val canDrag = gesturesEnabled && !showLyricSettings && !showQualitySettings && !showEffectSettings && !showSleepTimer
     val nestedDismiss = rememberPlayerDismissConnection(canDrag, sheetOffset, onSheetDrag, onSheetDragEnd)
     val dragModifier = Modifier.draggable(
@@ -248,6 +266,7 @@ fun PlayerScreen(
             }
             PlayerContentPager(
                 uiState = uiState,
+                lyricClockRunning = isPlaying && foreground && resumed && pagerState.currentPage == 2,
                 pagerState = pagerState,
                 song = song,
                 lyrics = lyrics,
@@ -273,13 +292,14 @@ fun PlayerScreen(
             )
             when {
                 !fullControlsVisible -> Unit
-                immersive -> CoreTransport(song, isPlaying, positionMs, durationMs, onTogglePlaying, onSeek, onPrevious, onNext)
+                immersive -> CoreTransport(song, isPlaying, positionMs, durationMs, onTogglePlaying, onSeek, onPrevious, onNext, canSeek)
                 else -> FullControls(
                     song = song, isPlaying = isPlaying, positionMs = positionMs, durationMs = durationMs,
                     onToggle = onTogglePlaying, onSeek = onSeek, onPrevious = onPrevious, onNext = onNext,
                     onQueue = onQueue, playbackMode = settings.playbackMode, onCyclePlaybackMode = onCyclePlaybackMode,
                     onOpenQuality = { showQualitySettings = true }, onOpenSleepTimer = { showSleepTimer = true },
                     onOpenSongInfo = onOpenSongActions,
+                    canSeek = canSeek,
                 )
             }
         }
@@ -341,6 +361,7 @@ fun PlayerScreen(
 @Composable
 private fun PlayerContentPager(
     uiState: PlayerUiState,
+    lyricClockRunning: Boolean,
     pagerState: PagerState,
     song: Song,
     lyrics: List<LyricLine>,
@@ -391,6 +412,7 @@ private fun PlayerContentPager(
             )
             else -> LyricsPage(
                 state = uiState.lyrics,
+                isPlaying = lyricClockRunning,
                 settings = settings,
                 lyrics = lyrics,
                 positionMs = positionMs,
@@ -472,7 +494,7 @@ private fun NowPlayingPage(
     topInset: androidx.compose.ui.unit.Dp,
     bottomInset: androidx.compose.ui.unit.Dp,
 ) {
-    val artists = splitArtistNames(song.artist)
+    val artists = songArtistIdentities(song).map { it.name }.ifEmpty { splitArtistNames(song.artist) }
     Column(
         Modifier.fillMaxSize().then(dragModifier)
             .padding(top = topInset, bottom = bottomInset).padding(horizontal = 16.dp),
@@ -548,11 +570,13 @@ private fun SongDetailPage(
     bottomInset: androidx.compose.ui.unit.Dp,
 ) {
     val immersive = settings.immersivePlayer
-    val artists = splitArtistNames(song.artist)
+    val artists = songArtistIdentities(song).map { it.name }.ifEmpty { splitArtistNames(song.artist) }
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(top = topInset, bottom = bottomInset)
+            .softEdges(top = if (scrollState.canScrollBackward) 20.dp else 0.dp,
+                bottom = if (scrollState.canScrollForward) 28.dp else 0.dp)
             .verticalScroll(scrollState)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -649,8 +673,7 @@ private fun SongDetailPage(
                         .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AlbumArtwork(0xFF555158, Modifier.size(48.dp), iconScale = 0.46f,
-                        artworkUrl = song.artists.firstOrNull { it.name.equals(artist, true) }?.artworkUrl)
+                    ArtistAvatar(song.artists.firstOrNull { it.name.equals(artist, true) }?.artworkUrl, Modifier.size(48.dp))
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text(
                             if (artists.size > 1) "艺术家 ${index + 1}" else "歌曲艺人",
@@ -740,9 +763,23 @@ internal fun LyricsPage(
     onUpdateSettings: ((SonaSettings) -> SonaSettings) -> Unit,
     onSeek: (Long) -> Unit,
     state: PlayerLyricsState = rememberPlayerLyricsState(),
+    isPlaying: Boolean = false,
 ) {
     val activeIndex = lyrics.indexOfLast { it.timeMs <= positionMs }.coerceAtLeast(0)
     val listState = state.list
+    val framePosition = rememberLyricPosition(positionMs, isPlaying)
+    val motion = rememberPlayerMotionEnabled() && settings.lyricAnimationMode == LyricAnimationMode.AUTO
+    val density = LocalDensity.current
+    val blurEffects: List<RenderEffect?> = remember(density.density) {
+        if (Build.VERSION.SDK_INT >= 31) listOf(null) + (1..4).map { step ->
+            val radius = with(density) { (step * 0.45f).dp.toPx() }
+            BlurEffect(radius, radius, TileMode.Decal)
+        } else List(5) { null }
+    }
+    val viewportHeight by remember(listState) { derivedStateOf { listState.layoutInfo.viewportSize.height } }
+    val activeHeight by remember(listState, activeIndex) { derivedStateOf {
+        listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == activeIndex }?.size ?: 0
+    } }
     val hasTranslation = lyrics.any { !it.translation.isNullOrBlank() }
     val hasRomanization = lyrics.any { !it.romanization.isNullOrBlank() }
     val showTranslation = settings.showTranslationLyrics
@@ -767,12 +804,17 @@ internal fun LyricsPage(
             state.followPlayback = true
         }
     }
-    LaunchedEffect(activeIndex, lyrics, state.followPlayback, listState.layoutInfo.viewportSize.height) {
+    LaunchedEffect(activeIndex, lyrics, state.followPlayback, viewportHeight) {
         if (state.followPlayback && !userDragging && lyrics.isNotEmpty() && activeIndex in lyrics.indices) {
-            val centerOffset = -(listState.layoutInfo.viewportSize.height / 3)
+            val target = (viewportHeight * 0.38f - activeHeight / 2f).coerceAtLeast(0f)
+            val centerOffset = -target.roundToInt()
             programmaticScroll = true
             try {
-                listState.animateScrollToItem(activeIndex, centerOffset)
+                val visible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == activeIndex }
+                if (!motion) listState.scrollToItem(activeIndex, centerOffset)
+                else if (visible != null) listState.animateScrollBy(visible.offset - target,
+                    animationSpec = spring(dampingRatio = 0.95f, stiffness = 180f))
+                else listState.animateScrollToItem(activeIndex, centerOffset)
             } finally {
                 programmaticScroll = false
             }
@@ -780,18 +822,10 @@ internal fun LyricsPage(
     }
 
     Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth().testTag("player-lyrics")
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    val edge = (32.dp.toPx() / size.height.coerceAtLeast(1f)).coerceAtMost(0.25f)
-                    drawRect(
-                        Brush.verticalGradient(0f to Color.Transparent, edge to Color.White,
-                            (1f - edge) to Color.White, 1f to Color.Transparent),
-                        blendMode = BlendMode.DstIn,
-                    )
-                },
+            modifier = Modifier.fillMaxSize().testTag("player-lyrics")
+                .softEdges(top = 24.dp, bottom = 32.dp, blur = settings.lyricBlur && motion && state.followPlayback),
             state = listState,
             contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 24.dp, bottom = 32.dp),
             horizontalAlignment = if (settings.lyricCentered) Alignment.CenterHorizontally else Alignment.Start,
@@ -819,21 +853,9 @@ internal fun LyricsPage(
             }
             itemsIndexed(lyrics) { index, line ->
                 val active = index == activeIndex
-                val distance = kotlin.math.abs(index - activeIndex)
-                val distantScale = if (settings.lyricDistant && !active) {
-                    (1f - distance.coerceAtMost(6) * 0.025f).coerceAtLeast(0.84f)
-                } else 1f
-                val animatedColor by animateColorAsState(
-                    targetValue = MaterialTheme.colorScheme.onBackground.copy(
-                        alpha = when {
-                            active -> 1f
-                            settings.lyricFade -> 0.26f
-                            else -> 0.42f
-                        },
-                    ),
-                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                    label = "lyricColor",
-                )
+                val animatedColor = MaterialTheme.colorScheme.onBackground
+                val focusAmount by animateFloatAsState(if (active) 1f else 0f,
+                    animationSpec = tween(if (motion) 220 else 0), label = "lyricFocus")
                 val tapBackground by animateColorAsState(
                     targetValue = if (index == tappedIndex) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f) else Color.Transparent,
                     animationSpec = tween(180),
@@ -843,7 +865,6 @@ internal fun LyricsPage(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (settings.lyricBlur && !active) Modifier.blur(0.8.dp) else Modifier)
                         .clip(RoundedCornerShape(8.dp))
                         .background(tapBackground)
                         .clickable {
@@ -855,8 +876,16 @@ internal fun LyricsPage(
                         .padding(horizontal = 10.dp, vertical = 3.dp)
                         .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
                         .graphicsLayer {
-                            scaleX = distantScale
-                            scaleY = distantScale
+                            val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+                            val height = listState.layoutInfo.viewportSize.height.toFloat().coerceAtLeast(1f)
+                            val distance = item?.let { kotlin.math.abs(it.offset + it.size / 2f - height * 0.38f) / (height * 0.5f) } ?: 1f
+                            val depth = lyricDepth(distance, false, !state.followPlayback,
+                                settings.lyricFade, settings.lyricDistant, settings.lyricBlur && motion)
+                            alpha = depth.alpha + (1f - depth.alpha) * focusAmount
+                            val depthScale = depth.scale + (1f - depth.scale) * focusAmount
+                            scaleX = if (motion) depthScale else 1f
+                            scaleY = if (motion) depthScale else 1f
+                            renderEffect = blurEffects[if (active) 0 else (depth.blurStep * (1f - focusAmount)).roundToInt()]
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(
                                 if (settings.lyricCentered) 0.5f else 0f,
                                 0.5f,
@@ -869,9 +898,10 @@ internal fun LyricsPage(
                         settings.lyricAnimationMode == LyricAnimationMode.AUTO &&
                         line.words.isNotEmpty()
                     ) {
-                        TimedLyricText(
+                        TimedLyricParagraph(
                             line = line,
-                            positionMs = positionMs,
+                            position = { framePosition.value },
+                            emphasize = motion && state.followPlayback,
                             baseColor = animatedColor.copy(alpha = 0.34f),
                             highlightColor = highlightColor,
                             fontSize = settings.lyricFontSize,
@@ -920,6 +950,10 @@ internal fun LyricsPage(
                 }
             }
         }
+        if (state.followPlayback && lyricGapRemaining(lyrics, positionMs) != null) {
+            LyricGapIndicator(position = { framePosition.value }, modifier = Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 10.dp))
+        }
+        } // Lyrics viewport: gap indicator overlays reserved space, never changes row geometry.
         LyricSourceRow(
             hasTranslation = hasTranslation,
             hasRomanization = hasRomanization,
@@ -969,89 +1003,16 @@ internal fun LyricSourceRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TimedLyricText(
-    line: LyricLine,
-    positionMs: Long,
-    baseColor: Color,
-    highlightColor: Color,
-    fontSize: Int,
-    fontWeight: Int,
-    centered: Boolean,
-) {
-    val segments = remember(line) { lyricDisplaySegments(line) }
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (centered) Arrangement.Center else Arrangement.Start,
-    ) {
-        segments.forEach { word ->
-            TimedLyricSegment(
-                word = word,
-                elapsedMs = positionMs - line.timeMs,
-                baseColor = baseColor,
-                highlightColor = highlightColor,
-                fontSize = fontSize,
-                fontWeight = fontWeight,
-            )
-        }
-    }
-}
-
-@Composable
-private fun TimedLyricSegment(
-    word: com.sona.music.model.LyricWord,
-    elapsedMs: Long,
-    baseColor: Color,
-    highlightColor: Color,
-    fontSize: Int,
-    fontWeight: Int,
-) {
-    val targetProgress = ((elapsedMs - word.startOffsetMs).toFloat() / word.durationMs.coerceAtLeast(1L))
-        .coerceIn(0f, 1f)
-    val progress by animateFloatAsState(
-        targetValue = targetProgress,
-        animationSpec = tween(durationMillis = 70, easing = LinearEasing),
-        label = "lyricWordProgress",
-    )
-    Box {
-        Text(
-            text = word.text,
-            color = baseColor,
-            fontSize = fontSize.sp,
-            lineHeight = (fontSize + 4).sp,
-            fontWeight = FontWeight(fontWeight),
-            softWrap = false,
-            maxLines = 1,
-        )
-        if (progress > 0f) {
-            Text(
-                text = word.text,
-                color = highlightColor,
-                fontSize = fontSize.sp,
-                lineHeight = (fontSize + 4).sp,
-                fontWeight = FontWeight(fontWeight),
-                softWrap = false,
-                maxLines = 1,
-                modifier = Modifier.drawWithContent {
-                    clipRect(right = size.width * progress) {
-                        this@drawWithContent.drawContent()
-                    }
-                },
-            )
-        }
-    }
-}
-
-private fun lyricDisplaySegments(line: LyricLine): List<com.sona.music.model.LyricWord> {
-    if (line.words.isEmpty()) return emptyList()
-    val merged = line.words.joinToString(separator = "") { it.text }
-    if (merged == line.text || line.text.none { it.isWhitespace() }) return line.words
-    return line.words.mapIndexed { index, word ->
-        if (index == line.words.lastIndex || word.text.lastOrNull()?.isWhitespace() == true) {
-            word
-        } else {
-            word.copy(text = "${word.text} ")
+private fun LyricGapIndicator(position: () -> Long, modifier: Modifier = Modifier) {
+    val color = MaterialTheme.colorScheme.onSurface
+    androidx.compose.foundation.Canvas(modifier.size(width = 42.dp, height = 18.dp)
+        .semantics { contentDescription = "间奏" }) {
+        val phase = (position() % 1800L).toFloat() / 1800f
+        repeat(3) { dot ->
+            val strength = (0.5f + 0.5f * kotlin.math.sin((phase - dot / 3f) * 2f * kotlin.math.PI).toFloat())
+            drawCircle(color.copy(alpha = 0.25f + 0.55f * strength), radius = 2.dp.toPx(),
+                center = androidx.compose.ui.geometry.Offset((5 + dot * 12).dp.toPx(), size.height / 2f))
         }
     }
 }
@@ -1072,11 +1033,12 @@ private fun FullControls(
     onOpenQuality: () -> Unit,
     onOpenSleepTimer: () -> Unit,
     onOpenSongInfo: () -> Unit,
+    canSeek: Boolean,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth().testTag("player-controls").padding(horizontal = 22.dp, vertical = 8.dp),
     ) {
-        PlayerSeekControls(song, isPlaying, positionMs, durationMs, onSeek)
+        PlayerSeekControls(song, isPlaying, positionMs, durationMs, onSeek, canSeek)
         MainTransport(isPlaying, onToggle, onPrevious, onNext)
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1099,7 +1061,7 @@ private fun FullControls(
 
 /** One native seek component for normal AND immersive modes. */
 @Composable
-private fun PlayerSeekControls(song: Song, isPlaying: Boolean, positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit) {
+internal fun PlayerSeekControls(song: Song, isPlaying: Boolean, positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit, canSeek: Boolean = true) {
     var seekPositionMs by remember(song.id) { mutableFloatStateOf(0f) }
     var isSeeking by remember(song.id) { mutableStateOf(false) }
     val knownDurationMs = durationMs.coerceAtLeast(0L)
@@ -1111,7 +1073,7 @@ private fun PlayerSeekControls(song: Song, isPlaying: Boolean, positionMs: Long,
     val useWavyProgress = LocalWavyProgress.current && knownDurationMs > 0L
     PlayerProgressSlider(
         value = progressFraction,
-        enabled = knownDurationMs > 0L,
+        enabled = canSeek && knownDurationMs > 0L,
         wavy = useWavyProgress,
         playing = isPlaying,
         onValueChange = { fraction ->
@@ -1153,7 +1115,7 @@ internal fun PlayerProgressSlider(
         onValueChangeFinished = onValueChangeFinished,
         interactionSource = interactionSource,
         thumb = {
-            Box(Modifier.size(width = 6.dp, height = 24.dp).clip(RoundedCornerShape(2.dp)).background(activeColor))
+            Box(Modifier.size(width = 4.dp, height = 24.dp).clip(RoundedCornerShape(percent = 50)).background(activeColor))
         },
         track = { sliderState ->
             PlaybackWaveTrack(
@@ -1193,11 +1155,12 @@ private fun CoreTransport(
     onSeek: (Long) -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
+    canSeek: Boolean,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth().testTag("player-controls").padding(horizontal = 22.dp, vertical = 8.dp),
     ) {
-        PlayerSeekControls(song, isPlaying, positionMs, durationMs, onSeek)
+        PlayerSeekControls(song, isPlaying, positionMs, durationMs, onSeek, canSeek)
         MainTransport(isPlaying, onToggle, onPrevious, onNext)
     }
 }

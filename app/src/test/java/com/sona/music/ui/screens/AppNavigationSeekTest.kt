@@ -1,0 +1,77 @@
+package com.sona.music.ui.screens
+
+import android.content.Context
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.test.core.app.ApplicationProvider
+import com.sona.music.data.*
+import com.sona.music.model.Song
+import com.sona.music.playback.SonaPlaybackService
+import com.sona.music.ui.SonaApp
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Real SonaApp wiring; all remote requests are intercepted, never sent to a user account. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [30, 31, 36])
+class AppNavigationSeekTest {
+    @get:Rule val compose = createComposeRule()
+    private fun mount() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val settings = SettingsRepository(context)
+        settings.update { it.copy(themeMode = ThemeMode.DARK) }
+        val session = SessionRepository(context).also { it.clearSession() }
+        val queue = PlaybackQueueRepository(context)
+        queue.save(listOf(Song("restored", "冷启动定位测试", "艺人", "专辑", "03:00", 0)), "restored")
+        SonaPlaybackService.stop()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("fixture")
+                .body("{\"status\":1,\"data\":[]}".toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        val client = KugouDirectClient(session, http)
+        val offline = OfflineContentRepository(context)
+        compose.setContent { SonaApp(settings, session, client, queue, offline) }
+    }
+
+    @Test fun restoredSongCanSeekSilentlyBeforeAnyPlayerExistsAndKeepsItAcrossSheetReopen() {
+        mount()
+        compose.onNodeWithTag("mini-player").assertIsDisplayed()
+        compose.onNodeWithText("冷启动定位测试").performClick()
+        val slider = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+        slider.assertIsEnabled().performSemanticsAction(SemanticsActions.SetProgress) { it(0.5f) }
+        compose.onNodeWithText("01:30").assertIsDisplayed()
+        compose.runOnIdle {
+            assertFalse(SonaPlaybackService.isPlaying.value)
+            assertNull(SonaPlaybackService.timelineSongId.value)
+        }
+        compose.onNodeWithContentDescription("下滑或点按收起播放页").performClick()
+        compose.onNodeWithText("冷启动定位测试").performClick()
+        compose.onNodeWithText("01:30").assertIsDisplayed()
+        compose.runOnIdle { assertFalse(SonaPlaybackService.isPlaying.value) }
+    }
+
+    @Test fun homeMineTransitionKeepsExactlyOnePersistentMiniPlayer() {
+        mount()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("我的").performClick()
+        compose.mainClock.advanceTimeBy(80)
+        compose.onAllNodesWithTag("mini-player").assertCountEquals(1)
+        compose.mainClock.advanceTimeBy(400)
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithText("我的").assertIsDisplayed()
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onAllNodesWithTag("mini-player").assertCountEquals(1)
+        compose.onNodeWithText("Sona").assertIsDisplayed()
+    }
+}

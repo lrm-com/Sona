@@ -57,7 +57,8 @@ internal fun rememberSharedHeaderState() = rememberSaveable(saver = SharedHeader
 /**
  * One physical cover and one offset above three independent lazy lists. Chrome is NOT a
  * series of stickyHeaders: it is a single measured column between cover and list. Thus
- * tabs, search and column headers cannot push one another away, even with no rows.
+ * only the compact category row is pinned. Search lives in the top bar; lists retain
+ * independent offsets without pinning extra search/column/tool rows.
  */
 @Composable
 internal fun SharedDetailHeaderLayout(
@@ -69,7 +70,7 @@ internal fun SharedDetailHeaderLayout(
 ) {
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).clipToBounds()) {
         val density = LocalDensity.current
-        val topBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp
+        val topBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 56.dp
         val headerHeight = minOf(440.dp, maxHeight * 0.58f).coerceAtLeast(topBarHeight + 64.dp)
         val limit = with(density) { (headerHeight - topBarHeight).toPx().coerceAtLeast(0f) }
         val decay = remember { exponentialDecay<Float>() }

@@ -66,8 +66,8 @@ fun SonaTheme(settings: SonaSettings, coverSeedColor: Int? = null, artworkSystem
 }
 
 @Composable
-private fun animateColorScheme(target: ColorScheme): ColorScheme {
-    val spec = tween<Color>(durationMillis = 350, easing = FastOutSlowInEasing)
+internal fun animateColorScheme(target: ColorScheme, durationMillis: Int = 350): ColorScheme {
+    val spec = tween<Color>(durationMillis = durationMillis, easing = FastOutSlowInEasing)
     @Composable
     fun color(value: Color) = animateColorAsState(value, animationSpec = spec).value
     return target.copy(

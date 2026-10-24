@@ -17,8 +17,8 @@ internal object SongArtists {
                     val name = text(base, "author_name", "AuthorName", "singername", "name", "singer")
                     val id = number(base, "author_id", "AuthorId", "singerid", "singer_id", "id")
                         .takeIf { it > 0 } ?: number(raw, "author_id", "id")
-                    if (name.isBlank()) null else SongArtist(id, name, text(base, "avatar", "sizable_avatar", "pic", "artworkUrl").ifBlank {
-                        text(raw, "avatar", "sizable_avatar", "pic", "artworkUrl")
+                    if (name.isBlank()) null else SongArtist(id, name, text(base, "avatar", "Avatar", "sizable_avatar", "singer_img", "imgurl", "pic", "artworkUrl").ifBlank {
+                        text(raw, "avatar", "Avatar", "sizable_avatar", "singer_img", "imgurl", "pic", "artworkUrl")
                     }.takeIf { it.isNotBlank() })
                 }.distinctBy { it.id to it.name }
                 if (artists.isNotEmpty()) return artists

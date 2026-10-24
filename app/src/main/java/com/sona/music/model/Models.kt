@@ -62,6 +62,8 @@ data class Playlist(
     val listCreateUserId: Long = 0,
     val listCreateListId: Long = 0,
     val source: Int = 1,
+    // Only user-library records carry an account-local list ID that is safe to mutate.
+    val accountUserId: Long = 0L,
 )
 
 data class UserProfile(

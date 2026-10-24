@@ -302,6 +302,7 @@ class SonaPlaybackService : MediaSessionService() {
         if (!url.isNullOrBlank()) {
             _playbackError.value = null
             val requestId = ++playbackRequestId
+            val songId = intent.getStringExtra(EXTRA_SONG_ID).orEmpty()
             val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
             val artist = intent.getStringExtra(EXTRA_ARTIST).orEmpty()
             val album = intent.getStringExtra(EXTRA_ALBUM).orEmpty()
@@ -351,6 +352,11 @@ class SonaPlaybackService : MediaSessionService() {
                     trackSelectionParameters = trackSelectionParameters.buildUpon()
                         .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
                         .build()
+                    _timelinePrepared.value = false
+                    _timelineSeekable.value = false
+                    _durationMs.value = 0L
+                    _positionMs.value = startPositionMs
+                    _timelineSongId.value = songId
                     setMediaItem(
                         MediaItem.Builder()
                             .setMediaId(cacheKey.orEmpty())
@@ -380,6 +386,9 @@ class SonaPlaybackService : MediaSessionService() {
         }
         runCatching { audioCache.release() }
         activePlayer = null
+        _timelineSongId.value = null
+        _timelinePrepared.value = false
+        _timelineSeekable.value = false
         if (activeService === this) activeService = null
         _isPlaying.value = false
         _positionMs.value = 0L
@@ -393,12 +402,15 @@ class SonaPlaybackService : MediaSessionService() {
     }
 
     private fun updateTimeline(player: Player) {
+        _timelineSeekable.value = player.isCurrentMediaItemSeekable
+        _timelinePrepared.value = player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_ENDED
         _positionMs.value = player.currentPosition.coerceAtLeast(0L)
         _bufferedPositionMs.value = player.bufferedPosition.coerceAtLeast(0L)
         _durationMs.value = player.duration.takeUnless { it == C.TIME_UNSET || it < 0L } ?: 0L
     }
 
     private suspend fun autoAdvance() {
+        val generation = playbackRequestId
         val queue = _queue.value
         val currentId = _currentSongId.value ?: return
         if (queue.isEmpty()) return
@@ -439,6 +451,7 @@ class SonaPlaybackService : MediaSessionService() {
             append(':').append(resolved.quality)
             append(':').append(resolved.effect.ifBlank { "original" })
         }
+        if (generation != playbackRequestId || _currentSongId.value != currentId || _queue.value.none { it.id == nextSong.id }) return
         _currentSongId.value = nextSong.id
         val artworkUri = nextSong.artworkUrl?.takeIf(String::isNotBlank)?.let(Uri::parse)
         val metadata = MediaMetadata.Builder()
@@ -455,6 +468,11 @@ class SonaPlaybackService : MediaSessionService() {
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
             .build()
+        _timelinePrepared.value = false
+        _timelineSeekable.value = false
+        _durationMs.value = 0L
+        _positionMs.value = 0L
+        _timelineSongId.value = nextSong.id
         player.setMediaItem(
             MediaItem.Builder()
                 .setMediaId(cacheKey)
@@ -583,6 +601,7 @@ class SonaPlaybackService : MediaSessionService() {
     }
 
     companion object {
+        const val EXTRA_SONG_ID = "com.sona.music.extra.SONG_ID"
         const val EXTRA_URL = "com.sona.music.extra.URL"
         const val EXTRA_TITLE = "com.sona.music.extra.TITLE"
         const val EXTRA_ARTIST = "com.sona.music.extra.ARTIST"
@@ -640,6 +659,13 @@ class SonaPlaybackService : MediaSessionService() {
         private val _playbackError = MutableStateFlow<String?>(null)
         val playbackError = _playbackError.asStateFlow()
 
+        private val _timelineSongId = MutableStateFlow<String?>(null)
+        val timelineSongId = _timelineSongId.asStateFlow()
+        private val _timelinePrepared = MutableStateFlow(false)
+        val timelinePrepared = _timelinePrepared.asStateFlow()
+        private val _timelineSeekable = MutableStateFlow(false)
+        val timelineSeekable = _timelineSeekable.asStateFlow()
+
         private val _positionMs = MutableStateFlow(0L)
         val positionMs = _positionMs.asStateFlow()
 
@@ -679,6 +705,15 @@ class SonaPlaybackService : MediaSessionService() {
             return true
         }
 
+        fun toggleSong(songId: String): Boolean = if (_timelineSongId.value == songId) toggle() else false
+
+        fun seekToSong(songId: String, positionMs: Long): Boolean {
+            val player = activePlayer?.takeIf { it.mediaItemCount > 0 } ?: return false
+            if (_timelineSongId.value != songId || (_timelinePrepared.value && !player.isCurrentMediaItemSeekable)) return false
+            player.seekTo(positionMs.coerceAtLeast(0L))
+            return true
+        }
+
         fun seekTo(positionMs: Long) {
             activePlayer?.seekTo(positionMs.coerceAtLeast(0L))
         }
@@ -691,6 +726,12 @@ class SonaPlaybackService : MediaSessionService() {
         }
 
         fun stop() {
+            activeService?.let { it.playbackRequestId++ }
+            _queue.value = emptyList()
+            _currentSongId.value = null
+            _timelineSongId.value = null
+            _timelinePrepared.value = false
+            _timelineSeekable.value = false
             activePlayer?.run {
                 stop()
                 clearMediaItems()

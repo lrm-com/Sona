@@ -31,3 +31,32 @@ internal fun PlayerKeepScreenOn(preference: Boolean, foreground: Boolean) {
         }
     }
 }
+
+/** Animations must stop when the window is backgrounded, even when audio keeps playing. */
+@Composable
+internal fun rememberPlayerResumed(): Boolean {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val resumed = androidx.compose.runtime.remember(lifecycle) {
+        androidx.compose.runtime.mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, _ ->
+            resumed.value = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    return resumed.value
+}
+
+@Composable
+internal fun rememberPlayerMotionEnabled(): Boolean {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val resumed = rememberPlayerResumed()
+    return androidx.compose.runtime.remember(context, resumed) {
+        val scale = android.provider.Settings.Global.getFloat(context.contentResolver,
+            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        val power = context.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+        scale > 0f && power?.isPowerSaveMode != true
+    }
+}

@@ -37,7 +37,10 @@ internal fun PageLoadEffects(
     val artist = page.artist.snapshot.data
     LaunchedEffect(page.id, accountEpoch, artist, page.artistDetail.revision) {
         if (page.screen == OverlayScreen.ARTIST && artist != null) {
-            page.artistDetail.load { client.loadArtistDetail(artist.artistId) }
+            page.artistDetail.load {
+                if (page.artistDetail.revision > 0) client.refreshArtistDetail(artist.artistId)
+                else client.loadArtistDetail(artist.artistId)
+            }
         }
     }
     LaunchedEffect(page.id, accountEpoch, artist, page.artistSort, page.songs.revision) {

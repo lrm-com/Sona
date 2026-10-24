@@ -13,6 +13,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import com.sona.music.ui.theme.animateColorScheme
 import com.sona.music.color.hct.Hct
 import androidx.palette.graphics.Palette
 import coil.imageLoader
@@ -29,6 +30,8 @@ internal data class DetailArtwork(
     val blurred: Bitmap? = null,
     val background: Color = Color(0xFF242326),
     val highlight: Color = Color(0xFFE4DDE0),
+    // Separate from the player's richer blurred backdrop; both derive from this page's cover.
+    val readingBackground: Color = Color(0xFF242326),
 )
 
 private val detailArtworkCache = object : LruCache<String, DetailArtwork>(16 * 1024 * 1024) {
@@ -70,7 +73,10 @@ fun DetailArtworkTheme(artworkUrl: String?, content: @Composable () -> Unit) {
                 val hct = Hct.fromInt(raw)
                 val background = Color(Hct.from(hct.hue, hct.chroma.coerceAtMost(32.0), hct.tone.coerceIn(22.0, 30.0)).toInt())
                 val highlight = Color(Hct.from(hct.hue, hct.chroma.coerceAtMost(24.0), 88.0).toInt())
-                DetailArtwork(source, blurDetailBitmap(small), background, highlight).also {
+                val readingSeed = Palette.from(small)
+                    .setRegion(small.width / 6, small.height * 2 / 3, small.width * 5 / 6, small.height)
+                    .clearFilters().generate().getDominantColor(raw)
+                DetailArtwork(source, blurDetailBitmap(small), background, highlight, detailReadingBackground(readingSeed)).also {
                     detailArtworkCache.put(artworkUrl, it)
                 }
             }
@@ -78,36 +84,10 @@ fun DetailArtworkTheme(artworkUrl: String?, content: @Composable () -> Unit) {
     }
     // produceState retains its old value until the new effect runs; never flash the previous cover.
     val artwork = if (loaded.first == artworkUrl) loaded.second else initial
-    val colors = darkColorScheme(
-        primary = artwork.highlight,
-        onPrimary = Color(0xFF272226),
-        primaryContainer = artwork.background,
-        onPrimaryContainer = Color.White,
-        secondaryContainer = artwork.background,
-        onSecondaryContainer = Color.White,
-        secondary = artwork.highlight,
-        onSecondary = Color(0xFF272226),
-        tertiary = artwork.highlight,
-        onTertiary = Color(0xFF272226),
-        tertiaryContainer = artwork.background,
-        onTertiaryContainer = Color.White,
-        surfaceTint = artwork.highlight,
-        background = artwork.background,
-        onBackground = Color.White,
-        surface = artwork.background,
-        onSurface = Color.White,
-        surfaceVariant = artwork.background,
-        onSurfaceVariant = Color(0xFFE0DCDD),
-        surfaceDim = artwork.background,
-        surfaceBright = artwork.background,
-        surfaceContainerLowest = artwork.background,
-        surfaceContainerLow = artwork.background,
-        surfaceContainer = artwork.background,
-        surfaceContainerHigh = artwork.background,
-        surfaceContainerHighest = artwork.background,
-        outline = Color.White.copy(alpha = 0.32f),
-        outlineVariant = Color.White.copy(alpha = 0.16f),
-    )
+    val target = remember(artwork.readingBackground, artwork.highlight) {
+        detailReadingScheme(artwork.readingBackground, artwork.highlight)
+    }
+    val colors = animateColorScheme(target, durationMillis = 180)
     CompositionLocalProvider(LocalDetailArtwork provides artwork, LocalContentColor provides Color.White) {
         MaterialTheme(colorScheme = colors, content = content)
     }

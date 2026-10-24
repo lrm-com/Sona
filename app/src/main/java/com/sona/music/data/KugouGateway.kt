@@ -681,28 +681,25 @@ class KugouDirectClient(
     }
 
     private fun requestUserPlaylists(session: KugouSession): List<com.sona.music.model.Playlist> {
-        val response = request(
-            baseUrl = "https://gateway.kugou.com",
-            path = "/v7/get_all_list",
-            customParams = mapOf(
-                "plat" to "1",
-                "userid" to session.userId.toString(),
-                "token" to session.token,
-            ),
-            signType = SignType.ANDROID,
-            method = "POST",
-            body = JSONObject()
-                .put("userid", session.userId)
-                .put("token", session.token)
-                .put("total_ver", 979)
-                .put("type", 2)
-                .put("page", 1)
-                .put("pagesize", 100)
-                .toString(),
-            headers = mapOf("x-router" to "cloudlist.service.kugou.com"),
-        )
-        return extractList(response).mapNotNull { mapUserPlaylist(it, session.userId) }
-            .distinctBy { it.id }
+        val all = linkedMapOf<String, com.sona.music.model.Playlist>()
+        var page = 1
+        do {
+            val response = request(
+                baseUrl = "https://gateway.kugou.com", path = "/v7/get_all_list",
+                customParams = mapOf("plat" to "1", "userid" to session.userId.toString(), "token" to session.token),
+                signType = SignType.ANDROID, method = "POST",
+                body = JSONObject().put("userid", session.userId).put("token", session.token)
+                    .put("total_ver", 979).put("type", 2).put("page", page).put("pagesize", 100).toString(),
+                headers = mapOf("x-router" to "cloudlist.service.kugou.com"), sessionSnapshot = session,
+            )
+            val records = extractList(response)
+            val oldSize = all.size
+            records.mapNotNull { mapUserPlaylist(it, session.userId) }.forEach { all[it.id] = it }
+            if (records.size < 100) break
+            check(all.size > oldSize && page < 100) { "收藏列表尚未加载完整，请稍后重试" }
+            page++
+        } while (true)
+        return all.values.toList()
     }
 
     private fun requestHistorySongs(session: KugouSession): List<com.sona.music.model.Song> {
@@ -1130,11 +1127,22 @@ class KugouDirectClient(
         return page.toLong() * pageSize < total
     }
 
+    private val artistMetadata = ArtistMetadataCache(::requestArtistDetail)
+
+    suspend fun enrichArtistPortraits(song: com.sona.music.model.Song): List<com.sona.music.model.SongArtist> =
+        completeArtistPortraits(song, ::resolveArtist, ::loadArtistDetail)
+
+    suspend fun loadArtistDetail(artistId: Long): KugouArtistDetail? = artistMetadata.get(artistId)
+
+    suspend fun refreshArtistDetail(artistId: Long): KugouArtistDetail? {
+        artistMetadata.invalidate(artistId)
+        return artistMetadata.get(artistId)
+    }
+
     /** 歌手详情（KuGouMusicApi `artist_detail.js` → POST /kmr/v3/author）。 */
-    suspend fun loadArtistDetail(artistId: Long): KugouArtistDetail? = withContext(Dispatchers.IO) {
+    private suspend fun requestArtistDetail(artistId: Long): KugouArtistDetail? = withContext(Dispatchers.IO) {
         if (artistId <= 0) return@withContext null
-        val response = runCatching {
-            request(
+        val response = request(
                 baseUrl = "https://gateway.kugou.com",
                 path = "/kmr/v3/author",
                 customParams = emptyMap(),
@@ -1143,11 +1151,6 @@ class KugouDirectClient(
                 body = JSONObject().put("author_id", artistId).toString(),
                 headers = mapOf("x-router" to "openapi.kugou.com", "kg-tid" to "36"),
             )
-        }.getOrElse { error ->
-            if (error is CancellationException) throw error
-            Log.w("SonaKugou", "artist detail endpoint failed", error)
-            return@withContext null
-        }
         val detail = extractFirstObject(response) ?: return@withContext null
         val intro = when (val longIntro = detail.opt("long_intro")) {
             is JSONArray -> (0 until longIntro.length()).mapNotNull { index ->
@@ -1464,6 +1467,62 @@ class KugouDirectClient(
         response.optInt("status", 0) == 1
     }
 
+    suspend fun userPlaylistCollections(expectedUserId: Long): List<com.sona.music.model.Playlist> = withContext(Dispatchers.IO) {
+        val session = requireCollectionSession(expectedUserId)
+        requestUserPlaylists(session)
+    }
+
+    private fun requireCollectionSession(expectedUserId: Long): KugouSession {
+        val session = sessionRepository.session() ?: error("请先登录酷狗账号")
+        check(session.userId == expectedUserId) { "账号已切换，请重试" }
+        return session
+    }
+
+    suspend fun collectPlaylist(playlist: com.sona.music.model.Playlist, expectedUserId: Long) = withContext(Dispatchers.IO) {
+        val session = requireCollectionSession(expectedUserId)
+        val body = CloudPlaylistProtocol.addBody(playlist, session.userId, session.token)
+        val result = request(
+            baseUrl = "https://gateway.kugou.com", path = "/cloudlist.service/v5/add_list",
+            customParams = emptyMap(), signType = SignType.ANDROID, method = "POST", body = body.toString(),
+            sessionSnapshot = session,
+        )
+        check(result.optInt("status", 0) == 1) { "收藏未被服务端确认，请稍后刷新重试" }
+    }
+
+    suspend fun uncollectPlaylist(record: com.sona.music.model.Playlist, expectedUserId: Long) = withContext(Dispatchers.IO) {
+        val session = requireCollectionSession(expectedUserId)
+        val plain = CloudPlaylistProtocol.deleteBody(record, session.userId)
+        val nonce = CloudPlaylistProtocol.nonce()
+        val now = System.currentTimeMillis() / 1000L
+        val result = request(
+            baseUrl = "https://gateway.kugou.com", path = "/v2/delete_list",
+            customParams = mapOf("clienttime" to now.toString(), "key" to signParamsKey(now),
+                "last_area" to "gztx", "last_time" to now.toString(),
+                "p" to CloudPlaylistProtocol.portrait(nonce, session.userId, session.token, LITE_RSA_PUBLIC_KEY)),
+            signType = SignType.ANDROID, method = "POST",
+            body = CloudPlaylistProtocol.encrypt(plain.toString(), nonce),
+            headers = mapOf("x-router" to "cloudlist.service.kugou.com", "Content-Type" to "application/x-www-form-urlencoded"),
+            clienttime = now, sessionSnapshot = session,
+            responseDecoder = { CloudPlaylistProtocol.decrypt(it, nonce) },
+        )
+        check(result.optInt("status", 0) == 1) { "取消收藏未被服务端确认" }
+    }
+
+    suspend fun playlistCollectionMetadata(playlist: com.sona.music.model.Playlist): com.sona.music.model.Playlist = withContext(Dispatchers.IO) {
+        if (playlist.accountUserId > 0) return@withContext playlist
+        val session = sessionRepository.session()
+        val id = playlist.listCreateGid.ifBlank { playlist.globalCollectionId }.ifBlank { playlist.id }
+        val result = request(
+            baseUrl = "https://gateway.kugou.com", path = "/v3/get_list_info", customParams = emptyMap(),
+            signType = SignType.ANDROID, method = "POST", headers = mapOf("x-router" to "pubsongs.kugou.com"),
+            body = JSONObject().put("data", JSONArray().put(JSONObject().put("global_collection_id", id)))
+                .put("userid", session?.userId ?: 0L).put("token", session?.token.orEmpty()).toString(),
+        )
+        val metadata = extractList(result).firstOrNull()?.let(::mapPlaylist) ?: error("未能获取歌单来源信息")
+        metadata.copy(artworkUrl = metadata.artworkUrl ?: playlist.artworkUrl,
+            listCreateGid = metadata.listCreateGid.ifBlank { id })
+    }
+
     private fun playlistTrackQueryId(playlist: com.sona.music.model.Playlist): String =
         playlist.listCreateGid.ifBlank { playlist.listId.ifBlank { playlist.id } }
 
@@ -1562,11 +1621,13 @@ class KugouDirectClient(
         clearDefaultParams: Boolean = false,
         allowBusinessError: Boolean = false,
         clienttime: Long? = null,
+        sessionSnapshot: KugouSession? = null,
+        responseDecoder: ((ByteArray) -> String)? = null,
     ): JSONObject {
         // 酷狗校验 query 与 body 的 clienttime 必须一致；跨秒会导致 "err signature"，
         // 所以携带 clienttime/key 的 POST body 要把同一秒传进来。
         val now = (clienttime ?: (System.currentTimeMillis() / 1000L)).toString()
-        val session = sessionRepository.session()
+        val session = sessionSnapshot ?: sessionRepository.session()
         val requestDfid = customParams["dfid"]?.takeIf(String::isNotBlank) ?: device.dfid
         val baseParams = linkedMapOf<String, String>().apply {
             if (!clearDefaultParams) {
@@ -1608,11 +1669,14 @@ class KugouDirectClient(
             when {
                 method == "GET" || method == "HEAD" -> null
                 body.isBlank() -> ByteArray(0).toRequestBody(null)
-                else -> body.toRequestBody(JSON_MEDIA_TYPE)
+                else -> body.toRequestBody(headers.entries.firstOrNull { it.key.equals("Content-Type", true) }?.value?.toMediaType() ?: JSON_MEDIA_TYPE)
             },
         ).build()
         client.newCall(request).execute().use { response ->
-            val text = response.body?.string().orEmpty()
+            val bytes = response.body?.bytes() ?: ByteArray(0)
+            // Cloud-list deletion returns encrypted binary, including encrypted business errors.
+            val raw = bytes.toString(Charsets.UTF_8)
+            val text = if (responseDecoder != null && !raw.trimStart().startsWith("{")) responseDecoder(bytes) else raw
             val parsed = runCatching { JSONObject(text) }.getOrNull()
             if (session != null && parsed != null && detectAuthExpired(parsed)) {
                 Log.w(
@@ -1909,6 +1973,7 @@ class KugouDirectClient(
             listCreateUserId = firstLong(record, "list_create_userid"),
             listCreateListId = firstLong(record, "list_create_listid"),
             source = source,
+            accountUserId = userId,
         )
     }
 

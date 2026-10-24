@@ -144,36 +144,21 @@ fun SongCollectionScreen(
                     }
                 },
                 chrome = {
-                    Column(Modifier.fillMaxWidth().background(background)) {
-                        SonaCategoryTabs(listOf("歌曲", "专辑"), tab.ordinal, { onTabChange(CollectionTab.entries[it]) })
-                        SongListSearchField(
-                            query = searchQuery,
-                            onQueryChange = onSearchQueryChange,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                            placeholder = if (showAlbums) "在专辑中搜索" else "在歌曲中搜索",
-                        )
-                        // Same height for both tabs. All three chrome rows are a single pinned group.
-                        Box(Modifier.fillMaxWidth().height(48.dp)) {
-                            if (showAlbums) {
-                                Row(Modifier.fillMaxSize().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("$albumCount 张专辑", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                                    IconButton(onClick = { onAlbumViewChange(if (albumView == AlbumView.GRID) AlbumView.LIST else AlbumView.GRID) }) {
-                                        Icon(if (albumView == AlbumView.GRID) Icons.Rounded.ViewList else Icons.Rounded.GridView,
-                                            contentDescription = if (albumView == AlbumView.GRID) "切换为专辑列表" else "切换为专辑网格")
-                                    }
-                                }
-                            } else {
-                                SongListColumnHeader(false, false, Modifier.align(Alignment.Center), background)
-                                Box(Modifier.align(Alignment.CenterEnd)) {
-                                    IconButton(onClick = { showSort = true }) { Icon(Icons.Rounded.Sort, "歌曲排序") }
-                                    DropdownMenu(expanded = showSort, onDismissRequest = { showSort = false }) {
-                                        ArtistSongSort.entries.forEach { sort ->
-                                            DropdownMenuItem(
-                                                text = { Text((if (sort == artistSort) "✓ " else "") + if (sort == ArtistSongSort.NEW) "最新" else "热门") },
-                                                onClick = { showSort = false; if (sort != artistSort) onArtistSortChange(sort) },
-                                            )
-                                        }
-                                    }
+                    Row(Modifier.fillMaxWidth().height(48.dp).background(background), verticalAlignment = Alignment.CenterVertically) {
+                        SonaCategoryTabs(listOf("歌曲", "专辑"), tab.ordinal, { onTabChange(CollectionTab.entries[it]) }, Modifier.weight(1f))
+                        if (showAlbums) {
+                            IconButton(onClick = { onAlbumViewChange(if (albumView == AlbumView.GRID) AlbumView.LIST else AlbumView.GRID) }) {
+                                Icon(if (albumView == AlbumView.GRID) Icons.Rounded.ViewList else Icons.Rounded.GridView,
+                                    contentDescription = if (albumView == AlbumView.GRID) "切换为专辑列表" else "切换为专辑网格")
+                            }
+                        } else Box {
+                            IconButton(onClick = { showSort = true }) { Icon(Icons.Rounded.Sort, "歌曲排序") }
+                            DropdownMenu(expanded = showSort, onDismissRequest = { showSort = false }) {
+                                ArtistSongSort.entries.forEach { sort ->
+                                    DropdownMenuItem(
+                                        text = { Text((if (sort == artistSort) "✓ " else "") + if (sort == ArtistSongSort.NEW) "最新" else "热门") },
+                                        onClick = { showSort = false; if (sort != artistSort) onArtistSortChange(sort) },
+                                    )
                                 }
                             }
                         }
@@ -181,7 +166,9 @@ fun SongCollectionScreen(
                 },
                 topBar = { progress ->
                     DetailTopBar(activeList, title, onBack, collapseProgress = progress,
-                        actions = { IconButton(onClick = onRefresh) { Icon(Icons.Rounded.Refresh, "刷新艺术家") } })
+                        searchQuery = searchQuery, onSearchQueryChange = onSearchQueryChange,
+                        searchPlaceholder = if (showAlbums) "在专辑中搜索" else "在歌曲中搜索",
+                        actions = { DetailOverflowMenu(onRefresh) })
                 },
                 content = rows,
             )
@@ -191,42 +178,43 @@ fun SongCollectionScreen(
                 ?: songs.firstOrNull { it.releaseDate.isNotBlank() && it.releaseDate != "0" }?.releaseDate.orEmpty()
             val description = seedSong.albumDescription.ifBlank { songs.firstOrNull { it.albumDescription.isNotBlank() }?.albumDescription.orEmpty() }
             val duration = totalDurationLabel(songs)
-            Box(Modifier.fillMaxSize().background(background)) {
+            SharedDetailHeaderLayout(
+                state = sharedHeader,
+                header = { height, progress ->
+                    ImmersiveCoverHeader(fallbackIcon = Icons.Rounded.Album, collapseProgress = progress, headerHeight = height) {
+                        CollectionTitle(title, albumArtist, songs.isNotEmpty(), onPlayAll)
+                    }
+                },
+                chrome = {},
+                topBar = { progress ->
+                    DetailTopBar(songsState, title, onBack, collapseProgress = progress,
+                        searchQuery = searchQuery, onSearchQueryChange = onSearchQueryChange,
+                        searchPlaceholder = "在专辑中搜索", actions = { DetailOverflowMenu(onRefresh) })
+                },
+            ) {
                 DetailListView(
                     songs, isLoading, isLoadingMore, hasMore, error,
                     content = { highlight ->
                         SongListItems(songs, { onPlaySong(songs[it]) }, onMoreSong,
                             showAlbumColumn = false, showDuration = false, highlightIndex = highlight)
                     },
-                    listState = songsState,
-                    currentSongId = currentSongId,
-                    onRetry = onRetry,
-                    showAlbumColumn = false,
-                    showDuration = false,
+                    listState = songsState, currentSongId = currentSongId, onRetry = onRetry,
+                    showColumnHeader = false, showAlbumColumn = false, showDuration = false,
+                    headerCollapsed = sharedHeader.fraction > 0f, onBackToTop = sharedHeader::expand,
                     header = {
-                        Column {
-                            ImmersiveCoverHeader(fallbackIcon = Icons.Rounded.Album, listState = songsState) {
-                                CollectionTitle(title, albumArtist, songs.isNotEmpty(), onPlayAll)
-                            }
-                            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                                Text("专辑信息", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
-                                AlbumInfoLine("歌曲数量", "$songCount 首")
-                                if (duration.isNotBlank()) AlbumInfoLine("总时长", duration)
-                                if (release.isNotBlank()) AlbumInfoLine("发行日期", release)
-                                if (description.isNotBlank()) {
-                                    Text("专辑介绍", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
-                                    ExpandableText(description, style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant, collapsedLines = 5, modifier = Modifier.fillMaxWidth())
-                                }
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                            Text("专辑信息", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
+                            AlbumInfoLine("歌曲数量", "$songCount 首")
+                            if (duration.isNotBlank()) AlbumInfoLine("总时长", duration)
+                            if (release.isNotBlank()) AlbumInfoLine("发行日期", release)
+                            if (description.isNotBlank()) {
+                                Text("专辑介绍", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+                                ExpandableText(description, style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant, collapsedLines = 5, modifier = Modifier.fillMaxWidth())
                             }
                         }
                     },
-                    stickyTop = {
-                        SongListSearchField(searchQuery, onSearchQueryChange, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-                    },
                 )
-                DetailTopBar(songsState, title, onBack,
-                    actions = { IconButton(onClick = onRefresh) { Icon(Icons.Rounded.Refresh, "刷新专辑") } })
             }
         }
     }
