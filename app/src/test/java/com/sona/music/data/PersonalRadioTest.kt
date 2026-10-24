@@ -116,4 +116,19 @@ class PersonalRadioTest {
         assertEquals(chosen.song.id, radio.prepare()!!.track.song.id)
     }
 
+    @Test fun failedPlaybackIsNotReportedAsAnAdvanceAndDislikeKeepsTheLastActuallyPlayedClock() = runTest {
+        val requests = mutableListOf<RadioRequest>()
+        val radio = PersonalRadio({ request, _ -> requests += request; recommendations() }, { 7L }, scope = backgroundScope)
+        radio.preview(); radio.commit(radio.prepare()!!)
+        val playing = radio.state.value.current!!
+        radio.notePosition(playing.song.id, 42_900)
+        val failed = radio.prepare(radio.state.value.buffer[1].key, positionMs = 42_900)!!
+        radio.fail(failed, "decoder")
+        runCurrent()
+        assertEquals(0, requests.count { it.track != null })
+        radio.rejectCurrent(0, failed.track.song.id)
+        runCurrent()
+        assertEquals(42L, requests.single { it.action == "garbage" }.playtimeSeconds)
+    }
+
 }

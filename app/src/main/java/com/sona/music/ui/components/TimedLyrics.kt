@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.text.TextLayoutResult
@@ -46,8 +47,8 @@ internal fun rememberLyricPosition(positionMs: Long, playing: Boolean, timelineK
     return display
 }
 
-private data class WordRegion(val rect: Rect, val rtl: Boolean)
-private data class LaidOutWord(val timing: TimedTextRange, val regions: List<WordRegion>)
+internal data class WordRegion(val rect: Rect, val rtl: Boolean)
+internal data class LaidOutWord(val timing: TimedTextRange, val regions: List<WordRegion>)
 
 private fun wordRegions(layout: TextLayoutResult, range: TimedTextRange): List<WordRegion> {
     val regions = mutableListOf<WordRegion>()
@@ -88,7 +89,7 @@ internal fun TimedLyricParagraph(
     var layout by remember(line, fontSize, fontWeight, centered) { mutableStateOf<TextLayoutResult?>(null) }
     val ranges = remember(line) { timedTextRanges(line) }
     val words = remember(layout, ranges) {
-        layout?.let { measured -> ranges.map { LaidOutWord(it, wordRegions(measured, it)) } }.orEmpty()
+        layout?.let { measured -> layoutTimedWords(measured, ranges) }.orEmpty()
     }
     Box(Modifier.fillMaxWidth()) {
         Text(line.text, color = if (ranges.isEmpty()) highlightColor else baseColor,
@@ -97,35 +98,43 @@ internal fun TimedLyricParagraph(
             modifier = Modifier.fillMaxWidth(), onTextLayout = { layout = it })
         Canvas(Modifier.matchParentSize()) {
             val measured = layout ?: return@Canvas
-            val elapsed = position() - line.timeMs
-            for (word in words) {
-                val progress = lyricWordProgress(word.timing.word, elapsed)
-                if (progress <= 0f) continue
-                var filled = word.regions.sumOf { it.rect.width.toDouble() }.toFloat() * progress
-                val emphasis = if (emphasize && progress < 1f) longNoteEmphasis(word.timing.word, progress) else 0f
-                for (region in word.regions) {
-                    val rect = region.rect
-                    val amount = filled.coerceIn(0f, rect.width)
-                    filled -= rect.width
-                    if (amount <= 0f) continue
-                    val full = amount >= rect.width - 0.01f
-                    val edge = if (region.rtl) rect.right - amount else rect.left + amount
-                    val feather = lyricSweepFeather(rect.width, amount, 1.dp.toPx())
-                    val lift = 0.8.dp.toPx() * emphasis
-                    withTransform({
-                        translate(top = -lift)
-                        scale(1f + 0.025f * emphasis, 1f + 0.025f * emphasis, pivot = rect.center)
-                    }) {
-                        clipRect(rect.left, rect.top, rect.right, rect.bottom) {
-                            val transparentHighlight = highlightColor.copy(alpha = 0f)
-                            val brush = if (full) SolidColor(highlightColor) else Brush.linearGradient(
-                                if (region.rtl) listOf(transparentHighlight, highlightColor) else listOf(highlightColor, transparentHighlight),
-                                start = Offset(edge - feather, 0f), end = Offset(edge + feather, 0f))
-                            // The layout's base text has alpha=.34. Brush drawing inherits it
-                            // unless explicitly overridden: that caused a snap at every word end.
-                            drawText(measured, brush = brush, alpha = 1f)
-                        }
-                    }
+            drawTimedLyricHighlight(measured, words, position() - line.timeMs, highlightColor, emphasize)
+        }
+    }
+}
+
+internal fun layoutTimedWords(layout: TextLayoutResult, ranges: List<TimedTextRange>): List<LaidOutWord> =
+    ranges.map { LaidOutWord(it, wordRegions(layout, it)) }
+
+/** Shared production painter: tests render this into a native bitmap, not a window screenshot. */
+internal fun DrawScope.drawTimedLyricHighlight(layout: TextLayoutResult, words: List<LaidOutWord>, elapsedMs: Long,
+    highlightColor: Color, emphasize: Boolean) {
+    for (word in words) {
+        val progress = lyricWordProgress(word.timing.word, elapsedMs)
+        if (progress <= 0f) continue
+        var filled = word.regions.sumOf { it.rect.width.toDouble() }.toFloat() * progress
+        val emphasis = if (emphasize && progress < 1f) longNoteEmphasis(word.timing.word, progress) else 0f
+        for (region in word.regions) {
+            val rect = region.rect
+            val amount = filled.coerceIn(0f, rect.width)
+            filled -= rect.width
+            if (amount <= 0f) continue
+            val full = amount >= rect.width - 0.01f
+            val edge = if (region.rtl) rect.right - amount else rect.left + amount
+            val feather = lyricSweepFeather(rect.width, amount, 1.dp.toPx())
+            val lift = 0.8.dp.toPx() * emphasis
+            withTransform({
+                translate(top = -lift)
+                scale(1f + 0.025f * emphasis, 1f + 0.025f * emphasis, pivot = rect.center)
+            }) {
+                clipRect(rect.left, rect.top, rect.right, rect.bottom) {
+                    val transparentHighlight = highlightColor.copy(alpha = 0f)
+                    val brush = if (full) SolidColor(highlightColor) else Brush.linearGradient(
+                        if (region.rtl) listOf(transparentHighlight, highlightColor) else listOf(highlightColor, transparentHighlight),
+                        start = Offset(edge - feather, 0f), end = Offset(edge + feather, 0f))
+                    // The layout's base text has alpha=.34. Brush drawing inherits it
+                    // unless explicitly overridden: that caused a snap at every word end.
+                    drawText(layout, brush = brush, alpha = 1f)
                 }
             }
         }

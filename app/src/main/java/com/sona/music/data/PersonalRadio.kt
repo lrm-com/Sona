@@ -27,7 +27,8 @@ data class RadioRequest(
     val overplay: Boolean? = null,
     val remaining: Int = 0,
 )
-data class RadioChoice(val track: RadioTrack, val operation: Long, val fromHistory: Boolean = false, val reload: Boolean = false)
+data class RadioChoice(val track: RadioTrack, val operation: Long, val fromHistory: Boolean = false, val reload: Boolean = false,
+    val outgoing: RadioTrack? = null, val outgoingPositionMs: Long = 0L, val natural: Boolean = false)
 data class RadioState(
     val accountId: Long? = null,
     val mode: RadioMode = RadioMode.HEART,
@@ -64,6 +65,7 @@ class PersonalRadio(
     private val lock = Any()
     private val ids = AtomicLong()
     private var operation = 0L
+    private var lastPlayedPositionMs = 0L
     private var refillJob: Deferred<Unit>? = null
     private var refillEpoch = -1L
     private val feedback = linkedSetOf<String>()
@@ -76,6 +78,7 @@ class PersonalRadio(
         operation++
         feedback.clear()
         rejectedSongs.clear()
+        lastPlayedPositionMs = 0L
         refillJob?.cancel()
         refillJob = null
         mutable.value = RadioState(accountId = userId, mode = userId?.let(restoreMode) ?: RadioMode.HEART,
@@ -89,9 +92,9 @@ class PersonalRadio(
                 else mutable.value.current ?: mutable.value.preview)
     }
 
-    fun leave(positionMs: Long) {
+    fun leave(positionMs: Long, timelineSongId: String? = null) {
         mutable.value.current?.takeIf { mutable.value.active && it.key != mutable.value.rejected }?.let {
-            report(it, "play", positionMs, false)
+            report(it, "play", if (timelineSongId == null || timelineSongId == it.song.id) positionMs else lastPlayedPositionMs, false)
         }
         deactivate()
     }
@@ -143,7 +146,8 @@ class PersonalRadio(
         val userId = snapshot.accountId ?: return
         if (account() != userId) return
         synchronized(lock) {
-            if (!feedback.add(track.key)) return
+            if (action == "play" && "${track.key}:garbage" in feedback) return
+            if (!feedback.add("${track.key}:$action")) return
             while (feedback.size > 128) feedback.remove(feedback.first())
         }
         scope.launch {
@@ -165,7 +169,15 @@ class PersonalRadio(
     }
 
     /** Stop disliked audio in the service immediately; lack of a next candidate must not replay it. */
-    fun rejectCurrent(positionMs: Long) {
+    fun notePosition(songId: String?, positionMs: Long) = synchronized(lock) {
+        if (mutable.value.current?.song?.id == songId) lastPlayedPositionMs = positionMs.coerceAtLeast(0L)
+    }
+
+    fun completeCurrent(positionMs: Long) {
+        mutable.value.current?.takeIf { mutable.value.active && it.key != mutable.value.rejected }?.let { report(it, "play", positionMs, true) }
+    }
+
+    fun rejectCurrent(positionMs: Long, timelineSongId: String? = null) {
         val track = synchronized(lock) {
             val s = mutable.value
             if (!s.active || !s.canResume) return
@@ -176,11 +188,11 @@ class PersonalRadio(
                 buffer = s.buffer.filterNot { sameSong(it.song, track.song) })
             track
         }
-        report(track, "garbage", positionMs, false)
+        report(track, "garbage", if (timelineSongId == null || timelineSongId == track.song.id) positionMs else lastPlayedPositionMs, false)
     }
 
     suspend fun prepare(selectedKey: String? = null, previous: Boolean = false, positionMs: Long = 0L,
-                        natural: Boolean = false, reload: Boolean = false): RadioChoice? {
+                        natural: Boolean = false, reload: Boolean = false, timelineSongId: String? = null): RadioChoice? {
         val userId = account() ?: return null
         setAccount(userId)
         if (mutable.value.busy) return null
@@ -199,7 +211,6 @@ class PersonalRadio(
             } else if (preview(force = true) == null) return null
         }
         val choice: RadioChoice
-        val outgoing: RadioTrack?
         synchronized(lock) {
             val s = mutable.value
             if (s.busy || s.accountId != userId) return null
@@ -211,11 +222,11 @@ class PersonalRadio(
                 else -> s.buffer.firstOrNull { it.key != s.rejected }
             } ?: return null
             if (track.key == s.rejected) return null
-            choice = RadioChoice(track, ++operation, previous || s.history.any { it.key == track.key }, reload)
-            outgoing = s.current?.takeIf { s.active && !reload && it.key != track.key }
+            val outgoing = s.current?.takeIf { s.active && !reload && it.key != track.key }
+            choice = RadioChoice(track, ++operation, previous || s.history.any { it.key == track.key }, reload,
+                outgoing, if (timelineSongId == null || outgoing?.song?.id == timelineSongId) positionMs else lastPlayedPositionMs, natural)
             mutable.value = s.copy(pending = choice, error = null, retryKey = null)
         }
-        outgoing?.let { report(it, "play", positionMs, natural) }
         return choice
     }
 
@@ -238,6 +249,8 @@ class PersonalRadio(
             choice.track.copy(occurrence = ids.incrementAndGet()) else choice.track
         mutable.value = s.copy(current = selected, preview = selected, active = true, pending = null, retryKey = null, history = history,
             buffer = (forward + s.buffer).filterNot { sameSong(it.song, selected.song) }.distinctBy { songIdentity(it.song) }, rejected = null)
+        if (!choice.reload) lastPlayedPositionMs = 0L
+        choice.outgoing?.let { report(it, "play", choice.outgoingPositionMs, choice.natural) }
         prefetch()
         true
     }

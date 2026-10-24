@@ -140,6 +140,12 @@ class SonaPlaybackService : MediaSessionService() {
                     }
                     updateTimeline(player)
                     if (playbackState == Player.STATE_ENDED) {
+                        pendingRadio?.let {
+                            radio.fail(it, "候选音源没有可播放内容，请重试或选择其他歌曲")
+                            pendingRadio = null
+                            _playbackError.value = "候选音源没有可播放内容"
+                            return
+                        }
                         if (stopAfterCurrent) {
                             stopAfterCurrent = false
                             _sleepWaitingForTrackEnd.value = false
@@ -418,8 +424,9 @@ class SonaPlaybackService : MediaSessionService() {
         val resume = activePlayer?.playWhenReady == true
         if (dislike && _radioPlayback.value) {
             activePlayer?.pause()
-            radio.rejectCurrent(oldPosition)
+            radio.rejectCurrent(oldPosition, _timelineSongId.value)
         }
+        if (natural && _radioPlayback.value) radio.completeCurrent(oldPosition)
         val generation = ++playbackRequestId
         _playbackError.value = null
         radioJob = serviceScope.launch {
@@ -433,7 +440,7 @@ class SonaPlaybackService : MediaSessionService() {
                     radio.state.value.canResume && _timelineSongId.value == radio.state.value.current?.song?.id) {
                     activePlayer?.play(); return@launch
                 }
-                choice = radio.prepare(selected, previous, oldPosition, natural, reload)
+                choice = radio.prepare(selected, previous, oldPosition, natural, reload, _timelineSongId.value)
                 val pending = choice ?: return@launch
                 val song = pending.track.song
                 val settings = app.settingsRepository.settings.value
@@ -518,6 +525,7 @@ class SonaPlaybackService : MediaSessionService() {
         _timelineSeekable.value = player.isCurrentMediaItemSeekable
         _timelinePrepared.value = player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_ENDED
         _positionMs.value = player.currentPosition.coerceAtLeast(0L)
+        if (_radioPlayback.value) radio.notePosition(_timelineSongId.value, _positionMs.value)
         _bufferedPositionMs.value = player.bufferedPosition.coerceAtLeast(0L)
         _durationMs.value = player.duration.takeUnless { it == C.TIME_UNSET || it < 0L } ?: 0L
     }
@@ -779,7 +787,7 @@ class SonaPlaybackService : MediaSessionService() {
                 it.playbackRequestId++
                 it.radioJob?.cancel()
                 it.pendingRadio = null
-                if (wasRadio) it.radio.leave(activePlayer?.currentPosition?.coerceAtLeast(0L) ?: 0L) else it.radio.deactivate()
+                if (wasRadio) it.radio.leave(activePlayer?.currentPosition?.coerceAtLeast(0L) ?: 0L, _timelineSongId.value) else it.radio.deactivate()
                 if (pause && wasRadio) activePlayer?.pause()
             }
             _radioPlayback.value = false

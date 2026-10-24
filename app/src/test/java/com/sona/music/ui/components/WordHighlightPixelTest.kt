@@ -9,6 +9,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.text.drawText
+import com.sona.music.ui.state.timedTextRanges
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
@@ -44,7 +51,15 @@ class WordHighlightPixelTest {
         compose.onNodeWithText("HH").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         val layout = layouts.single()
         fun peak(rect: Rect): Float {
-            val pixels = compose.onNodeWithTag("painted-lyrics").captureToImage().toPixelMap()
+            val bitmap = android.graphics.Bitmap.createBitmap(layout.size.width, layout.size.height, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
+            compose.runOnIdle {
+                CanvasDrawScope().draw(compose.density, LayoutDirection.Ltr, Canvas(bitmap), Size(layout.size.width.toFloat(), layout.size.height.toFloat())) {
+                    drawRect(Color.Black)
+                    drawText(layout, color = Color.White.copy(alpha = .34f))
+                    drawTimedLyricHighlight(layout, layoutTimedWords(layout, timedTextRanges(line)), position.longValue, Color.White, false)
+                }
+            }
+            val pixels = bitmap.toPixelMap()
             var peak = 0f
             for (y in floor(rect.top).toInt().coerceAtLeast(0) until ceil(rect.bottom).toInt().coerceAtMost(pixels.height))
                 for (x in floor(rect.left).toInt().coerceAtLeast(0) until ceil(rect.right).toInt().coerceAtMost(pixels.width))
