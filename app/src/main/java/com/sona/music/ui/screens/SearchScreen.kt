@@ -1,67 +1,58 @@
 package com.sona.music.ui.screens
 
+import com.sona.music.ui.state.LocalSongSelection
+import com.sona.music.ui.components.SongSelectionToolbar
+import com.sona.music.ui.components.SongSelectionEntry
+
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SearchBar
-import androidx.compose.material3.SearchBarDefaults
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sona.music.model.Playlist
 import com.sona.music.model.Song
 import com.sona.music.ui.components.PlaylistTile
-import com.sona.music.ui.components.SectionHeader
+import com.sona.music.ui.components.SonaCategoryTabs
 import com.sona.music.ui.components.SonaCircularProgressIndicator
 import com.sona.music.ui.components.SongRow
 
 enum class SearchCategory(val label: String) {
-    SONGS("歌曲"),
-    PLAYLISTS("歌单"),
-    ALBUMS("专辑"),
-    ARTISTS("歌手"),
+    SONGS("歌曲"), PLAYLISTS("歌单"), ALBUMS("专辑"), ARTISTS("歌手"),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchScreen(
     query: String,
+    submittedQuery: String,
     category: SearchCategory,
     results: List<Song>,
     playlistResults: List<Playlist>,
     albumResults: List<Song>,
     artistResults: List<Song>,
     isLoading: Boolean,
+    isRefreshing: Boolean,
     error: String?,
+    listState: LazyListState,
     onQueryChange: (String) -> Unit,
     onSearch: (String) -> Unit,
+    onRefresh: () -> Unit,
     onCategoryChange: (SearchCategory) -> Unit,
     onBack: () -> Unit,
     onPlaySong: (Song) -> Unit,
@@ -70,154 +61,114 @@ fun SearchScreen(
     onOpenAlbum: (Song) -> Unit,
     onOpenArtist: (Song) -> Unit,
 ) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val submit: (String) -> Unit = { onSearch(it); keyboard?.hide() }
     val hasAnyResult = when (category) {
         SearchCategory.SONGS -> results.isNotEmpty()
         SearchCategory.PLAYLISTS -> playlistResults.isNotEmpty()
         SearchCategory.ALBUMS -> albumResults.isNotEmpty()
         SearchCategory.ARTISTS -> artistResults.isNotEmpty()
     }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(bottom = 20.dp),
-    ) {
-        item {
-            SearchBar(
-                inputField = {
-                    SearchBarDefaults.InputField(
-                        query = query,
-                        onQueryChange = onQueryChange,
-                        onSearch = onSearch,
-                        expanded = false,
-                        onExpandedChange = {},
-                        placeholder = { Text("搜索歌曲、歌单、专辑或歌手") },
-                        leadingIcon = {
-                            IconButton(onClick = onBack) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
+        if (LocalSongSelection.current?.state?.active == true) SongSelectionToolbar() else SearchBar(
+            inputField = {
+                SearchBarDefaults.InputField(
+                    query = query,
+                    onQueryChange = onQueryChange,
+                    onSearch = submit,
+                    expanded = false,
+                    onExpandedChange = {},
+                    placeholder = { Text("搜索歌曲、歌单、专辑或歌手", maxLines = 1) },
+                    leadingIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
+                        }
+                    },
+                    trailingIcon = {
+                        Row {
+                            if (category == SearchCategory.SONGS) SongSelectionEntry()
+                            if (query.isNotEmpty()) IconButton(onClick = { onQueryChange("") }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "清空输入")
                             }
-                        },
-                        trailingIcon = {
-                            if (query.isNotBlank()) {
-                                IconButton(onClick = { onQueryChange("") }) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "清空")
-                                }
-                            } else {
-                                Icon(Icons.Rounded.Search, contentDescription = null)
+                            IconButton(onClick = { submit(query) }) {
+                                Icon(Icons.Rounded.Search, contentDescription = "提交搜索")
                             }
-                        },
-                    )
-                },
-                expanded = false,
-                onExpandedChange = {},
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                content = {},
+                        }
+                    },
+                )
+            },
+            expanded = false,
+            onExpandedChange = {},
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            content = {},
+        )
+        SonaCategoryTabs(
+            labels = SearchCategory.entries.map { it.label },
+            selectedIndex = category.ordinal,
+            onSelect = { onCategoryChange(SearchCategory.entries[it]) },
+        )
+        // Fixed chrome, outside the independently-scrolled results. Cache hits never insert a
+        // spinner row above the content, including a cached successful empty result.
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                if (submittedQuery.isBlank()) "输入关键词后提交搜索" else "“$submittedQuery” · ${category.label}",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
+            if (isRefreshing) SonaCircularProgressIndicator(Modifier.size(18.dp))
+            IconButton(onClick = onRefresh, enabled = submittedQuery.isNotBlank()) {
+                Icon(Icons.Rounded.Refresh, contentDescription = "刷新当前分类")
+            }
         }
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                SearchCategory.entries.forEach { entry ->
-                    CategoryChip(
-                        label = entry.label,
-                        selected = entry == category,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onCategoryChange(entry) },
-                    )
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.weight(1f).fillMaxWidth().testTag("search-results"),
+            contentPadding = PaddingValues(bottom = 20.dp),
+        ) {
+            when {
+                submittedQuery.isBlank() -> item(key = "initial") {
+                    EmptyState(Icons.Rounded.Search, "搜索歌曲、歌手或专辑", "输入关键词后点击搜索或键盘上的搜索键")
+                }
+                isLoading -> item(key = "loading") {
+                    Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                        SonaCircularProgressIndicator()
+                    }
+                }
+                !hasAnyResult -> item(key = "empty") {
+                    EmptyState(Icons.Rounded.SearchOff, error ?: "没有搜索到${category.label}", if (error == null) "换个关键词试试" else "点击右上方刷新重试")
                 }
             }
-        }
-        if (isLoading) {
-            item {
-                Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                    SonaCircularProgressIndicator()
+            if (error != null && hasAnyResult) item(key = "error") {
+                Text("刷新失败：$error", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
+            }
+            when (category) {
+                SearchCategory.SONGS -> items(results.size, key = { "song-$it-${results[it].id}" }) { index ->
+                    SongRow(results[index], onClick = { onPlaySong(results[index]) }, showIndex = index + 1, onMore = { onMoreSong(results[index]) })
                 }
-            }
-        } else if (query.isBlank()) {
-            item {
-                EmptyState(
-                    icon = Icons.Rounded.Search,
-                    title = "搜索歌曲、歌手或专辑",
-                    message = "输入关键词即可开始搜索",
-                )
-            }
-        } else if (!hasAnyResult) {
-            item {
-                EmptyState(
-                    icon = Icons.Rounded.SearchOff,
-                    title = error ?: "没有搜索到${category.label}",
-                    message = "换个关键词试试",
-                )
-            }
-        } else {
-            item { SectionHeader("搜索结果") }
-        }
-        when (category) {
-            SearchCategory.SONGS -> items(results.size) { index ->
-                SongRow(results[index], onClick = { onPlaySong(results[index]) }, showIndex = index + 1, onMore = { onMoreSong(results[index]) })
-            }
-            SearchCategory.ALBUMS -> items(albumResults.size) { index ->
-                val album = albumResults[index].copy(
-                    artist = albumResults[index].artist.ifBlank { "未知艺术家" },
-                    album = "专辑",
-                )
-                SongRow(album, showIndex = null, onClick = { onOpenAlbum(albumResults[index]) })
-            }
-            SearchCategory.ARTISTS -> items(artistResults.size) { index ->
-                val artist = artistResults[index].copy(album = "艺术家")
-                SongRow(artist, showIndex = null, onClick = { onOpenArtist(artistResults[index]) })
-            }
-            SearchCategory.PLAYLISTS -> items(
-                count = (playlistResults.size + 1) / 2,
-                key = { index -> playlistResults[index * 2].id },
-            ) { index ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    val left = playlistResults[index * 2]
-                    PlaylistTile(
-                        playlist = left,
-                        onClick = { onOpenPlaylist(left) },
-                        modifier = Modifier.weight(1f),
-                    )
-                    val right = playlistResults.getOrNull(index * 2 + 1)
-                    if (right != null) {
-                        PlaylistTile(
-                            playlist = right,
-                            onClick = { onOpenPlaylist(right) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    } else {
-                        Spacer(Modifier.weight(1f))
+                SearchCategory.ALBUMS -> items(albumResults.size, key = { "album-$it-${albumResults[it].id}" }) { index ->
+                    SongRow(albumResults[index].copy(album = "专辑"), onClick = { onOpenAlbum(albumResults[index]) })
+                }
+                SearchCategory.ARTISTS -> items(artistResults.size, key = { "artist-$it-${artistResults[it].id}" }) { index ->
+                    SongRow(artistResults[index].copy(album = "艺术家"), onClick = { onOpenArtist(artistResults[index]) })
+                }
+                SearchCategory.PLAYLISTS -> items((playlistResults.size + 1) / 2, key = { "playlist-row-$it" }) { index ->
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        val left = playlistResults[index * 2]
+                        PlaylistTile(left, { onOpenPlaylist(left) }, Modifier.weight(1f))
+                        val right = playlistResults.getOrNull(index * 2 + 1)
+                        if (right != null) PlaylistTile(right, { onOpenPlaylist(right) }, Modifier.weight(1f))
+                        else Spacer(Modifier.weight(1f))
                     }
                 }
             }
         }
     }
-}
-
-@Composable
-private fun CategoryChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        },
-        modifier = modifier,
-    )
 }
 
 @Composable

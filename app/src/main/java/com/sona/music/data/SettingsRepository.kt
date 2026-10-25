@@ -75,6 +75,7 @@ data class SonaSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val themeColorSource: ThemeColorSource = ThemeColorSource.MONET,
     val seedTheme: SeedTheme = SeedTheme.SKY,
+    val amoledBackground: Boolean = false,
     val cacheLimitMb: Int = 1024,
     val autoClaimVip: Boolean = true,
     val playbackMode: PlaybackMode = PlaybackMode.LIST_LOOP,
@@ -108,6 +109,7 @@ class SettingsRepository(context: Context) {
             .putString("theme_color_source", next.themeColorSource.name)
             .putBoolean("dynamic_color", next.themeColorSource == ThemeColorSource.MONET)
             .putString("seed_theme", next.seedTheme.name)
+            .putBoolean("amoled_background", next.amoledBackground)
             .putInt("cache_limit_mb", next.cacheLimitMb)
             .putBoolean("auto_claim_vip", next.autoClaimVip)
             .putString("playback_mode", next.playbackMode.name)
@@ -178,6 +180,7 @@ class SettingsRepository(context: Context) {
             },
         ),
         seedTheme = enumValueOrDefault(preferences.getString("seed_theme", null), SeedTheme.SKY),
+        amoledBackground = preferences.getBoolean("amoled_background", false),
         cacheLimitMb = preferences.getInt("cache_limit_mb", 1024).coerceIn(256, 8192),
         autoClaimVip = preferences.getBoolean("auto_claim_vip", true),
         playbackMode = enumValueOrDefault(

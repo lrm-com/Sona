@@ -3,7 +3,6 @@ package com.sona.music.ui.theme
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.util.Log
 import androidx.core.graphics.drawable.toBitmap
@@ -66,27 +65,9 @@ internal suspend fun extractCoverSeedColor(context: Context, url: String): Int? 
                 Log.e(TAG, "no swatch, count=${palette.swatches.size}")
                 return@withContext null
             }
-            val hsv = FloatArray(3)
-            Color.colorToHSV(swatch.rgb, hsv)
-            // 低饱和度/偏暗的封面同样要产出可用的主题色，否则主题永远不切换
-            val seedRgb = if (hsv[1] >= 0.16f && hsv[2] in 0.35f..0.92f) {
-                swatch.rgb
-            } else {
-                Color.HSVToColor(
-                    floatArrayOf(
-                        hsv[0],
-                        maxOf(hsv[1], 0.46f),
-                        hsv[2].coerceIn(0.55f, 0.85f),
-                    ),
-                )
-            }
-            Log.e(
-                TAG,
-                "raw=#${Integer.toHexString(swatch.rgb)} sat=%.2f val=%.2f pop=${swatch.population} -> seed=#%08x".format(
-                    hsv[1], hsv[2], seedRgb,
-                ),
-            )
-            seedRgb
+            // Preserve the measured seed. Tonal palettes perform the HCT gamut mapping;
+            // forcing HSV saturation here used to invent colors for neutral covers.
+            swatch.rgb
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (e: Exception) {

@@ -1,5 +1,9 @@
 package com.sona.music.ui.screens
 
+import com.sona.music.ui.state.LocalSongSelection
+import com.sona.music.ui.components.SongSelectionToolbar
+import com.sona.music.ui.components.SongSelectionEntry
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,7 +69,7 @@ fun RecommendScreen(
         contentPadding = PaddingValues(bottom = 20.dp),
     ) {
         item {
-            TopAppBar(
+            if (LocalSongSelection.current?.state?.active == true) SongSelectionToolbar() else TopAppBar(
                 title = { Text(kind.title, style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -73,6 +77,7 @@ fun RecommendScreen(
                     }
                 },
                 actions = {
+                    SongSelectionEntry()
                     if (isLoggedIn) {
                         IconButton(onClick = onRefresh, enabled = !isLoading) {
                             Icon(Icons.Rounded.Refresh, contentDescription = "刷新")

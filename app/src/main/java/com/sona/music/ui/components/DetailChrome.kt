@@ -1,5 +1,28 @@
 package com.sona.music.ui.components
 
+import com.sona.music.ui.state.LocalSongSelection
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
@@ -47,18 +70,7 @@ fun rememberDetailCollapse(listState: LazyListState, headerHeight: Dp = 440.dp):
     }.value
 }
 
-/**
- * 详情页顶栏，实现 Auxio `DetailFragment.onOffsetChanged` 的两段式曲线：
- * - 后半程 `inRatio = max(ratio-0.5,0)*2`：标题 alpha + 小位移浮入；
- * - 顶栏背景与标题同一条曲线升起，返回键/标题色随之由白色过渡到主题前景色；
- * - 前半程完全透明，滚动中不会给封面蒙上一层白。
- *
- * Auxio 原版要滚到 100% 才显示完，Sona 把两段整体前移：
- * 25% 起标题开始浮入（此时封面还在淡出，不会出现"封面没了顶栏还没来"的空窗），
- * 70% 就完成收口，不再拖到最后一格。
- *
- * 折叠进度在本组件内部订阅，避免整屏随滚动逐帧重组。
- */
+/** One compact top bar. Search replaces the title rather than adding a permanent row. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun DetailTopBar(
@@ -67,53 +79,101 @@ fun DetailTopBar(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     headerHeight: Dp = 440.dp,
+    collapseProgress: Float? = null,
+    searchQuery: String? = null,
+    onSearchQueryChange: ((String) -> Unit)? = null,
+    searchPlaceholder: String = "在当前页面搜索",
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    val progress = rememberDetailCollapse(listState, headerHeight).coerceIn(0f, 1f)
-    // 标题：25% 起，70% 满
-    val inRatio = ((progress - 0.25f) / 0.45f).coerceIn(0f, 1f)
-    // 背景：稍晚起步、稍早收口，尽量少给封面压白，又不至于让标题悬在半空
-    val bgRatio = ((progress - 0.38f) / 0.32f).coerceIn(0f, 1f)
-    // 封面淡出进度，决定标题由白色过渡到主题前景色的时机
-    val coverOutRatio = (progress * 2f).coerceIn(0f, 1f)
-    val lift = inRatio
+    if (LocalSongSelection.current?.state?.active == true) { SongSelectionToolbar(); return }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
+    val requester = remember { FocusRequester() }
+    fun closeSearch() { searching = false; focus.clearFocus(); keyboard?.hide() }
+    BackHandler(searching) { closeSearch() }
+    LaunchedEffect(searching) { if (searching) requester.requestFocus() }
+    val progress = (collapseProgress ?: rememberDetailCollapse(listState, headerHeight)).coerceIn(0f, 1f)
+    val inRatio = if (searching) 1f else ((progress - 0.25f) / 0.45f).coerceIn(0f, 1f)
+    val bgRatio = if (searching) 1f else ((progress - 0.38f) / 0.32f).coerceIn(0f, 1f)
     val background = MaterialTheme.colorScheme.background
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    val contentColor = lerp(Color.White, onSurface, maxOf(coverOutRatio, bgRatio))
-    val smallOffset = with(LocalDensity.current) { 8.dp.toPx() }
-    Box(
-        modifier.background(background.copy(alpha = bgRatio)),
-    ) {
+    val contentColor = lerp(Color.White, MaterialTheme.colorScheme.onSurface, maxOf((progress * 2f).coerceIn(0f, 1f), bgRatio))
+    val smallOffset = with(LocalDensity.current) { 6.dp.toPx() }
+    Box(modifier.background(background.copy(alpha = bgRatio))) {
         TopAppBar(
-            modifier = Modifier.statusBarsPadding(),
+            modifier = Modifier.statusBarsPadding().testTag("detail-top-bar"),
+            expandedHeight = 56.dp,
+            windowInsets = WindowInsets(0, 0, 0, 0),
             title = {
-                Text(
-                    text = title,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = contentColor,
-                    modifier = Modifier.graphicsLayer {
-                        alpha = inRatio
-                        translationY = smallOffset * (1f - inRatio)
-                    },
-                )
+                if (searching && onSearchQueryChange != null) {
+                    BasicTextField(
+                        value = searchQuery.orEmpty(), onValueChange = onSearchQueryChange,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = contentColor),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRequester(requester)
+                            .testTag("detail-search-input"),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); focus.clearFocus() }),
+                        decorationBox = { field ->
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+                                if (searchQuery.isNullOrEmpty()) Text(searchPlaceholder,
+                                    style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                field()
+                            }
+                        },
+                    )
+                } else Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = contentColor,
+                    modifier = Modifier.graphicsLayer { alpha = inRatio; translationY = smallOffset * (1f - inRatio) })
             },
             navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "返回",
-                        tint = contentColor,
-                    )
+                IconButton(onClick = { if (searching) closeSearch() else onBack() }) {
+                    Icon(if (searching) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = if (searching) "收起页内搜索" else "返回", tint = contentColor)
                 }
             },
-            actions = actions,
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = Color.Transparent,
-                titleContentColor = contentColor,
-                navigationIconContentColor = contentColor,
-                actionIconContentColor = contentColor,
-            ),
+            actions = {
+                if (searching) {
+                    if (!searchQuery.isNullOrEmpty()) IconButton(onClick = { onSearchQueryChange?.invoke("") }) {
+                        Icon(Icons.Rounded.Clear, "清除页内搜索", tint = contentColor)
+                    }
+                } else {
+                    if (onSearchQueryChange != null) IconButton(onClick = { searching = true }, modifier = Modifier.semantics {
+                        stateDescription = if (searchQuery.isNullOrBlank()) "未筛选" else "已筛选：$searchQuery"
+                    }) {
+                        BadgedBox(badge = { if (!searchQuery.isNullOrBlank()) Badge() }) {
+                            Icon(Icons.Rounded.Search, "页内搜索", tint = contentColor)
+                        }
+                    }
+                    actions()
+                }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent,
+                titleContentColor = contentColor, navigationIconContentColor = contentColor, actionIconContentColor = contentColor),
         )
+    }
+}
+
+@Composable
+internal fun DetailOverflowMenu(
+    onRefresh: () -> Unit,
+    onSort: (() -> Unit)? = null,
+    sortLabel: String = "排序",
+    extraLabel: String? = null,
+    extraEnabled: Boolean = true,
+    onExtra: (() -> Unit)? = null,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selection = LocalSongSelection.current
+    Box {
+        IconButton(onClick = { expanded = true }) { Icon(Icons.Rounded.MoreVert, "更多详情操作") }
+        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+            if (selection != null && selection.available.isNotEmpty()) DropdownMenuItem(text = { Text("选择歌曲") },
+                onClick = { expanded = false; selection.state.start() })
+            onSort?.let { action -> DropdownMenuItem(text = { Text(sortLabel) }, onClick = { expanded = false; action() }) }
+            if (extraLabel != null && onExtra != null) DropdownMenuItem(
+                text = { Text(extraLabel) }, enabled = extraEnabled, onClick = { expanded = false; onExtra() })
+            DropdownMenuItem(text = { Text("刷新") }, onClick = { expanded = false; onRefresh() })
+        }
     }
 }

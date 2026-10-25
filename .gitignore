@@ -10,3 +10,9 @@ local.properties
 
 .sisyphus/
 dist/
+
+# CI-only emulator captures and logs (never source assets)
+.artifacts/device-tests/
+
+# Synthetic, rendered Compose visual checks
+.artifacts/radio-previews/

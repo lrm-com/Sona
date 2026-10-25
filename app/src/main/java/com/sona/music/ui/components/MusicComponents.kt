@@ -29,6 +29,8 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.Checkbox
+import com.sona.music.ui.state.LocalSongSelection
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -153,15 +155,16 @@ fun ImmersiveCoverHeader(
     fallbackIcon: ImageVector = Icons.Rounded.MusicNote,
     modifier: Modifier = Modifier,
     listState: LazyListState? = null,
+    collapseProgress: Float? = null,
+    headerHeight: androidx.compose.ui.unit.Dp = 440.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val artwork = LocalDetailArtwork.current
     val background = MaterialTheme.colorScheme.background
-    val outRatio = if (listState != null) {
-        (rememberDetailCollapse(listState) * 2f).coerceIn(0f, 1f)
-    } else 0f
+    val collapse = collapseProgress ?: if (listState != null) rememberDetailCollapse(listState) else 0f
+    val outRatio = (collapse * 2f).coerceIn(0f, 1f)
     Box(
-        modifier.fillMaxWidth().height(440.dp).clip(RectangleShape)
+        modifier.fillMaxWidth().height(headerHeight).clip(RectangleShape)
             .background(background),
     ) {
         artwork.blurred?.let { bitmap ->
@@ -258,15 +261,20 @@ fun SongRow(
     onMore: (() -> Unit)? = null,
     showAlbumColumn: Boolean = false,
     showDuration: Boolean = false,
+    showAlbumSubtitle: Boolean = true,
 ) {
+    val selection = LocalSongSelection.current?.state
+    val selecting = selection?.active == true
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .nameActions(listOfNotNull(song.title, song.artist, song.album.takeIf { showAlbumColumn || showAlbumSubtitle })
+                .filter { it.isNotBlank() }.joinToString("\n")) { if (selecting) selection?.toggle(song) else onClick() }
             .padding(horizontal = 16.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (showIndex != null) {
+        if (selecting) Checkbox(checked = selection?.contains(song) == true, onCheckedChange = { selection?.toggle(song) })
+        else if (showIndex != null) {
             Text(
                 text = showIndex.toString().padStart(2, '0'),
                 style = MaterialTheme.typography.labelLarge,
@@ -284,7 +292,7 @@ fun SongRow(
             )
             Spacer(Modifier.height(3.dp))
             Text(
-                if (showAlbumColumn) song.artist else "${song.artist} · ${song.album}",
+                if (showAlbumColumn || !showAlbumSubtitle) song.artist else "${song.artist} · ${song.album}",
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyMedium,
@@ -310,7 +318,7 @@ fun SongRow(
                 modifier = Modifier.width(SongRowColumns.DurationWidth),
             )
         }
-        IconButton(onClick = { onMore?.invoke() }, enabled = onMore != null) {
+        if (!selecting) IconButton(onClick = { onMore?.invoke() }, enabled = onMore != null) {
             Icon(Icons.Rounded.MoreVert, contentDescription = "更多")
         }
     }
@@ -367,7 +375,7 @@ fun SongListColumnHeader(
 
 @Composable
 fun PlaylistTile(playlist: Playlist, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier = modifier.clickable(onClick = onClick)) {
+    Column(modifier = modifier.nameActions(playlist.title, onClick)) {
         Box {
             AlbumArtwork(
                 playlist.accent,
@@ -412,7 +420,7 @@ fun ExpandableText(
     color: Color? = null,
     collapsedLines: Int = 4,
 ) {
-    var expanded by remember(text) { mutableStateOf(false) }
+    var expanded by androidx.compose.runtime.saveable.rememberSaveable(text) { mutableStateOf(false) }
     var hasOverflow by remember { mutableStateOf(false) }
     Column(modifier) {
         Text(

@@ -1,0 +1,29 @@
+package com.sona.music.ui.components
+
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.*
+import org.junit.Test
+
+class RadioGeometryTest {
+    @Test fun compactPhonesReserveAnExposedCandidateInsteadOfStackingCoversUnderThePanel() {
+        for (width in listOf(240, 256, 280, 288, 328, 379, 400)) {
+            val geometry = radioLayout(width.dp)
+            assertTrue(geometry.panelWidth >= 172.dp)
+            assertTrue(geometry.currentPeek > 0.dp)
+            assertTrue(geometry.currentPeek < geometry.discSize)
+            assertTrue("$width dp", width.dp - geometry.panelWidth - geometry.currentPeek - geometry.leadingGap >= 48.dp - .1.dp)
+            assertTrue(geometry.playSize >= 48.dp)
+            assertTrue(geometry.dismissSize >= 48.dp)
+        }
+    }
+
+    @Test fun widePanelsAreNearlySquareWithLargeRecordsOnTheSameAxis() {
+        for (width in listOf(704, 808, 1024, 1440)) {
+            val geometry = radioLayout(width.dp)
+            assertTrue(geometry.wide)
+            assertEquals(geometry.panelWidth.value, geometry.panelMinimumHeight.value, 6f)
+            assertEquals(geometry.discSize.value / 2f, geometry.currentPeek.value, .1f)
+            assertTrue(geometry.leadingGap > geometry.gap)
+        }
+    }
+}

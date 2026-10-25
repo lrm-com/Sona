@@ -19,6 +19,7 @@ class MainActivity : ComponentActivity() {
                 kugouClient = app.kugouDirectClient,
                 playbackQueueRepository = app.playbackQueueRepository,
                 offlineContentRepository = app.offlineContentRepository,
+                radio = app.personalRadio,
             )
         }
     }

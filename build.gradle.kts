@@ -1,8 +1,8 @@
 buildscript {
     repositories {
-        maven("https://mirrors.tencent.com/nexus/repository/maven-public/")
         google()
         mavenCentral()
+        maven("https://mirrors.tencent.com/nexus/repository/maven-public/")
     }
     dependencies {
         classpath("com.android.tools.build:gradle:8.7.3")

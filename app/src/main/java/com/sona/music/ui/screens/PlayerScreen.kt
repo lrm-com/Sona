@@ -2,11 +2,19 @@ package com.sona.music.ui.screens
 
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,6 +27,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -28,12 +38,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -41,6 +50,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -55,6 +66,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -66,6 +78,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
@@ -82,9 +95,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import com.sona.music.ui.theme.SonaTypography
-import com.sona.music.ui.theme.isSonaDarkTheme
-import com.sona.music.ui.theme.m3ColorScheme
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
@@ -97,13 +108,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -115,19 +126,18 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import com.sona.music.ui.components.detailArtworkUrl
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -142,11 +152,38 @@ import com.sona.music.data.AudioEffectMode
 import com.sona.music.data.AudioQuality
 import com.sona.music.data.canGenerateFromOriginal
 import com.sona.music.data.PlaybackMode
+import com.sona.music.data.songArtistIdentities
 import com.sona.music.data.SonaSettings
 import com.sona.music.model.LyricLine
 import com.sona.music.model.Song
+import com.sona.music.model.SongArtist
 import com.sona.music.playback.PlaybackAudioInfo
+import com.sona.music.ui.components.ArtistAvatar
 import com.sona.music.ui.components.AlbumArtwork
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.RenderEffect
+import androidx.compose.ui.graphics.TileMode
+import com.sona.music.ui.components.TimedLyricParagraph
+import com.sona.music.ui.components.rememberLyricPosition
+import com.sona.music.ui.components.rememberPlayerResumed
+import com.sona.music.ui.components.rememberPlayerMotionEnabled
+import com.sona.music.ui.state.hasRealWordTiming
+import com.sona.music.ui.state.lyricActivationTime
+import com.sona.music.ui.state.lyricDepth
+import com.sona.music.ui.state.lyricGapRemaining
+import com.sona.music.ui.components.softEdges
+import com.sona.music.ui.components.PlayerArtworkTheme
+import com.sona.music.ui.state.PlayerUiState
+import com.sona.music.ui.state.PlayerLyricsState
+import com.sona.music.ui.state.rememberPlayerUiState
+import com.sona.music.ui.state.rememberPlayerLyricsState
+import com.sona.music.ui.components.LocalDetailArtwork
+import com.sona.music.ui.components.PlaybackWaveTrack
+import com.sona.music.ui.components.PlayerKeepScreenOn
+import com.sona.music.ui.components.rememberPlayerDismissConnection
 import com.sona.music.ui.components.LocalWavyProgress
 import com.sona.music.ui.components.SonaLinearProgressIndicator
 import kotlin.math.roundToInt
@@ -175,9 +212,6 @@ fun PlayerScreen(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onClose: () -> Unit,
-    onDragStart: () -> Unit = {},
-    onDrag: (Float) -> Unit = {},
-    onDragEnd: () -> Unit = {},
     onQueue: () -> Unit,
     onCyclePlaybackMode: () -> Unit,
     onSelectAudioQuality: (AudioQuality) -> Unit,
@@ -188,37 +222,60 @@ fun PlayerScreen(
     onStartSleepTimer: (Long, Boolean) -> Unit,
     onCancelSleepTimer: () -> Unit,
     onOpenSongActions: () -> Unit,
+    foreground: Boolean = true,
+    gesturesEnabled: Boolean = true,
+    sheetOffset: () -> Float = { 0f },
+    onSheetDrag: (Float) -> Float = { 0f },
+    onSheetDragEnd: (Float) -> Unit = {},
+    onSheetDragCancel: () -> Unit = {},
+    uiState: PlayerUiState = rememberPlayerUiState(),
+    canSeek: Boolean = true,
+    onOpenArtistIdentity: ((SongArtist) -> Unit)? = null,
+    radioModeLabel: String? = null,
+    modeEnabled: Boolean = true,
+    canPrevious: Boolean = true,
 ) {
-    val pagerState = rememberPagerState(initialPage = 1, pageCount = { 3 })
+    val pagerState = uiState.pager
+    SideEffect { uiState.lyrics.trackChanged(song.id) }
     var showLyricSettings by remember { mutableStateOf(false) }
     var showQualitySettings by remember { mutableStateOf(false) }
     var showEffectSettings by remember { mutableStateOf(false) }
     var showSleepTimer by remember { mutableStateOf(false) }
 
-    // 保持亮屏：开关开启且全屏播放页可见时不自动息屏；离开播放页或关闭
-    // 开关自动清除，不用 WAKE_LOCK 权限（View.keepScreenOn 随视图可见性生效）。
-    val keepScreenOnView = LocalView.current
-    DisposableEffect(keepScreenOnView, settings.keepScreenOn) {
-        keepScreenOnView.keepScreenOn = settings.keepScreenOn
-        onDispose { keepScreenOnView.keepScreenOn = false }
-    }
-
+    PlayerKeepScreenOn(settings.keepScreenOn, foreground)
+    val resumed = rememberPlayerResumed()
+    val canDrag = gesturesEnabled && !showLyricSettings && !showQualitySettings && !showEffectSettings && !showSleepTimer
+    val nestedDismiss = rememberPlayerDismissConnection(canDrag, sheetOffset, onSheetDrag, onSheetDragEnd)
+    val dragModifier = Modifier.draggable(
+        state = rememberDraggableState { if (canDrag) onSheetDrag(it) },
+        orientation = Orientation.Vertical,
+        enabled = canDrag && !pagerState.isScrollInProgress,
+        onDragStopped = { if (canDrag) onSheetDragEnd(it) else onSheetDragCancel() },
+    )
+    LaunchedEffect(canDrag) { if (!canDrag && sheetOffset() > 0f) onSheetDragCancel() }
     BackHandler(onBack = onClose)
-    PlayerBackdrop(
-        song = song,
-        settings = settings,
-        modifier = Modifier,
-    ) {
+    PlayerBackdrop(song = song) {
         val immersive = settings.immersivePlayer
-        val lyricsPage = pagerState.currentPage == 2
-        val fullControlsVisible = !(lyricsPage && settings.hideLyricControls)
-        // Keep these reserved areas stable across all three pages. 沉浸模式
-        // changes control visibility, not the content coordinate system.
-        val topInset = 96.dp
-        val bottomInset = if (fullControlsVisible) 236.dp else 72.dp
-
-        Box(Modifier.fillMaxSize()) {
+        val fullControlsVisible = !(pagerState.currentPage == 2 && settings.hideLyricControls)
+        // Measure real controls rather than guessing fixed 96/236dp overlay insets. Text scale,
+        // navigation gestures and landscape therefore cannot cover the lyrics/source row.
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            Box(Modifier.fillMaxWidth().testTag("player-header").then(dragModifier)) {
+                if (!immersive) PlayerHeader(song, playbackSourceLabel, onClose)
+                else Spacer(Modifier.fillMaxWidth().height(64.dp))
+                // Retain main's visible, accessible close handle, including immersive mode.
+                Box(
+                    Modifier.align(Alignment.TopCenter).size(width = 112.dp, height = 28.dp)
+                        .clickable(onClick = onClose).semantics { contentDescription = "下滑或点按收起播放页" },
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    Box(Modifier.padding(top = 6.dp).size(width = 40.dp, height = 4.dp)
+                        .clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.35f)))
+                }
+            }
             PlayerContentPager(
+                uiState = uiState,
+                lyricClockRunning = isPlaying && foreground && resumed && pagerState.currentPage == 2,
                 pagerState = pagerState,
                 song = song,
                 lyrics = lyrics,
@@ -229,154 +286,93 @@ fun PlayerScreen(
                 settings = settings,
                 audioInfo = audioInfo,
                 controlsVisible = fullControlsVisible,
-                topInset = topInset,
-                bottomInset = bottomInset,
+                topInset = 0.dp,
+                bottomInset = 0.dp,
+                modifier = Modifier.weight(1f).fillMaxWidth().testTag("player-pager").nestedScroll(nestedDismiss),
+                coverDragModifier = dragModifier,
                 onOpenLyricSettings = { showLyricSettings = true },
                 onOpenEffectSettings = { showEffectSettings = true },
+                onOpenQualitySettings = { showQualitySettings = true },
                 onOpenArtist = onOpenArtist,
+                onOpenArtistIdentity = onOpenArtistIdentity,
                 onOpenArtistName = onOpenArtistName,
                 onOpenAlbum = onOpenAlbum,
                 onUpdateSettings = onUpdateSettings,
                 onSeek = onSeek,
-                onDragStart = onDragStart,
-                onDrag = onDrag,
-                onDragEnd = onDragEnd,
             )
-            PlayerOverlayControls(
-                song = song,
-                immersive = immersive,
-                fullControlsVisible = fullControlsVisible,
-                isPlaying = isPlaying,
-                positionMs = positionMs,
-                durationMs = durationMs,
-                playbackMode = settings.playbackMode,
-                playbackSourceLabel = playbackSourceLabel,
-                onClose = onClose,
-                onDragStart = onDragStart,
-                onDrag = onDrag,
-                onDragEnd = onDragEnd,
-                onToggle = onTogglePlaying,
-                onSeek = onSeek,
-                onPrevious = onPrevious,
-                onNext = onNext,
-                onQueue = onQueue,
-                onCyclePlaybackMode = onCyclePlaybackMode,
-                onOpenQuality = { showQualitySettings = true },
-                onOpenSleepTimer = { showSleepTimer = true },
-                onOpenSongInfo = onOpenSongActions,
-            )
+            when {
+                !fullControlsVisible -> Unit
+                immersive -> CoreTransport(song, isPlaying, positionMs, durationMs, onTogglePlaying, onSeek, onPrevious, onNext, canSeek, canPrevious, modeEnabled)
+                else -> FullControls(
+                    song = song, isPlaying = isPlaying, positionMs = positionMs, durationMs = durationMs,
+                    onToggle = onTogglePlaying, onSeek = onSeek, onPrevious = onPrevious, onNext = onNext,
+                    onQueue = onQueue, playbackMode = settings.playbackMode, onCyclePlaybackMode = onCyclePlaybackMode,
+                    onOpenQuality = { showQualitySettings = true }, onOpenSleepTimer = { showSleepTimer = true },
+                    onOpenSongInfo = onOpenSongActions,
+                    canSeek = canSeek,
+                    radioModeLabel = radioModeLabel, modeEnabled = modeEnabled, canPrevious = canPrevious,
+                )
+            }
         }
-    }
 
-    if (showLyricSettings) {
-        ModalBottomSheet(onDismissRequest = { showLyricSettings = false }) {
-            LyricQuickSettings(settings = settings, onUpdate = onUpdateSettings)
+        if (showLyricSettings) {
+            ModalBottomSheet(onDismissRequest = { showLyricSettings = false }) {
+                LyricQuickSettings(settings = settings, onUpdate = onUpdateSettings)
+            }
         }
-    }
-    if (showQualitySettings) {
-        ModalBottomSheet(onDismissRequest = { showQualitySettings = false }) {
-            QualityQuickSettings(
-                preferred = settings.audioQuality,
-                actual = audioInfo,
-                availableQualities = buildSet {
-                    add("128")
-                    addAll(song.qualityHashes.keys)
-                    audioInfo?.quality?.let(::add)
-                },
-                onSelect = {
-                    showQualitySettings = false
-                    onSelectAudioQuality(it)
-                },
-            )
+        if (showQualitySettings) {
+            ModalBottomSheet(onDismissRequest = { showQualitySettings = false }) {
+                QualityQuickSettings(
+                    preferred = settings.audioQuality,
+                    actual = audioInfo,
+                    availableQualities = buildSet {
+                        add("128")
+                        addAll(song.qualityHashes.keys)
+                        audioInfo?.quality?.let(::add)
+                    },
+                    onSelect = {
+                        showQualitySettings = false
+                        onSelectAudioQuality(it)
+                    },
+                )
+            }
         }
-    }
-    if (showSleepTimer) {
-        ModalBottomSheet(onDismissRequest = { showSleepTimer = false }) {
-            SleepTimerSheet(
-                remainingMs = sleepTimerRemainingMs,
-                totalMs = sleepTimerTotalMs,
-                waitingForTrackEnd = sleepWaitingForTrackEnd,
-                activeFinishCurrent = sleepFinishCurrent,
-                onStart = onStartSleepTimer,
-                onCancel = onCancelSleepTimer,
-            )
+        if (showSleepTimer) {
+            ModalBottomSheet(onDismissRequest = { showSleepTimer = false }) {
+                SleepTimerSheet(
+                    remainingMs = sleepTimerRemainingMs,
+                    totalMs = sleepTimerTotalMs,
+                    waitingForTrackEnd = sleepWaitingForTrackEnd,
+                    activeFinishCurrent = sleepFinishCurrent,
+                    onStart = onStartSleepTimer,
+                    onCancel = onCancelSleepTimer,
+                )
+            }
         }
-    }
-    if (showEffectSettings) {
-        ModalBottomSheet(onDismissRequest = { showEffectSettings = false }) {
-            EffectQuickSettings(
-                preferred = settings.audioEffect,
-                availableEffects = buildSet {
-                    addAll(song.qualityHashes.keys)
-                    if (song.hash.isNotBlank()) {
-                        AudioEffectMode.entries.filter { it.canGenerateFromOriginal }.forEach { add(it.apiValue) }
-                    }
-                },
-                onSelect = {
-                    showEffectSettings = false
-                    onSelectAudioEffect(it)
-                },
-            )
+        if (showEffectSettings) {
+            ModalBottomSheet(onDismissRequest = { showEffectSettings = false }) {
+                EffectQuickSettings(
+                    preferred = settings.audioEffect,
+                    availableEffects = buildSet {
+                        addAll(song.qualityHashes.keys)
+                        if (song.hash.isNotBlank()) {
+                            AudioEffectMode.entries.filter { it.canGenerateFromOriginal }.forEach { add(it.apiValue) }
+                        }
+                    },
+                    onSelect = {
+                        showEffectSettings = false
+                        onSelectAudioEffect(it)
+                    },
+                )
+            }
         }
-    }
-}
-
-/**
- * 下滑关闭：垂直拖动时 1:1 跟随手指移动整张播放页（偏移由 SonaApp 持有）。
- * 回调用 rememberUpdatedState 保鲜、pointerInput 用 Unit 作 key，避免拖动导致
- * 的重组重启手势检测器。仅挂在拖动手柄与封面上，不拦截歌词/详情页的滚动。
- */
-@Composable
-private fun Modifier.swipeDownToClose(
-    onDragStart: () -> Unit,
-    onDrag: (Float) -> Unit,
-    onDragEnd: () -> Unit,
-): Modifier {
-    val currentOnDragStart by rememberUpdatedState(onDragStart)
-    val currentOnDrag by rememberUpdatedState(onDrag)
-    val currentOnDragEnd by rememberUpdatedState(onDragEnd)
-    return pointerInput(Unit) {
-        detectVerticalDragGestures(
-            onDragStart = { currentOnDragStart() },
-            onVerticalDrag = { change, amount ->
-                change.consume()
-                currentOnDrag(amount)
-            },
-            onDragEnd = { currentOnDragEnd() },
-            onDragCancel = { currentOnDragEnd() },
-        )
-    }
-}
-
-@Composable
-private fun PlayerDragHandle(
-    onClose: () -> Unit,
-    onDragStart: () -> Unit,
-    onDrag: (Float) -> Unit,
-    onDragEnd: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .statusBarsPadding()
-            .size(width = 112.dp, height = 32.dp)
-            .swipeDownToClose(onDragStart, onDrag, onDragEnd)
-            .clickable(onClick = onClose)
-            .semantics { contentDescription = "下滑或点按收起播放页" },
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Box(
-            Modifier
-                .padding(top = 8.dp)
-                .size(width = 40.dp, height = 4.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)),
-        )
-    }
+    } // PlayerBackdrop also scopes its settings sheets to the cover palette.
 }
 
 @Composable
 private fun PlayerContentPager(
+    uiState: PlayerUiState,
+    lyricClockRunning: Boolean,
     pagerState: PagerState,
     song: Song,
     lyrics: List<LyricLine>,
@@ -389,26 +385,30 @@ private fun PlayerContentPager(
     controlsVisible: Boolean,
     topInset: androidx.compose.ui.unit.Dp,
     bottomInset: androidx.compose.ui.unit.Dp,
+    modifier: Modifier,
+    coverDragModifier: Modifier,
+    onOpenQualitySettings: () -> Unit,
     onOpenLyricSettings: () -> Unit,
     onOpenEffectSettings: () -> Unit,
     onOpenArtist: () -> Unit,
+    onOpenArtistIdentity: ((SongArtist) -> Unit)?,
     onOpenArtistName: (String) -> Unit,
     onOpenAlbum: () -> Unit,
     onUpdateSettings: ((SonaSettings) -> SonaSettings) -> Unit,
     onSeek: (Long) -> Unit,
-    onDragStart: () -> Unit = {},
-    onDrag: (Float) -> Unit = {},
-    onDragEnd: () -> Unit = {},
 ) {
-    HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+    HorizontalPager(state = pagerState, modifier = modifier) { page ->
         when (page) {
             0 -> SongDetailPage(
+                scrollState = uiState.infoScroll,
                 song = song,
                 settings = settings,
                 audioInfo = audioInfo,
                 onUpdateSettings = onUpdateSettings,
                 onOpenEffectSettings = onOpenEffectSettings,
+                onOpenQualitySettings = onOpenQualitySettings,
                 onOpenArtist = onOpenArtist,
+                onOpenArtistIdentity = onOpenArtistIdentity,
                 onOpenArtistName = onOpenArtistName,
                 onOpenAlbum = onOpenAlbum,
                 topInset = topInset,
@@ -416,9 +416,7 @@ private fun PlayerContentPager(
             )
             1 -> NowPlayingPage(
                 song = song,
-                onDragStart = onDragStart,
-                onDrag = onDrag,
-                onDragEnd = onDragEnd,
+                dragModifier = coverDragModifier,
                 onOpenArtist = onOpenArtist,
                 onOpenArtistName = onOpenArtistName,
                 onOpenAlbum = onOpenAlbum,
@@ -426,6 +424,8 @@ private fun PlayerContentPager(
                 bottomInset = bottomInset,
             )
             else -> LyricsPage(
+                state = uiState.lyrics,
+                isPlaying = lyricClockRunning,
                 settings = settings,
                 lyrics = lyrics,
                 positionMs = positionMs,
@@ -443,132 +443,21 @@ private fun PlayerContentPager(
 }
 
 @Composable
-private fun PlayerOverlayControls(
-    song: Song,
-    immersive: Boolean,
-    fullControlsVisible: Boolean,
-    isPlaying: Boolean,
-    positionMs: Long,
-    durationMs: Long,
-    playbackMode: PlaybackMode,
-    playbackSourceLabel: String,
-    onClose: () -> Unit,
-    onDragStart: () -> Unit = {},
-    onDrag: (Float) -> Unit = {},
-    onDragEnd: () -> Unit = {},
-    onToggle: () -> Unit,
-    onSeek: (Long) -> Unit,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
-    onQueue: () -> Unit,
-    onCyclePlaybackMode: () -> Unit,
-    onOpenQuality: () -> Unit,
-    onOpenSleepTimer: () -> Unit,
-    onOpenSongInfo: () -> Unit,
-) {
-    Box(Modifier.fillMaxSize()) {
-        if (!immersive) {
-            Box(Modifier.align(Alignment.TopCenter)) { PlayerHeader(song, playbackSourceLabel, onClose) }
-        } else {
-            Box(
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .height(64.dp),
-            )
-        }
-        PlayerDragHandle(
-            onClose = onClose,
-            onDragStart = onDragStart,
-            onDrag = onDrag,
-            onDragEnd = onDragEnd,
-            modifier = Modifier.align(Alignment.TopCenter),
-        )
-        Box(Modifier.align(Alignment.BottomCenter)) {
-            when {
-                !fullControlsVisible -> Unit
-                immersive -> CoreTransport(isPlaying, onToggle, onPrevious, onNext)
-                else -> {
-                    FullControls(
-                        song = song,
-                        isPlaying = isPlaying,
-                        positionMs = positionMs,
-                        durationMs = durationMs,
-                        onToggle = onToggle,
-                        onSeek = onSeek,
-                        onPrevious = onPrevious,
-                        onNext = onNext,
-                        onQueue = onQueue,
-                        playbackMode = playbackMode,
-                        onCyclePlaybackMode = onCyclePlaybackMode,
-                        onOpenQuality = onOpenQuality,
-                        onOpenSleepTimer = onOpenSleepTimer,
-                        onOpenSongInfo = onOpenSongInfo,
-                    )
-                }
+private fun PlayerBackdrop(song: Song, content: @Composable () -> Unit) {
+    PlayerArtworkTheme(song.artworkUrl) {
+        val artwork = LocalDetailArtwork.current
+        Box(Modifier.fillMaxSize().background(artwork.background)) {
+            artwork.blurred?.let { bitmap ->
+                Image(bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().alpha(0.8f))
             }
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                0f to artwork.background.copy(alpha = 0.22f),
+                0.5f to artwork.background.copy(alpha = 0.38f),
+                1f to artwork.background.copy(alpha = 0.88f),
+            )))
+            content()
         }
-    }
-}
-
-@Composable
-private fun PlayerBackdrop(
-    song: Song,
-    settings: SonaSettings,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    val background = MaterialTheme.colorScheme.background
-    val accent = Color(song.accent)
-    val dark = isSonaDarkTheme(settings)
-    // 与 coriander_player 一致：整页配色（含标题/副标题/控件文字色）由当前封面派生，
-    // 而不是沿用全局 onSurface —— 换封面时页面观感随之改变。
-    // 不在主题设置里强制开启 COVER 时，也能让播放页跟着封面走。
-    val coverScheme = remember(song.accent, dark) { m3ColorScheme(accent, dark) }
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(background),
-    ) {
-        // 封面极小尺寸重采样后放大铺满，产生柔和模糊（全版本一致，
-        // 不用 Modifier.blur——它在 Android 11 及以下失效）。
-        AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(detailArtworkUrl(song.artworkUrl))
-                .size(24)
-                .crossfade(false)
-                .build(),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().alpha(0.55f),
-        )
-        // 主色染色：统一成封面色系，向下淡入背景色，替代生硬的纯色覆盖。
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0f to accent.copy(alpha = 0.42f),
-                    0.45f to accent.copy(alpha = 0.58f),
-                    1f to background,
-                ),
-            ),
-        )
-        // 顶部再压一层背景色，保证状态栏/标题区文字对比度。
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0f to background.copy(alpha = 0.55f),
-                    0.28f to Color.Transparent,
-                ),
-            ),
-        )
-        // 把封面派生的配色注入播放页；背景仍用全局 background，
-        // 避免整页被单一色调淹没。
-        MaterialTheme(
-            colorScheme = coverScheme.copy(background = background, surface = background),
-            typography = SonaTypography,
-            content = content,
-        )
     }
 }
 
@@ -577,6 +466,7 @@ private fun PlayerBackdrop(
 private fun PlayerHeader(song: Song, playbackSourceLabel: String, onClose: () -> Unit, modifier: Modifier = Modifier) {
     TopAppBar(
         modifier = modifier,
+        windowInsets = WindowInsets(0, 0, 0, 0),
         navigationIcon = {
             IconButton(onClick = onClose) {
                 Icon(Icons.Rounded.ExpandMore, contentDescription = "收起播放页")
@@ -610,136 +500,137 @@ private fun PlayerHeader(song: Song, playbackSourceLabel: String, onClose: () ->
 @Composable
 private fun NowPlayingPage(
     song: Song,
-    onDragStart: () -> Unit = {},
-    onDrag: (Float) -> Unit = {},
-    onDragEnd: () -> Unit = {},
+    dragModifier: Modifier,
     onOpenArtist: () -> Unit,
     onOpenArtistName: (String) -> Unit,
     onOpenAlbum: () -> Unit,
     topInset: androidx.compose.ui.unit.Dp,
     bottomInset: androidx.compose.ui.unit.Dp,
 ) {
-    val artists = splitArtistNames(song.artist)
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(top = topInset, bottom = bottomInset)
-            .padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center,
+    val artists = songArtistIdentities(song).map { it.name }.ifEmpty { splitArtistNames(song.artist) }
+    Column(
+        Modifier.fillMaxSize().then(dragModifier)
+            .padding(top = topInset, bottom = bottomInset).padding(horizontal = 16.dp),
     ) {
-        val coverSize = minOf(maxWidth, (maxHeight - 100.dp).coerceAtLeast(220.dp), 420.dp)
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            val coverSize = minOf(maxWidth, maxHeight, 420.dp).coerceAtLeast(0.dp)
             Surface(
-                modifier = Modifier
-                    .size(coverSize)
-                    .swipeDownToClose(onDragStart, onDrag, onDragEnd),
+                modifier = Modifier.size(coverSize),
                 shape = RoundedCornerShape(28.dp),
-                tonalElevation = 1.dp,
+                tonalElevation = 0.dp,
                 shadowElevation = 2.dp,
             ) {
                 AlbumArtwork(
-                    accent = song.accent,
+                    accent = 0xFF555158,
                     modifier = Modifier.fillMaxSize(),
                     iconScale = 0.52f,
                     artworkUrl = song.artworkUrl,
                     clipCorners = false,
                 )
             }
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
-                horizontalAlignment = Alignment.Start,
-            ) {
-                Text(
-                    song.title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    maxLines = 1,
-                    modifier = Modifier.fillMaxWidth().basicMarquee(),
-                )
-                Text(
-                    song.artist.ifBlank { "未知歌手" },
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp)
-                        .clickable {
-                            if (artists.size == 1) onOpenArtist() else onOpenArtistName(artists.first())
-                        }
-                        .basicMarquee(),
-                )
-                Text(
-                    song.album.ifBlank { "未知专辑" },
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp)
-                        .clickable(onClick = onOpenAlbum)
-                        .basicMarquee(),
-                )
-            }
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+            horizontalAlignment = Alignment.Start,
+        ) {
+            Text(
+                song.title,
+                style = MaterialTheme.typography.headlineSmall,
+                maxLines = 1,
+                modifier = Modifier.fillMaxWidth().testTag("player-song-title").basicMarquee(),
+            )
+            Text(
+                song.artist.ifBlank { "未知歌手" },
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp)
+                    .clickable {
+                        onOpenArtist()
+                    }
+                    .basicMarquee(),
+            )
+            Text(
+                song.album.ifBlank { "未知专辑" },
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp)
+                    .clickable(onClick = onOpenAlbum)
+                    .basicMarquee(),
+            )
         }
     }
 }
 
 @Composable
 private fun SongDetailPage(
+    scrollState: ScrollState,
     song: Song,
     settings: SonaSettings,
     audioInfo: PlaybackAudioInfo?,
     onUpdateSettings: ((SonaSettings) -> SonaSettings) -> Unit,
     onOpenEffectSettings: () -> Unit,
+    onOpenQualitySettings: () -> Unit,
     onOpenArtist: () -> Unit,
+    onOpenArtistIdentity: ((SongArtist) -> Unit)?,
     onOpenArtistName: (String) -> Unit,
     onOpenAlbum: () -> Unit,
     topInset: androidx.compose.ui.unit.Dp,
     bottomInset: androidx.compose.ui.unit.Dp,
 ) {
     val immersive = settings.immersivePlayer
-    val artists = splitArtistNames(song.artist)
+    val artists = songArtistIdentities(song).ifEmpty { listOf(SongArtist(song.artistId, song.artist.ifBlank { "未知歌手" })) }
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(top = topInset, bottom = bottomInset)
-            .verticalScroll(rememberScrollState())
+            .softEdges(top = if (scrollState.canScrollBackward) 20.dp else 0.dp,
+                bottom = if (scrollState.canScrollForward) 28.dp else 0.dp)
+            .verticalScroll(scrollState)
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             FeatureTile(
                 icon = Icons.Rounded.WbSunny,
                 title = "保持亮屏",
                 selected = settings.keepScreenOn,
-                onClick = { onUpdateSettings { it.copy(keepScreenOn = !settings.keepScreenOn) } },
-                modifier = Modifier.weight(1f),
+                toggle = true,
+                onClick = { onUpdateSettings { it.copy(keepScreenOn = !it.keepScreenOn) } },
+                modifier = Modifier.weight(1f).fillMaxHeight(),
             )
             FeatureTile(
                 icon = Icons.Rounded.Fullscreen,
                 title = "沉浸模式",
                 selected = immersive,
+                toggle = true,
                 onClick = { onUpdateSettings { it.copy(immersivePlayer = !immersive) } },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).fillMaxHeight(),
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             FeatureTile(
                 icon = Icons.Rounded.GraphicEq,
                 title = settings.audioEffect.label,
                 selected = settings.audioEffect != AudioEffectMode.ORIGINAL,
                 onClick = onOpenEffectSettings,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).fillMaxHeight(),
             )
             FeatureTile(
-                icon = Icons.Rounded.Cast,
-                title = "DLNA (beta)",
-                modifier = Modifier.weight(1f),
+                icon = Icons.Rounded.HighQuality,
+                title = "音质 · ${settings.audioQuality.label}",
+                onClick = onOpenQualitySettings,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
             )
         }
         DetailSection(title = "音频信息") {
             Row(
-                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenEffectSettings),
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenQualitySettings),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -754,7 +645,7 @@ private fun SongDetailPage(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
-                Icon(Icons.Rounded.ChevronRight, contentDescription = "调整音质音效")
+                Icon(Icons.Rounded.ChevronRight, contentDescription = "调整音质")
             }
         }
         DetailSection(title = "专辑") {
@@ -762,7 +653,7 @@ private fun SongDetailPage(
                 modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenAlbum),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AlbumArtwork(song.accent, Modifier.size(58.dp), iconScale = 0.46f, artworkUrl = song.artworkUrl)
+                AlbumArtwork(0xFF555158, Modifier.size(58.dp), iconScale = 0.46f, artworkUrl = song.artworkUrl)
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(song.albumArtist.ifBlank { "专辑艺人未知" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
@@ -791,19 +682,20 @@ private fun SongDetailPage(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
-                            if (artists.size == 1) onOpenArtist() else onOpenArtistName(artist)
+                            if (onOpenArtistIdentity != null) onOpenArtistIdentity(artist)
+                            else if (artists.size == 1) onOpenArtist() else onOpenArtistName(artist.name)
                         }
                         .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AlbumArtwork(song.accent, Modifier.size(48.dp), iconScale = 0.46f, artworkUrl = song.artworkUrl)
+                    ArtistAvatar(artist.artworkUrl, Modifier.size(48.dp))
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text(
                             if (artists.size > 1) "艺术家 ${index + 1}" else "歌曲艺人",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            artist,
+                            artist.name,
                             color = MaterialTheme.colorScheme.onSurface,
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
@@ -821,33 +713,36 @@ private fun SongDetailPage(
 private fun FeatureTile(
     icon: ImageVector,
     title: String,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
-    onClick: () -> Unit = {},
+    toggle: Boolean = false,
 ) {
+    // These are light-transmitting layers over THIS cover, not opaque global dark containers.
+    val highlight = MaterialTheme.colorScheme.primary
     val tileColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "featureTileColor",
-    )
-    val tileContentColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "featureTileContentColor",
+        if (selected) highlight.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.09f),
+        animationSpec = tween(180), label = "featureTileColor",
     )
     Surface(
-        modifier = modifier.height(64.dp).clickable(onClick = onClick),
-        shape = RoundedCornerShape(6.dp),
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 72.dp).semantics {
+            if (toggle) stateDescription = if (selected) "已开启" else "已关闭"
+        },
+        shape = RoundedCornerShape(20.dp),
         color = tileColor,
-        contentColor = tileContentColor,
+        contentColor = Color.White,
+        tonalElevation = 0.dp,
+        border = BorderStroke(1.dp, if (selected) highlight.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.07f)),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp),
+            Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(28.dp))
-            Text(title, maxLines = 2, style = MaterialTheme.typography.bodyLarge)
+            Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
+            Text(title, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
         }
     }
 }
@@ -855,23 +750,22 @@ private fun FeatureTile(
 @Composable
 private fun DetailSection(title: String, content: @Composable ColumnScope.() -> Unit) {
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = RoundedCornerShape(6.dp),
+        color = Color.White.copy(alpha = 0.075f),
+        contentColor = Color.White,
+        shape = RoundedCornerShape(22.dp),
+        tonalElevation = 0.dp,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.05f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             content()
         }
     }
 }
 
 @Composable
-private fun LyricsPage(
+internal fun LyricsPage(
     settings: SonaSettings,
     lyrics: List<LyricLine>,
     positionMs: Long,
@@ -883,9 +777,24 @@ private fun LyricsPage(
     onOpenSettings: () -> Unit,
     onUpdateSettings: ((SonaSettings) -> SonaSettings) -> Unit,
     onSeek: (Long) -> Unit,
+    state: PlayerLyricsState = rememberPlayerLyricsState(),
+    isPlaying: Boolean = false,
 ) {
-    val activeIndex = lyrics.indexOfLast { it.timeMs <= positionMs }.coerceAtLeast(0)
-    val listState = rememberLazyListState()
+    val activeIndex = lyrics.indexOfLast { lyricActivationTime(it) <= positionMs }.coerceAtLeast(0)
+    val listState = state.list
+    val framePosition = rememberLyricPosition(positionMs, isPlaying, lyrics)
+    val motion = rememberPlayerMotionEnabled() && settings.lyricAnimationMode == LyricAnimationMode.AUTO
+    val density = LocalDensity.current
+    val blurEffects: List<RenderEffect?> = remember(density.density) {
+        if (Build.VERSION.SDK_INT >= 31) listOf(null) + (1..4).map { step ->
+            val radius = with(density) { (step * 0.45f).dp.toPx() }
+            BlurEffect(radius, radius, TileMode.Decal)
+        } else List(5) { null }
+    }
+    val viewportHeight by remember(listState) { derivedStateOf { listState.layoutInfo.viewportSize.height } }
+    val activeHeight by remember(listState, activeIndex) { derivedStateOf {
+        listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == activeIndex }?.size ?: 0
+    } }
     val hasTranslation = lyrics.any { !it.translation.isNullOrBlank() }
     val hasRomanization = lyrics.any { !it.romanization.isNullOrBlank() }
     val showTranslation = settings.showTranslationLyrics
@@ -899,42 +808,43 @@ private fun LyricsPage(
         }
     }
 
-    // 手动滚动歌词时暂停自动跟随，停手 3 秒后恢复，避免列表和手指抢滚动。
-    var followLyrics by remember { mutableStateOf(true) }
+    val userDragging by listState.interactionSource.collectIsDraggedAsState()
     var programmaticScroll by remember { mutableStateOf(false) }
+    // Preserve main's manual-scroll grace period, including the inertial part of a fling.
     LaunchedEffect(listState.isScrollInProgress) {
         if (listState.isScrollInProgress) {
-            if (!programmaticScroll) followLyrics = false
-        } else if (!followLyrics) {
+            if (!programmaticScroll) state.followPlayback = false
+        } else if (!state.followPlayback) {
             kotlinx.coroutines.delay(3_000)
-            followLyrics = true
+            state.followPlayback = true
         }
     }
-
-    LaunchedEffect(activeIndex, lyrics.size, followLyrics) {
-        if (followLyrics && lyrics.isNotEmpty() && activeIndex in lyrics.indices) {
-            val centerOffset = -(listState.layoutInfo.viewportSize.height / 3)
+    LaunchedEffect(activeIndex, lyrics, state.followPlayback, viewportHeight) {
+        if (state.followPlayback && !userDragging && lyrics.isNotEmpty() && activeIndex in lyrics.indices) {
+            val target = (viewportHeight * 0.38f - activeHeight / 2f).coerceAtLeast(0f)
+            val centerOffset = -target.roundToInt()
             programmaticScroll = true
             try {
-                listState.animateScrollToItem(activeIndex, centerOffset)
+                val visible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == activeIndex }
+                if (!motion) listState.scrollToItem(activeIndex, centerOffset)
+                else if (visible != null) listState.animateScrollBy(visible.offset - target,
+                    animationSpec = spring(dampingRatio = 0.95f, stiffness = 180f))
+                else listState.animateScrollToItem(activeIndex, centerOffset)
             } finally {
                 programmaticScroll = false
             }
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(
-                    top = topInset,
-                    bottom = if (controlsVisible) bottomInset + 66.dp else 84.dp,
-                ),
+            modifier = Modifier.fillMaxSize().testTag("player-lyrics")
+                .softEdges(top = 24.dp, bottom = 32.dp, blur = settings.lyricBlur && motion && state.followPlayback),
             state = listState,
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 28.dp),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 24.dp, bottom = 32.dp),
             horizontalAlignment = if (settings.lyricCentered) Alignment.CenterHorizontally else Alignment.Start,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             when {
                 isLoading -> item {
@@ -958,21 +868,9 @@ private fun LyricsPage(
             }
             itemsIndexed(lyrics) { index, line ->
                 val active = index == activeIndex
-                val distance = kotlin.math.abs(index - activeIndex)
-                val distantScale = if (settings.lyricDistant && !active) {
-                    (1f - distance.coerceAtMost(6) * 0.025f).coerceAtLeast(0.84f)
-                } else 1f
-                val animatedColor by animateColorAsState(
-                    targetValue = MaterialTheme.colorScheme.onBackground.copy(
-                        alpha = when {
-                            active -> 1f
-                            settings.lyricFade -> 0.26f
-                            else -> 0.42f
-                        },
-                    ),
-                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                    label = "lyricColor",
-                )
+                val animatedColor = MaterialTheme.colorScheme.onBackground
+                val focusAmount by animateFloatAsState(if (active) 1f else 0f,
+                    animationSpec = tween(if (motion) 220 else 0), label = "lyricFocus")
                 val tapBackground by animateColorAsState(
                     targetValue = if (index == tappedIndex) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f) else Color.Transparent,
                     animationSpec = tween(180),
@@ -982,19 +880,27 @@ private fun LyricsPage(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (settings.lyricBlur && !active) Modifier.blur(0.8.dp) else Modifier)
                         .clip(RoundedCornerShape(8.dp))
                         .background(tapBackground)
                         .clickable {
                             tappedIndex = index
-                            followLyrics = true
-                            onSeek(line.timeMs)
+                            state.followPlayback = true
+                            onSeek(lyricActivationTime(line))
                         }
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
                         .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
                         .graphicsLayer {
-                            scaleX = distantScale
-                            scaleY = distantScale
+                            val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+                            val height = listState.layoutInfo.viewportSize.height.toFloat().coerceAtLeast(1f)
+                            val distance = item?.let { kotlin.math.abs(it.offset + it.size / 2f - height * 0.38f) / (height * 0.5f) } ?: 1f
+                            val depth = lyricDepth(distance, false, !state.followPlayback,
+                                settings.lyricFade, settings.lyricDistant, settings.lyricBlur && motion)
+                            alpha = depth.alpha + (1f - depth.alpha) * focusAmount
+                            val depthScale = depth.scale + (1f - depth.scale) * focusAmount
+                            scaleX = if (motion) depthScale else 1f
+                            scaleY = if (motion) depthScale else 1f
+                            renderEffect = blurEffects[if (active) 0 else (depth.blurStep * (1f - focusAmount)).roundToInt()]
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(
                                 if (settings.lyricCentered) 0.5f else 0f,
                                 0.5f,
@@ -1005,11 +911,12 @@ private fun LyricsPage(
                     if (
                         active &&
                         settings.lyricAnimationMode == LyricAnimationMode.AUTO &&
-                        line.words.isNotEmpty()
+                        hasRealWordTiming(line)
                     ) {
-                        TimedLyricText(
+                        TimedLyricParagraph(
                             line = line,
-                            positionMs = positionMs,
+                            position = { framePosition.value },
+                            emphasize = motion && state.followPlayback,
                             baseColor = animatedColor.copy(alpha = 0.34f),
                             highlightColor = highlightColor,
                             fontSize = settings.lyricFontSize,
@@ -1021,7 +928,7 @@ private fun LyricsPage(
                             text = line.text,
                             color = animatedColor,
                             fontSize = settings.lyricFontSize.sp,
-                            lineHeight = (settings.lyricFontSize + 3).sp,
+                            lineHeight = (settings.lyricFontSize + 4).sp,
                             fontWeight = FontWeight(settings.lyricFontWeight),
                             textAlign = if (settings.lyricCentered) TextAlign.Center else TextAlign.Start,
                             modifier = Modifier.fillMaxWidth(),
@@ -1036,7 +943,7 @@ private fun LyricsPage(
                             text = line.translation.orEmpty(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (active) 0.82f else 0.52f),
                             fontSize = (settings.lyricFontSize - 5).coerceAtLeast(14).sp,
-                            lineHeight = settings.lyricFontSize.sp,
+                            lineHeight = (settings.lyricFontSize - 2).coerceAtLeast(18).sp,
                             textAlign = if (settings.lyricCentered) TextAlign.Center else TextAlign.Start,
                             modifier = Modifier.fillMaxWidth().padding(top = 1.dp),
                         )
@@ -1050,7 +957,7 @@ private fun LyricsPage(
                             text = line.romanization.orEmpty(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (active) 0.76f else 0.48f),
                             fontSize = (settings.lyricFontSize - 6).coerceAtLeast(13).sp,
-                            lineHeight = settings.lyricFontSize.sp,
+                            lineHeight = (settings.lyricFontSize - 2).coerceAtLeast(18).sp,
                             textAlign = if (settings.lyricCentered) TextAlign.Center else TextAlign.Start,
                             modifier = Modifier.fillMaxWidth().padding(top = 1.dp),
                         )
@@ -1058,6 +965,10 @@ private fun LyricsPage(
                 }
             }
         }
+        if (state.followPlayback && lyricGapRemaining(lyrics, positionMs) != null) {
+            LyricGapIndicator(position = { framePosition.value }, modifier = Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 10.dp))
+        }
+        } // Lyrics viewport: gap indicator overlays reserved space, never changes row geometry.
         LyricSourceRow(
             hasTranslation = hasTranslation,
             hasRomanization = hasRomanization,
@@ -1066,15 +977,13 @@ private fun LyricsPage(
             onToggleTranslation = { onUpdateSettings { it.copy(showTranslationLyrics = !showTranslation) } },
             onToggleRomanization = { onUpdateSettings { it.copy(showRomanizedLyrics = !showRomanization) } },
             onOpenSettings = onOpenSettings,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = if (controlsVisible) bottomInset else 12.dp),
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
 
 @Composable
-private fun LyricSourceRow(
+internal fun LyricSourceRow(
     hasTranslation: Boolean,
     hasRomanization: Boolean,
     showTranslation: Boolean,
@@ -1084,119 +993,41 @@ private fun LyricSourceRow(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val subtle = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            modifier = Modifier.clickable(onClick = onOpenSettings).padding(vertical = 10.dp),
+            Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onOpenSettings).padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Icon(Icons.Rounded.Tune, contentDescription = "歌词设置", tint = MaterialTheme.colorScheme.onSurface)
-            Text(
-                "  歌词 · 酷狗",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyLarge,
-            )
+            Icon(Icons.Rounded.Tune, contentDescription = "歌词设置", tint = subtle, modifier = Modifier.size(14.dp))
+            Text("歌词 · 酷狗", color = subtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Spacer(Modifier.weight(1f))
-        if (hasTranslation) {
-            TextButton(onClick = onToggleTranslation) {
-                Icon(Icons.Rounded.Translate, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text("译", color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (showTranslation) 1f else 0.42f))
-            }
+        if (hasTranslation) IconToggleButton(checked = showTranslation, onCheckedChange = { onToggleTranslation() }) {
+            Icon(Icons.Rounded.Translate, "翻译歌词", modifier = Modifier.size(17.dp),
+                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (showTranslation) 0.85f else 0.35f))
         }
-        if (hasRomanization) {
-            TextButton(onClick = onToggleRomanization) {
-                Text("音", color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (showRomanization) 1f else 0.42f))
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun TimedLyricText(
-    line: LyricLine,
-    positionMs: Long,
-    baseColor: Color,
-    highlightColor: Color,
-    fontSize: Int,
-    fontWeight: Int,
-    centered: Boolean,
-) {
-    val segments = remember(line) { lyricDisplaySegments(line) }
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (centered) Arrangement.Center else Arrangement.Start,
-    ) {
-        segments.forEach { word ->
-            TimedLyricSegment(
-                word = word,
-                elapsedMs = positionMs - line.timeMs,
-                baseColor = baseColor,
-                highlightColor = highlightColor,
-                fontSize = fontSize,
-                fontWeight = fontWeight,
-            )
+        if (hasRomanization) IconToggleButton(checked = showRomanization, onCheckedChange = { onToggleRomanization() },
+            modifier = Modifier.semantics { contentDescription = "音译歌词" }) {
+            Text("音", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (showRomanization) 0.85f else 0.35f))
         }
     }
 }
 
 @Composable
-private fun TimedLyricSegment(
-    word: com.sona.music.model.LyricWord,
-    elapsedMs: Long,
-    baseColor: Color,
-    highlightColor: Color,
-    fontSize: Int,
-    fontWeight: Int,
-) {
-    val targetProgress = ((elapsedMs - word.startOffsetMs).toFloat() / word.durationMs.coerceAtLeast(1L))
-        .coerceIn(0f, 1f)
-    val progress by animateFloatAsState(
-        targetValue = targetProgress,
-        animationSpec = tween(durationMillis = 70, easing = LinearEasing),
-        label = "lyricWordProgress",
-    )
-    Box {
-        Text(
-            text = word.text,
-            color = baseColor,
-            fontSize = fontSize.sp,
-            lineHeight = (fontSize + 3).sp,
-            fontWeight = FontWeight(fontWeight),
-            softWrap = false,
-            maxLines = 1,
-        )
-        if (progress > 0f) {
-            Text(
-                text = word.text,
-                color = highlightColor,
-                fontSize = fontSize.sp,
-                lineHeight = (fontSize + 3).sp,
-                fontWeight = FontWeight(fontWeight),
-                softWrap = false,
-                maxLines = 1,
-                modifier = Modifier.drawWithContent {
-                    clipRect(right = size.width * progress) {
-                        this@drawWithContent.drawContent()
-                    }
-                },
-            )
-        }
-    }
-}
-
-private fun lyricDisplaySegments(line: LyricLine): List<com.sona.music.model.LyricWord> {
-    if (line.words.isEmpty()) return emptyList()
-    val merged = line.words.joinToString(separator = "") { it.text }
-    if (merged == line.text || line.text.none { it.isWhitespace() }) return line.words
-    return line.words.mapIndexed { index, word ->
-        if (index == line.words.lastIndex || word.text.lastOrNull()?.isWhitespace() == true) {
-            word
-        } else {
-            word.copy(text = "${word.text} ")
+private fun LyricGapIndicator(position: () -> Long, modifier: Modifier = Modifier) {
+    val color = MaterialTheme.colorScheme.onSurface
+    androidx.compose.foundation.Canvas(modifier.size(width = 42.dp, height = 18.dp)
+        .semantics { contentDescription = "间奏" }) {
+        val phase = (position() % 1800L).toFloat() / 1800f
+        repeat(3) { dot ->
+            val strength = (0.5f + 0.5f * kotlin.math.sin((phase - dot / 3f) * 2f * kotlin.math.PI).toFloat())
+            drawCircle(color.copy(alpha = 0.25f + 0.55f * strength), radius = 2.dp.toPx(),
+                center = androidx.compose.ui.geometry.Offset((5 + dot * 12).dp.toPx(), size.height / 2f))
         }
     }
 }
@@ -1217,49 +1048,24 @@ private fun FullControls(
     onOpenQuality: () -> Unit,
     onOpenSleepTimer: () -> Unit,
     onOpenSongInfo: () -> Unit,
+    canSeek: Boolean,
+    radioModeLabel: String?, modeEnabled: Boolean, canPrevious: Boolean,
 ) {
-    var seekPositionMs by remember(song.id) { mutableFloatStateOf(0f) }
-    var isSeeking by remember(song.id) { mutableStateOf(false) }
-    val knownDurationMs = durationMs.coerceAtLeast(0L)
-    val shownPositionMs = if (isSeeking) seekPositionMs.toLong() else positionMs
-    val sliderMax = knownDurationMs.coerceAtLeast(1L).toFloat()
-    val progressFraction = if (sliderMax > 0f) {
-        shownPositionMs.coerceIn(0L, knownDurationMs.coerceAtLeast(1L)).toFloat() / sliderMax
-    } else 0f
-    val useWavyProgress = LocalWavyProgress.current && isPlaying && knownDurationMs > 0L
     Column(
-        modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().testTag("player-controls").padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        PlayerProgressSlider(
-            value = progressFraction,
-            enabled = knownDurationMs > 0L,
-            wavy = useWavyProgress,
-            onValueChange = { fraction ->
-                isSeeking = true
-                seekPositionMs = sliderMax * fraction
-            },
-            onValueChangeFinished = {
-                onSeek(seekPositionMs.toLong())
-                isSeeking = false
-            },
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(formatPlaybackTime(shownPositionMs), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(
-                if (knownDurationMs > 0L) formatPlaybackTime(knownDurationMs) else song.duration,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        MainTransport(isPlaying, onToggle, onPrevious, onNext)
+        PlayerSeekControls(song, isPlaying, positionMs, durationMs, onSeek, canSeek)
+        MainTransport(isPlaying, onToggle, onPrevious, onNext, canPrevious, modeEnabled)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PlayerIcon(
-                playbackMode.icon,
-                playbackMode.label,
+                if (radioModeLabel == null) playbackMode.icon else Icons.Rounded.Radio,
+                radioModeLabel?.let { "$it · 切换电台模式" } ?: playbackMode.label,
                 onCyclePlaybackMode,
+                enabled = modeEnabled,
                 tint = if (playbackMode == PlaybackMode.SEQUENCE) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
             )
             PlayerIcon(Icons.Rounded.Timer, "自动关闭", onOpenSleepTimer)
@@ -1270,67 +1076,81 @@ private fun FullControls(
     }
 }
 
+/** One native seek component for normal AND immersive modes. */
+@Composable
+internal fun PlayerSeekControls(song: Song, isPlaying: Boolean, positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit, canSeek: Boolean = true) {
+    var seekPositionMs by remember(song.id) { mutableFloatStateOf(0f) }
+    var isSeeking by remember(song.id) { mutableStateOf(false) }
+    val knownDurationMs = durationMs.coerceAtLeast(0L)
+    val shownPositionMs = if (isSeeking) seekPositionMs.toLong() else positionMs
+    val sliderMax = knownDurationMs.coerceAtLeast(1L).toFloat()
+    val progressFraction = if (sliderMax > 0f) {
+        shownPositionMs.coerceIn(0L, knownDurationMs.coerceAtLeast(1L)).toFloat() / sliderMax
+    } else 0f
+    val useWavyProgress = LocalWavyProgress.current && knownDurationMs > 0L
+    PlayerProgressSlider(
+        value = progressFraction,
+        enabled = canSeek && knownDurationMs > 0L,
+        wavy = useWavyProgress,
+        playing = isPlaying,
+        onValueChange = { fraction ->
+            isSeeking = true
+            seekPositionMs = sliderMax * fraction
+        },
+        onValueChangeFinished = {
+            onSeek(seekPositionMs.toLong())
+            isSeeking = false
+        },
+    )
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(formatPlaybackTime(shownPositionMs), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            if (knownDurationMs > 0L) formatPlaybackTime(knownDurationMs) else song.duration,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PlayerProgressSlider(
+internal fun PlayerProgressSlider(
     value: Float,
     enabled: Boolean,
     wavy: Boolean,
+    playing: Boolean,
     onValueChange: (Float) -> Unit,
     onValueChangeFinished: () -> Unit,
 ) {
-    val thumbWidth = 4.dp
-    val thumbHeight = 28.dp
-    val trackGapFromCenter = 4.dp
     val interactionSource = remember { MutableInteractionSource() }
-    val sliderColors = SliderDefaults.colors(
-        thumbColor = MaterialTheme.colorScheme.primary,
-        disabledThumbColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f),
-    )
+    val activeColor = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
+    // Native Slider reserves half the thumb at either end. Widen the native control,
+    // not its painted track, so visible endpoints meet the 16dp content guides.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
     Slider(
         value = value.coerceIn(0f, 1f),
         onValueChange = { onValueChange(it.coerceIn(0f, 1f)) },
-        modifier = Modifier.fillMaxWidth().height(44.dp),
+        modifier = Modifier.requiredWidth(maxWidth + 4.dp).align(Alignment.Center).heightIn(min = 48.dp),
         enabled = enabled,
         valueRange = 0f..1f,
         onValueChangeFinished = onValueChangeFinished,
         interactionSource = interactionSource,
-        colors = sliderColors,
         thumb = {
-            SliderDefaults.Thumb(
-                interactionSource = interactionSource,
-                colors = sliderColors,
-                enabled = enabled,
-                thumbSize = DpSize(thumbWidth, thumbHeight),
-            )
+            Box(Modifier.size(width = 4.dp, height = 24.dp).clip(RoundedCornerShape(percent = 50)).background(activeColor))
         },
         track = { sliderState ->
-            BoxWithConstraints(Modifier.fillMaxWidth().height(28.dp)) {
-                val fraction = sliderState.value.coerceIn(0f, 1f)
-                val thumbCenter = thumbWidth / 2 + (maxWidth - thumbWidth) * fraction
-                val activeWidth = (thumbCenter - trackGapFromCenter).coerceAtLeast(0.dp)
-                val inactiveWidth = (maxWidth - thumbCenter - trackGapFromCenter).coerceAtLeast(0.dp)
-                val visibleProgress = if (maxWidth > 0.dp) activeWidth / maxWidth else 0f
-                SonaLinearProgressIndicator(
-                    progress = { visibleProgress.coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().align(Alignment.Center),
-                    wavy = wavy,
-                    thickness = 5.dp,
-                    gapSize = 0.dp,
-                    trackColor = Color.Transparent,
-                )
-                if (inactiveWidth > 0.dp) {
-                    SonaLinearProgressIndicator(
-                        progress = { 0f },
-                        modifier = Modifier.width(inactiveWidth).align(Alignment.CenterEnd),
-                        wavy = false,
-                        thickness = 5.dp,
-                        gapSize = 0.dp,
-                    )
-                }
-            }
+            PlaybackWaveTrack(
+                fraction = sliderState.value,
+                playing = playing,
+                wavy = wavy,
+                // Track-slot width already excludes the thumb. Its origin is the native
+                // minimum thumb center, including RTL; no overlay or manual thumb offset.
+                modifier = Modifier.fillMaxWidth().height(24.dp).testTag("player-progress-track"),
+                thumbGapDp = 5f,
+                color = activeColor,
+            )
         },
     )
+    }
 }
 
 private fun formatPlaybackTime(milliseconds: Long): String {
@@ -1348,15 +1168,22 @@ private fun splitArtistNames(value: String): List<String> =
 
 @Composable
 private fun CoreTransport(
+    song: Song,
     isPlaying: Boolean,
+    positionMs: Long,
+    durationMs: Long,
     onToggle: () -> Unit,
+    onSeek: (Long) -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
+    canSeek: Boolean,
+    canPrevious: Boolean, transportEnabled: Boolean,
 ) {
-    Box(
-        modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 28.dp, vertical = 24.dp),
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag("player-controls").padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        MainTransport(isPlaying, onToggle, onPrevious, onNext)
+        PlayerSeekControls(song, isPlaying, positionMs, durationMs, onSeek, canSeek)
+        MainTransport(isPlaying, onToggle, onPrevious, onNext, canPrevious, transportEnabled)
     }
 }
 
@@ -1366,16 +1193,18 @@ private fun MainTransport(
     onToggle: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
+    canPrevious: Boolean = true,
+    transportEnabled: Boolean = true,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FilledTonalIconButton(onClick = onPrevious, modifier = Modifier.size(68.dp)) {
+        FilledTonalIconButton(onClick = onPrevious, enabled = canPrevious && transportEnabled, modifier = Modifier.size(68.dp)) {
             Icon(Icons.Rounded.SkipPrevious, contentDescription = "上一首", modifier = Modifier.size(36.dp))
         }
-        FilledIconButton(onClick = onToggle, modifier = Modifier.size(88.dp)) {
+        FilledIconButton(onClick = onToggle, enabled = transportEnabled, modifier = Modifier.size(88.dp)) {
             AnimatedContent(
                 targetState = isPlaying,
                 transitionSpec = {
@@ -1391,7 +1220,7 @@ private fun MainTransport(
                 )
             }
         }
-        FilledTonalIconButton(onClick = onNext, modifier = Modifier.size(68.dp)) {
+        FilledTonalIconButton(onClick = onNext, enabled = transportEnabled, modifier = Modifier.size(68.dp)) {
             Icon(Icons.Rounded.SkipNext, contentDescription = "下一首", modifier = Modifier.size(36.dp))
         }
     }
@@ -1404,15 +1233,16 @@ private fun PlayerIcon(
     onClick: () -> Unit = {},
     iconSize: Int = 28,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    enabled: Boolean = true,
 ) {
-    IconButton(onClick = onClick) {
+    IconButton(onClick = onClick, enabled = enabled) {
         Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(iconSize.dp))
     }
 }
 
 private val PlaybackMode.icon: ImageVector
     get() = when (this) {
-        PlaybackMode.SEQUENCE -> Icons.AutoMirrored.Rounded.QueueMusic
+        PlaybackMode.SEQUENCE -> Icons.AutoMirrored.Rounded.PlaylistPlay
         PlaybackMode.LIST_LOOP -> Icons.Rounded.Repeat
         PlaybackMode.SINGLE_LOOP -> Icons.Rounded.RepeatOne
         PlaybackMode.SHUFFLE -> Icons.Rounded.Shuffle

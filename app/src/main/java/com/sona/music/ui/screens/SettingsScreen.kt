@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.HighQuality
@@ -153,6 +154,18 @@ fun SettingsScreen(
                 }
                 SettingsCardDivider()
                 SettingRow(
+                    title = "AMOLED 纯黑背景",
+                    subtitle = "仅深色模式生效 · 不影响详情页与完整播放页",
+                    leading = { Icon(Icons.Rounded.DarkMode, contentDescription = null) },
+                    trailing = {
+                        Switch(
+                            checked = settings.amoledBackground,
+                            onCheckedChange = { enabled -> onUpdate { it.copy(amoledBackground = enabled) } },
+                        )
+                    },
+                )
+                SettingsCardDivider()
+                SettingRow(
                     title = "主题色",
                     subtitle = when (activeColorSource) {
                         ThemeColorSource.MONET -> "莫奈取色 · 读取系统壁纸"
@@ -228,8 +241,20 @@ fun SettingsScreen(
                 )
                 SettingsCardDivider()
                 SettingRow(
+                    title = "播放页保持亮屏",
+                    subtitle = "仅完整播放页在前台时生效，暂停时也保持亮屏",
+                    leading = { Icon(Icons.Rounded.WbSunny, contentDescription = null) },
+                    trailing = {
+                        Switch(
+                            checked = settings.keepScreenOn,
+                            onCheckedChange = { enabled -> onUpdate { it.copy(keepScreenOn = enabled) } },
+                        )
+                    },
+                )
+                SettingsCardDivider()
+                SettingRow(
                     title = "波浪进度条",
-                    subtitle = "使用 Material 3 官方波浪进度样式",
+                    subtitle = "播放时流动，暂停时平滑收拢",
                     leading = { Icon(Icons.Rounded.Waves, contentDescription = null) },
                     trailing = {
                         Switch(
@@ -247,18 +272,6 @@ fun SettingsScreen(
                         Switch(
                             checked = settings.immersivePlayer,
                             onCheckedChange = { enabled -> onUpdate { it.copy(immersivePlayer = enabled) } },
-                        )
-                    },
-                )
-                SettingsCardDivider()
-                SettingRow(
-                    title = "播放页保持亮屏",
-                    subtitle = "打开全屏播放页时不自动息屏",
-                    leading = { Icon(Icons.Rounded.LightMode, contentDescription = null) },
-                    trailing = {
-                        Switch(
-                            checked = settings.keepScreenOn,
-                            onCheckedChange = { enabled -> onUpdate { it.copy(keepScreenOn = enabled) } },
                         )
                     },
                 )
