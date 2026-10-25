@@ -16,8 +16,10 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.sona.music.data.LyricAnimationMode
 import com.sona.music.data.SonaSettings
 import com.sona.music.model.LyricLine
+import com.sona.music.model.LyricWord
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -108,6 +110,51 @@ class PlayerLayoutTest {
         assertTrue(source.fetchSemanticsNode().boundsInRoot.right <= translate.fetchSemanticsNode().boundsInRoot.left)
         val minimumTouchHeight = with(compose.density) { 48.dp.toPx() }
         assertTrue(source.fetchSemanticsNode().boundsInRoot.height >= minimumTouchHeight)
+    }
+
+    @Test fun gapIndicatorStaysBetweenLyricsAndFollowsTextAlignment() {
+        val centered = mutableStateOf(false)
+        val lyrics = listOf(
+            LyricLine(0, "第一句", words = listOf(LyricWord("第一句", 0, 1_000))),
+            LyricLine(10_000, "第二句"),
+        ) + List(10) { LyricLine(20_000L + it * 1_000L, "后续第${it + 1}句") }
+        compose.setContent {
+            MaterialTheme {
+                Box(Modifier.size(320.dp, 480.dp)) {
+                    LyricsPage(
+                        settings = SonaSettings(
+                            lyricFontSize = 24,
+                            lyricCentered = centered.value,
+                            lyricBlur = false,
+                            lyricAnimationMode = LyricAnimationMode.OFF,
+                        ),
+                        lyrics = lyrics,
+                        positionMs = 2_000, isLoading = false, error = null,
+                        controlsVisible = true, topInset = 0.dp, bottomInset = 0.dp,
+                        onOpenSettings = {}, onUpdateSettings = {}, onSeek = {},
+                    )
+                }
+            }
+        }
+        val first = compose.onNodeWithText("第一句", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val second = compose.onNodeWithText("第二句", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val gap = compose.onNodeWithContentDescription("间奏", useUnmergedTree = true)
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("Gap must follow the previous lyric: first=$first gap=$gap", gap.top >= first.bottom - 1f)
+        assertTrue("Gap must precede the next lyric: second=$second gap=$gap", gap.bottom <= second.top + 1f)
+        assertEquals("Left-aligned lyrics and indicator share an origin", first.left, gap.left, 1f)
+
+        compose.runOnIdle { centered.value = true }
+        compose.waitForIdle()
+        val centeredSecond = compose.onNodeWithText("第二句", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val centeredGap = compose.onNodeWithContentDescription("间奏", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(
+            "Centered lyrics must also center the indicator",
+            (centeredSecond.left + centeredSecond.right) / 2f,
+            (centeredGap.left + centeredGap.right) / 2f,
+            1f,
+        )
     }
 
     @Test fun bigCenteredLyricsNeverCoverSourceOrMeasuredControls() {

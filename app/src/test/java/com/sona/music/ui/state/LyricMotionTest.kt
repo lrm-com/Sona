@@ -41,6 +41,7 @@ class LyricMotionTest {
     @Test fun gapUsesRealWordEndAndDoesNotInventAnLrcDuration() {
         val first = LyricLine(0, "one", words = listOf(LyricWord("one", 0, 1000)))
         val next = LyricLine(10_000, "two")
+        assertEquals(LyricGap(1, 8_000L), lyricGap(listOf(first, next), 2_000))
         assertEquals(8_000L, lyricGapRemaining(listOf(first, next), 2_000))
         assertNull(lyricGapRemaining(listOf(first.copy(words = emptyList()), next), 2_000))
         assertNull(lyricGapRemaining(listOf(first, next), 500))

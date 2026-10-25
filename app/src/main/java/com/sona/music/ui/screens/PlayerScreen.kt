@@ -173,7 +173,7 @@ import com.sona.music.ui.components.rememberPlayerMotionEnabled
 import com.sona.music.ui.state.hasRealWordTiming
 import com.sona.music.ui.state.lyricActivationTime
 import com.sona.music.ui.state.lyricDepth
-import com.sona.music.ui.state.lyricGapRemaining
+import com.sona.music.ui.state.lyricGap
 import com.sona.music.ui.components.softEdges
 import com.sona.music.ui.components.PlayerArtworkTheme
 import com.sona.music.ui.state.PlayerUiState
@@ -781,6 +781,8 @@ internal fun LyricsPage(
     isPlaying: Boolean = false,
 ) {
     val activeIndex = lyrics.indexOfLast { lyricActivationTime(it) <= positionMs }.coerceAtLeast(0)
+    // The indicator belongs immediately before this lyric, not at the viewport's bottom.
+    val gapBeforeIndex = lyricGap(lyrics, positionMs)?.nextIndex ?: -1
     val listState = state.list
     val framePosition = rememberLyricPosition(positionMs, isPlaying, lyrics)
     val motion = rememberPlayerMotionEnabled() && settings.lyricAnimationMode == LyricAnimationMode.AUTO
@@ -908,6 +910,17 @@ internal fun LyricsPage(
                         },
                     horizontalAlignment = if (settings.lyricCentered) Alignment.CenterHorizontally else Alignment.Start,
                 ) {
+                    AnimatedVisibility(
+                        visible = index == gapBeforeIndex,
+                        enter = fadeIn(tween(180)) + expandVertically(tween(220)),
+                        exit = fadeOut(tween(140)) + shrinkVertically(tween(220)),
+                    ) {
+                        // Keep the same row index and scroll anchor as the following lyric.
+                        LyricGapIndicator(
+                            position = { framePosition.value },
+                            modifier = Modifier.padding(bottom = 4.dp).testTag("lyric-gap-indicator"),
+                        )
+                    }
                     if (
                         active &&
                         settings.lyricAnimationMode == LyricAnimationMode.AUTO &&
@@ -965,10 +978,7 @@ internal fun LyricsPage(
                 }
             }
         }
-        if (state.followPlayback && lyricGapRemaining(lyrics, positionMs) != null) {
-            LyricGapIndicator(position = { framePosition.value }, modifier = Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 10.dp))
         }
-        } // Lyrics viewport: gap indicator overlays reserved space, never changes row geometry.
         LyricSourceRow(
             hasTranslation = hasTranslation,
             hasRomanization = hasRomanization,

@@ -68,8 +68,10 @@ internal fun lyricWordProgress(word: LyricWord, elapsedMs: Long): Float =
 internal fun longNoteEmphasis(word: LyricWord, progress: Float): Float =
     if (word.durationMs < 900L) 0f else sin(PI * progress.coerceIn(0f, 1f)).toFloat().coerceAtLeast(0f)
 
+internal data class LyricGap(val nextIndex: Int, val remainingMs: Long)
+
 /** Only real word endings can establish an instrumental gap; LRC line durations aren't invented. */
-internal fun lyricGapRemaining(lyrics: List<LyricLine>, positionMs: Long): Long? {
+internal fun lyricGap(lyrics: List<LyricLine>, positionMs: Long): LyricGap? {
     val nextIndex = lyrics.indexOfFirst { lyricActivationTime(it) > positionMs }
     if (nextIndex < 0) return null
     val next = lyricActivationTime(lyrics[nextIndex])
@@ -78,8 +80,14 @@ internal fun lyricGapRemaining(lyrics: List<LyricLine>, positionMs: Long): Long?
         if (!hasRealWordTiming(previous)) return null
         previous.timeMs + previous.words.maxOf { it.startOffsetMs + it.durationMs.coerceAtLeast(0L) }
     }
-    return (next - positionMs).takeIf { next - end >= 5_000L && positionMs >= end && it >= 600L }
+    val remaining = next - positionMs
+    return LyricGap(nextIndex, remaining).takeIf {
+        next - end >= 5_000L && positionMs >= end && remaining >= 600L
+    }
 }
+
+internal fun lyricGapRemaining(lyrics: List<LyricLine>, positionMs: Long): Long? =
+    lyricGap(lyrics, positionMs)?.remainingMs
 
 /** Activation and the relative KRC time origin are deliberately separate. */
 internal fun lyricActivationTime(line: LyricLine): Long = line.timeMs +
