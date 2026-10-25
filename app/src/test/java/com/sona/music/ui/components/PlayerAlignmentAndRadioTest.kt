@@ -47,7 +47,7 @@ class PlayerAlignmentAndRadioTest {
         } } }
         compose.onNodeWithText("小众").performClick()
         compose.runOnIdle { assertEquals(RadioMode.NICHE, mode); assertEquals(0, played) }
-        compose.onNodeWithText("候选 2").performClick()
+        compose.onNodeWithContentDescription("播放待播歌曲：候选 2").performClick()
         compose.runOnIdle { assertEquals(items[1].key, selected) }
         compose.onNodeWithContentDescription("播放电台").performClick()
         compose.runOnIdle { assertEquals(1, played); state.value = state.value.copy(loading = true) }
