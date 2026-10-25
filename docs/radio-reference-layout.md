@@ -18,4 +18,4 @@
 增加手机、大字号与宽屏几何回归，并直接渲染生产 Compose 组件到 Bitmap。
 测试封面是本地生成的合成图案，不是实际账号/曲目数据，也不是 AI 概念图。
 仅在 API 31 的测试中导出手机及宽屏预览，供检查结构、裁剪、层叠与颜色；不等于物理手机或完整 GPU 性能验收。
-截图不写入 Git。CI 正常上传 `radio-layout-previews`，同时通过 Checks notices 发布两个限定的合成 PNG，以便在产物 CDN 不可达的环境中审阅。
+截图不写入 Git。CI 正常上传 `radio-layout-previews`，同时通过 Checks notices 发布两个限定的合成预览 JPEG（完整 PNG 仍在产物中），以便在产物 CDN 不可达的环境中审阅。

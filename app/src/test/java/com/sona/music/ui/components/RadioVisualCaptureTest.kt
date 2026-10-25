@@ -103,6 +103,17 @@ class RadioVisualCaptureTest {
                 ?: File("build/radio-previews")
             directory.mkdirs()
             File(directory, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            // Checks notices have a 4KiB message / 10 notices-per-step budget. Keep the full
+            // PNG artifact, plus a small JPEG for visual inspection through the Checks API.
+            val jpeg = java.io.ByteArrayOutputStream()
+            var quality = 88
+            do {
+                jpeg.reset()
+                bitmap.compress(Bitmap.CompressFormat.JPEG, quality, jpeg)
+                quality -= 8
+            } while (jpeg.size() > 25_000 && quality >= 40)
+            assertTrue("Preview must fit the bounded inspection channel", jpeg.size() <= 25_000)
+            File(directory, "$name.jpg").writeBytes(jpeg.toByteArray())
         }
         bitmap.recycle()
     }

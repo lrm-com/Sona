@@ -91,15 +91,18 @@ jobs:
             app/build/test-results/
             ${{ runner.temp }}/sona-build.log
           if-no-files-found: ignore
-      - name: Publish radio visual previews
+      - name: Publish radio phone preview
         if: always() && matrix.artifact == '30-31'
-        run: python3 .github/scripts/publish-radio-previews.py
+        run: python3 .github/scripts/publish-radio-previews.py radio-phone
+      - name: Publish radio wide preview
+        if: always() && matrix.artifact == '30-31'
+        run: python3 .github/scripts/publish-radio-previews.py radio-wide
       - name: Radio layout previews
         if: always() && matrix.artifact == '30-31'
         uses: actions/upload-artifact@v4
         with:
           name: radio-layout-previews
-          path: .artifacts/radio-previews/*.png
+          path: .artifacts/radio-previews/*
           if-no-files-found: ignore
       - name: Debug APK
         if: always() && matrix.artifact == '30-31'
