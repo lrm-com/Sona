@@ -234,6 +234,7 @@ fun PlayerScreen(
     radioModeLabel: String? = null,
     modeEnabled: Boolean = true,
     canPrevious: Boolean = true,
+    coverModifier: Modifier = Modifier,
 ) {
     val pagerState = uiState.pager
     SideEffect { uiState.lyrics.trackChanged(song.id) }
@@ -290,6 +291,7 @@ fun PlayerScreen(
                 bottomInset = 0.dp,
                 modifier = Modifier.weight(1f).fillMaxWidth().testTag("player-pager").nestedScroll(nestedDismiss),
                 coverDragModifier = dragModifier,
+                coverModifier = coverModifier,
                 onOpenLyricSettings = { showLyricSettings = true },
                 onOpenEffectSettings = { showEffectSettings = true },
                 onOpenQualitySettings = { showQualitySettings = true },
@@ -387,6 +389,7 @@ private fun PlayerContentPager(
     bottomInset: androidx.compose.ui.unit.Dp,
     modifier: Modifier,
     coverDragModifier: Modifier,
+    coverModifier: Modifier,
     onOpenQualitySettings: () -> Unit,
     onOpenLyricSettings: () -> Unit,
     onOpenEffectSettings: () -> Unit,
@@ -417,6 +420,7 @@ private fun PlayerContentPager(
             1 -> NowPlayingPage(
                 song = song,
                 dragModifier = coverDragModifier,
+                coverModifier = coverModifier,
                 onOpenArtist = onOpenArtist,
                 onOpenArtistName = onOpenArtistName,
                 onOpenAlbum = onOpenAlbum,
@@ -501,6 +505,7 @@ private fun PlayerHeader(song: Song, playbackSourceLabel: String, onClose: () ->
 private fun NowPlayingPage(
     song: Song,
     dragModifier: Modifier,
+    coverModifier: Modifier,
     onOpenArtist: () -> Unit,
     onOpenArtistName: (String) -> Unit,
     onOpenAlbum: () -> Unit,
@@ -515,7 +520,7 @@ private fun NowPlayingPage(
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             val coverSize = minOf(maxWidth, maxHeight, 420.dp).coerceAtLeast(0.dp)
             Surface(
-                modifier = Modifier.size(coverSize),
+                modifier = Modifier.size(coverSize).then(coverModifier),
                 shape = RoundedCornerShape(28.dp),
                 tonalElevation = 0.dp,
                 shadowElevation = 2.dp,

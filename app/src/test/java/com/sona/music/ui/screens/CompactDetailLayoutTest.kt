@@ -48,6 +48,20 @@ class CompactDetailLayoutTest {
         compose.onNodeWithTag("detail-search-input").assertTextContains("保留关键词")
     }
 
+    @Test fun artistIntroductionIsNotPartOfAlbumTab() {
+        val tab = mutableStateOf(CollectionTab.SONGS)
+        compose.setContent {
+            MaterialTheme { Box(Modifier.size(360.dp, 700.dp)) {
+                SongCollectionScreen(SongCollectionKind.ARTIST, songs.first(), songs, false, null,
+                    tab = tab.value, onTabChange = { tab.value = it }, artistIntro = "艺术家介绍内容",
+                    onBack = {}, onPlaySong = {}, onMoreSong = {}, onPlayAll = {})
+            } }
+        }
+        compose.onNodeWithText("艺术家简介").assertExists()
+        compose.runOnIdle { tab.value = CollectionTab.ALBUMS }
+        compose.onNodeWithText("艺术家简介").assertDoesNotExist()
+    }
+
     @Test fun playlistCollectionUpdatesInPlaceAndIsAvailableFromTheCollapsedMenu() {
         val collected = mutableStateOf(false)
         var writes = 0

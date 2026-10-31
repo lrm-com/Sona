@@ -97,7 +97,7 @@ fun SongCollectionScreen(
                     currentSongId = currentSongId,
                     emptyText = "暂时没有可显示的歌曲",
                     showColumnHeader = false,
-                    header = { if (isArtist && artistIntro.isNotBlank()) ArtistIntroduction(artistIntro) },
+                    header = { if (isArtist && !showAlbums && artistIntro.isNotBlank()) ArtistIntroduction(artistIntro) },
                     showAlbumColumn = false,
                     showDuration = false,
                     empty = !showAlbums && songs.isEmpty(),

@@ -61,6 +61,19 @@ class RadioCompositionTest {
         assertEquals(stage, compose.onNodeWithTag("radio-stage").fetchSemanticsNode().boundsInRoot)
     }
 
+    @Test fun draggingToCandidateSelectsIt() {
+        var selected: String? = null
+        compose.setContent { MaterialTheme {
+            Box(Modifier.size(360.dp, 700.dp)) {
+                PersonalRadioCard(RadioState(accountId = 7, current = tracks[0], active = true,
+                    buffer = tracks.drop(1)), false, {}, {}, {}, { selected = it.key }, {}, {})
+            }
+        } }
+        compose.onNodeWithTag("radio-candidates").performTouchInput { swipeLeft() }
+        compose.waitUntil(5_000) { selected != null }
+        assertTrue(selected in tracks.drop(1).map { it.key })
+    }
+
     @Test fun largeTypeKeepsControlsInsideTheSameHorizontalPanel() {
         compose.setContent { MaterialTheme(colorScheme = darkColorScheme()) {
             val density = LocalDensity.current

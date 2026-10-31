@@ -11,6 +11,13 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.DragInteraction
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -28,10 +35,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -122,16 +127,39 @@ private fun RadioStage(
 @Composable
 private fun RadioRecordTrain(state: RadioState, spec: RadioLayout, motion: Boolean, onSelect: (RadioTrack) -> Unit) {
     val scroll = rememberLazyListState()
-    val records = listOf(state.display) + state.visibleCandidates.take(2)
-    LaunchedEffect(state.display?.key) {
-        if (motion) scroll.animateScrollToItem(0) else scroll.scrollToItem(0)
+    val density = LocalDensity.current
+    val records = listOf(state.display) + state.visibleCandidates
+    val latestRecords by rememberUpdatedState(records)
+    val latestBusy by rememberUpdatedState(state.busy)
+    val latestSelect by rememberUpdatedState(onSelect)
+    LaunchedEffect(scroll, spec, density, motion) {
+        var settleJob: Job? = null
+        scroll.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start) settleJob?.cancel()
+            if (interaction is DragInteraction.Stop || interaction is DragInteraction.Cancel) {
+                settleJob?.cancel()
+                settleJob = launch {
+                    withFrameNanos { }
+                    snapshotFlow { scroll.isScrollInProgress }.filter { !it }.first()
+                    val step = with(density) { (spec.discSize + spec.gap).toPx() }
+                    val position = scroll.firstVisibleItemIndex + scroll.firstVisibleItemScrollOffset / step
+                    val index = if (interaction is DragInteraction.Cancel) 0 else (position + .5f).toInt().coerceAtMost(latestRecords.lastIndex)
+                    val selected = latestRecords.getOrNull(index)
+                    if (index > 0 && selected != null && !latestBusy) latestSelect(selected)
+                    else if (motion) scroll.animateScrollToItem(0) else scroll.scrollToItem(0)
+                }
+            }
+        }
+    }
+    LaunchedEffect(state.display?.key, state.busy) {
+        if (!state.busy && motion) scroll.animateScrollToItem(0) else if (!state.busy) scroll.scrollToItem(0)
     }
     // The viewport starts at the panel's right edge. Hidden records cannot receive touches
     // or accessibility focus through the panel. All items keep a full, constant record size.
     Layout(modifier = Modifier.fillMaxSize().clipToBounds().testTag("radio-record-viewport"), content = {
         LazyRow(state = scroll, modifier = Modifier.fillMaxSize().testTag("radio-candidates"),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(spec.gap), contentPadding = PaddingValues(end = 8.dp)) {
+            horizontalArrangement = Arrangement.spacedBy(spec.gap), contentPadding = PaddingValues(end = spec.discSize * 3)) {
             itemsIndexed(records, key = { index, track -> track?.key ?: "empty-record-$index" }) { index, track ->
                 val placement = if (motion) Modifier.animateItem(fadeInSpec = tween(180), fadeOutSpec = tween(160)) else Modifier
                 val current = index == 0
@@ -166,13 +194,8 @@ private fun RadioInfoPanel(
     val headingSize = if (spec.wide) (spec.panelWidth.value * .12f).coerceIn(28f, 42f) else 28f
     val loggedIn = state.accountId != null
     Column(Modifier.fillMaxWidth().heightIn(min = spec.panelMinimumHeight)
-        .shadow(12.dp, shape, clip = false).clip(shape)
-        .background(Brush.verticalGradient(listOf(colors.top, colors.bottom)))
-        .drawWithCache {
-            val glow = Brush.radialGradient(listOf(colors.glow, Color.Transparent),
-                center = Offset(size.width * .05f, size.height * .04f), radius = size.width.coerceAtLeast(1f))
-            onDrawWithContent { drawRect(glow); drawContent() }
-        }
+        .clip(shape)
+        .background(colors.top)
         .border(1.dp, colors.border, shape).testTag("radio-info-panel").padding(spec.panelPadding),
         verticalArrangement = Arrangement.SpaceBetween) {
         Row(Modifier.widthIn(max = if (spec.wide) maxOf(156.dp, spec.panelWidth * .72f) else spec.panelWidth)
@@ -191,10 +214,10 @@ private fun RadioInfoPanel(
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().padding(vertical = if (spec.wide) 18.dp else 14.dp),
-            verticalArrangement = Arrangement.spacedBy(if (spec.wide) 16.dp else 12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(vertical = if (spec.wide) 12.dp else 8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (spec.wide) 10.dp else 6.dp)) {
             Text(state.mode.title, color = colors.foreground, fontSize = headingSize.sp,
-                lineHeight = (headingSize + 6).sp, fontWeight = FontWeight.ExtraBold, maxLines = 2,
+                lineHeight = (headingSize + 3).sp, fontWeight = FontWeight.ExtraBold, maxLines = 2,
                 modifier = Modifier.testTag("radio-title"))
             AnimatedContent(targetState = state.display, contentKey = { it?.key }, label = "radio-caption",
                 modifier = Modifier.heightIn(min = captionHeight),

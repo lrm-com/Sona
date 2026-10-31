@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -75,6 +76,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.roundToInt
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalConfiguration
@@ -193,6 +198,8 @@ fun SonaApp(
     var playerContainerHeightPx by remember { mutableFloatStateOf(screenHeightPx) }
     val playerSheet = rememberPlayerSheetState(playerContainerHeightPx, density.density)
     val playerUiState = rememberPlayerUiState()
+    var miniCoverBounds by remember { mutableStateOf<Rect?>(null) }
+    var playerCoverBounds by remember { mutableStateOf<Rect?>(null) }
     val seekState = remember { PlaybackSeekState() }
     var playbackResolveJob by remember { mutableStateOf<Job?>(null) }
     var playbackRequestGeneration by remember { mutableIntStateOf(0) }
@@ -914,6 +921,10 @@ fun SonaApp(
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
             .onSizeChanged { playerContainerHeightPx = it.height.toFloat() }) {
         val showMini = currentSong != null && overlay !in setOf(OverlayScreen.SETTINGS, OverlayScreen.CACHE, OverlayScreen.LOGIN)
+        val coverProgress = if (playerContainerHeightPx > 0f) (1f - playerSheet.offsetPx / playerContainerHeightPx).coerceIn(0f, 1f) else 0f
+        val sharedCover = showMini && showPlayerSheet && playerUiState.pager.currentPage == 1 && !playerUiState.pager.isScrollInProgress &&
+            miniCoverBounds != null && playerCoverBounds != null && coverProgress > .001f && coverProgress < .999f
+        LaunchedEffect(showPlayerSheet) { if (!showPlayerSheet) playerCoverBounds = null }
         LaunchedEffect(showMini) { if (!showMini) bottomBarHeightPx.intValue = 0 }
         Scaffold(
             modifier = if (showPlayerSheet) Modifier.clearAndSetSemantics { } else Modifier,
@@ -924,7 +935,11 @@ fun SonaApp(
                     currentSong?.let { song ->
                         MiniPlayer(song, isPlaying, shownPositionMs(), shownDurationMs,
                             ::openPlayer, ::beginPlayerDragOpen, ::dragPlayerSheet, ::settlePlayerDragOpen,
-                            ::togglePlayback, { showQueue = true }, controlsEnabled = !radioPlayback || !radioState.busy)
+                            ::togglePlayback, { showQueue = true }, controlsEnabled = !radioPlayback || !radioState.busy,
+                            coverModifier = Modifier.onGloballyPositioned { coordinates ->
+                                val pos = coordinates.positionInRoot()
+                                miniCoverBounds = Rect(pos.x, pos.y, pos.x + coordinates.size.width, pos.y + coordinates.size.height)
+                            }.graphicsLayer { alpha = if (sharedCover) 0f else 1f })
                     }
                 }
             },
@@ -1268,6 +1283,11 @@ fun SonaApp(
                 PlayerSheetOverlay(offsetPx = { playerSheet.offsetPx }) {
                     PlayerScreen(
                         uiState = playerUiState,
+                        coverModifier = Modifier.onGloballyPositioned { coordinates ->
+                            val pos = coordinates.positionInRoot()
+                            val y = pos.y - playerSheet.offsetPx
+                            playerCoverBounds = Rect(pos.x, y, pos.x + coordinates.size.width, y + coordinates.size.height)
+                        }.graphicsLayer { alpha = if (sharedCover) 0f else 1f },
                         canSeek = canSeek,
                         song = sheetSong,
                         isPlaying = isPlaying,
@@ -1335,6 +1355,19 @@ fun SonaApp(
                 }
             } else {
                 LaunchedEffect(Unit) { playerSheet.hideImmediately() }
+            }
+        }
+        if (sharedCover) {
+            val from = miniCoverBounds!!
+            val to = playerCoverBounds!!
+            fun mix(a: Float, b: Float) = a + (b - a) * coverProgress
+            val left = mix(from.left, to.left)
+            val top = mix(from.top, to.top)
+            val width = mix(from.width, to.width)
+            val height = mix(from.height, to.height)
+            currentSong?.let { song ->
+                AlbumArtwork(song.accent, Modifier.offset { IntOffset(left.roundToInt(), top.roundToInt()) }
+                    .size(with(density) { width.toDp() }, with(density) { height.toDp() }), artworkUrl = song.artworkUrl)
             }
         }
         }
@@ -1689,6 +1722,7 @@ private fun MiniPlayer(
     onToggle: () -> Unit,
     onQueue: () -> Unit,
     controlsEnabled: Boolean = true,
+    coverModifier: Modifier = Modifier,
 ) {
     var dragStarted by remember { mutableStateOf(false) }
     Surface(
@@ -1696,7 +1730,18 @@ private fun MiniPlayer(
         color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 3.dp,
     ) {
-        Column {
+        Column(modifier = Modifier.draggable(
+            state = rememberDraggableState { amount ->
+                if (!dragStarted && amount < 0f) { dragStarted = true; onBeginOpenDrag() }
+                if (dragStarted) onDragOpen(amount)
+            },
+            orientation = Orientation.Vertical,
+            onDragStarted = { dragStarted = false },
+            onDragStopped = { velocity ->
+                if (dragStarted) onEndOpenDrag(velocity)
+                dragStarted = false
+            },
+        )) {
             MiniPlaybackProgress(
                 progress = if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f,
                 playing = isPlaying,
@@ -1706,25 +1751,10 @@ private fun MiniPlayer(
                 modifier = Modifier
                     .fillMaxWidth()
                 .clickable(onClick = onOpen)
-                .draggable(
-                    state = rememberDraggableState { amount ->
-                        if (!dragStarted && amount < 0f) {
-                            dragStarted = true
-                            onBeginOpenDrag()
-                        }
-                        if (dragStarted) onDragOpen(amount)
-                    },
-                    orientation = Orientation.Vertical,
-                    onDragStarted = { dragStarted = false },
-                    onDragStopped = { velocity ->
-                        if (dragStarted) onEndOpenDrag(velocity)
-                        dragStarted = false
-                    },
-                )
                 .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-            AlbumArtwork(song.accent, Modifier.size(46.dp), artworkUrl = song.artworkUrl)
+            AlbumArtwork(song.accent, Modifier.size(46.dp).then(coverModifier), artworkUrl = song.artworkUrl)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                 Text(

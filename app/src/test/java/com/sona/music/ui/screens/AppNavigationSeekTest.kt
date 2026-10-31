@@ -61,6 +61,16 @@ class AppNavigationSeekTest {
         compose.runOnIdle { assertFalse(SonaPlaybackService.isPlaying.value) }
     }
 
+    @Test fun swipingFromMiniProgressOpensPlayer() {
+        mount()
+        compose.onNodeWithTag("mini-progress", useUnmergedTree = true).performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(0f, -400f))
+            up()
+        }
+        compose.onNodeWithTag("player-pager").assertIsDisplayed()
+    }
+
     @Test fun homeMineTransitionKeepsExactlyOnePersistentMiniPlayer() {
         mount()
         compose.mainClock.autoAdvance = false

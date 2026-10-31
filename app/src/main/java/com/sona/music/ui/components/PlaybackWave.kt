@@ -10,6 +10,7 @@ import androidx.compose.foundation.progressSemantics
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -130,6 +131,6 @@ internal fun MiniPlaybackProgress(progress: Float, playing: Boolean, wavy: Boole
         playing = playing,
         wavy = wavy,
         mini = true,
-        modifier = Modifier.fillMaxWidth().height(PlaybackWaveMetrics.miniHeight).progressSemantics(progress.coerceIn(0f, 1f)),
+        modifier = Modifier.fillMaxWidth().height(PlaybackWaveMetrics.miniHeight).testTag("mini-progress").progressSemantics(progress.coerceIn(0f, 1f)),
     )
 }
