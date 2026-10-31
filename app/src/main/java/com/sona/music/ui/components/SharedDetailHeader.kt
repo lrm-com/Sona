@@ -18,6 +18,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
@@ -66,13 +67,15 @@ internal fun SharedDetailHeaderLayout(
     header: @Composable (height: Dp, progress: Float) -> Unit,
     chrome: @Composable () -> Unit,
     topBar: @Composable (progress: Float) -> Unit,
+    aboveChrome: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).clipToBounds()) {
         val density = LocalDensity.current
         val topBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 56.dp
         val headerHeight = minOf(440.dp, maxHeight * 0.58f).coerceAtLeast(topBarHeight + 64.dp)
-        val limit = with(density) { (headerHeight - topBarHeight).toPx().coerceAtLeast(0f) }
+        var aboveChromeHeight by remember { mutableIntStateOf(0) }
+        val limit = (with(density) { (headerHeight - topBarHeight).toPx() } + aboveChromeHeight).coerceAtLeast(0f)
         val decay = remember { exponentialDecay<Float>() }
         val connection = remember(state, limit, decay) {
             object : NestedScrollConnection {
@@ -105,12 +108,16 @@ internal fun SharedDetailHeaderLayout(
         }
         val offset = state.fraction * limit
         Box(Modifier.fillMaxSize().nestedScroll(connection)) {
-            Box(
+            Column(
                 Modifier.offset { IntOffset(0, -offset.roundToInt()) }
                     .scrollable(rememberScrollableState { state.scroll(it, limit) }, Orientation.Vertical),
-            ) { header(headerHeight, state.fraction) }
+            ) {
+                header(headerHeight, state.fraction)
+                Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
+                    .onSizeChanged { aboveChromeHeight = it.height }) { aboveChrome() }
+            }
             Column(Modifier.fillMaxSize()) {
-                Spacer(Modifier.height(headerHeight - with(density) { offset.toDp() }))
+                Spacer(Modifier.height((headerHeight + with(density) { aboveChromeHeight.toDp() - offset.toDp() }).coerceAtLeast(0.dp)))
                 chrome()
                 Box(Modifier.weight(1f).fillMaxWidth()) { content() }
             }

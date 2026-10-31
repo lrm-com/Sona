@@ -134,6 +134,7 @@ class SonaPlaybackService : MediaSessionService() {
                                 _loadedSong.value = choice.track.song
                                 _currentSongId.value = choice.track.song.id
                                 _queue.value = radio.state.value.queue
+                                radio.state.value.current?.let { enrichRadioAlbum(it.key, it.song, playbackRequestId) }
                             } else player.pause()
                             pendingRadio = null
                         }
@@ -481,6 +482,27 @@ class SonaPlaybackService : MediaSessionService() {
                     _playbackError.value = error.message ?: "电台播放失败"
             } finally {
                 if (generation == playbackRequestId && pendingRadio == null) stopIfEmpty()
+            }
+        }
+    }
+
+    private fun enrichRadioAlbum(key: String, song: Song, generation: Int) {
+        if (song.album.isNotBlank() || song.mixSongId <= 0) return
+        val app = application as SonaApplication
+        val accountId = app.sessionRepository.session()?.userId ?: return
+        serviceScope.launch {
+            try {
+                val enriched = app.kugouDirectClient.enrichRadioAlbum(song)
+                if (enriched.album.isBlank() || generation != playbackRequestId || !_radioPlayback.value ||
+                    _timelineSongId.value != song.id || app.sessionRepository.session()?.userId != accountId) return@launch
+                if (radio.updateCurrentMetadata(key, enriched)) {
+                    _loadedSong.value = enriched
+                    _queue.value = radio.state.value.queue
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w("SonaPlayback", "Radio album metadata unavailable", error)
             }
         }
     }

@@ -868,6 +868,38 @@ class KugouDirectClient(
         }.distinctBy { songIdentity(it.song) }
     }
 
+    private val radioAlbumCache = java.util.concurrent.ConcurrentHashMap<Long, Pair<String, Long>>()
+
+    /** A radio recommendation can omit album_info. Lookup is optional and never blocks playback. */
+    suspend fun enrichRadioAlbum(song: com.sona.music.model.Song): com.sona.music.model.Song = withContext(Dispatchers.IO) {
+        if (song.album.isNotBlank() || song.mixSongId <= 0) return@withContext song
+        val cached = radioAlbumCache[song.mixSongId]
+        val albumData = cached ?: run {
+            val response = request(
+                baseUrl = "https://gateway.kugou.com", path = "/kmr/v2/audio",
+                customParams = emptyMap(), signType = SignType.ANDROID, method = "POST",
+                body = JSONObject().put("data", JSONArray().put(JSONObject().put("entity_id", song.mixSongId)))
+                    .put("fields", "album_info,base").toString(),
+                headers = mapOf("x-router" to "openapi.kugou.com", "KG-TID" to "238"),
+            )
+            val record = extractList(response).singleOrNull() ?: return@withContext song
+            val album = record.optJSONObject("album_info") ?: record.optJSONObject("albuminfo")
+            val base = record.optJSONObject("base")
+            val name = firstString(album, "album_name", "albumname", "name")
+                .ifBlank { firstString(record, "AlbumName", "album_name", "albumname") }
+                .ifBlank { firstString(base, "album_name", "albumname") }
+            if (name.isBlank()) return@withContext song
+            val id = firstLong(album, "id", "album_id", "albumid").takeIf { it > 0 }
+                ?: firstLong(record, "album_id", "albumid").takeIf { it > 0 }
+                ?: firstLong(base, "album_id", "albumid")
+            (name to id).also {
+                if (radioAlbumCache.size >= 512) radioAlbumCache.clear()
+                radioAlbumCache[song.mixSongId] = it
+            }
+        }
+        song.copy(album = albumData.first, albumId = song.albumId.takeIf { it > 0 } ?: albumData.second)
+    }
+
     suspend fun personalFmSongs(): List<com.sona.music.model.Song> = personalRadio(RadioRequest(RadioMode.HEART),
         sessionRepository.session()?.userId ?: error("请先登录")).map { it.song }
 

@@ -255,6 +255,16 @@ class PersonalRadio(
         true
     }
 
+    /** Update only the committed occurrence; never mutate a pending transport choice. */
+    fun updateCurrentMetadata(key: String, song: com.sona.music.model.Song): Boolean = synchronized(lock) {
+        val state = mutable.value
+        val current = state.current ?: return false
+        if (current.key != key || current.song.id != song.id || current.song.mixSongId != song.mixSongId) return false
+        val updated = current.copy(recommendation = current.recommendation.copy(song = song))
+        mutable.value = state.copy(current = updated, preview = if (state.preview?.key == key) updated else state.preview)
+        true
+    }
+
     fun fail(choice: RadioChoice, message: String) = synchronized(lock) {
         if (isPending(choice)) mutable.value = mutable.value.copy(pending = null, error = message, retryKey = choice.track.key)
     }

@@ -48,7 +48,7 @@ class CompactDetailLayoutTest {
         compose.onNodeWithTag("detail-search-input").assertTextContains("保留关键词")
     }
 
-    @Test fun artistIntroductionIsNotPartOfAlbumTab() {
+    @Test fun artistIntroductionIsSharedAboveBothTabs() {
         val tab = mutableStateOf(CollectionTab.SONGS)
         compose.setContent {
             MaterialTheme { Box(Modifier.size(360.dp, 700.dp)) {
@@ -57,9 +57,13 @@ class CompactDetailLayoutTest {
                     onBack = {}, onPlaySong = {}, onMoreSong = {}, onPlayAll = {})
             } }
         }
-        compose.onNodeWithText("艺术家简介").assertExists()
+        val intro = compose.onNodeWithText("艺术家简介").assertExists().fetchSemanticsNode().boundsInRoot
+        val tabs = compose.onNodeWithText("歌曲").fetchSemanticsNode().boundsInRoot
+        assertTrue("Artist introduction should precede the tabs", intro.bottom <= tabs.top)
         compose.runOnIdle { tab.value = CollectionTab.ALBUMS }
-        compose.onNodeWithText("艺术家简介").assertDoesNotExist()
+        compose.onNodeWithText("艺术家简介").assertExists()
+        val albumIntro = compose.onNodeWithText("艺术家简介").fetchSemanticsNode().boundsInRoot
+        assertEquals(intro, albumIntro)
     }
 
     @Test fun playlistCollectionUpdatesInPlaceAndIsAvailableFromTheCollapsedMenu() {

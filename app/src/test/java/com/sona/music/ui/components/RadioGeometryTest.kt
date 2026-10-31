@@ -17,12 +17,12 @@ class RadioGeometryTest {
         }
     }
 
-    @Test fun phonesExposeAroundTwoAndAHalfRecordsAndWidePanelsStayCompact() {
+    @Test fun phonesKeepLargeRecordsWithAVisibleCandidate() {
         val phone = radioLayout(328.dp)
-        val exposed = phone.currentPeek.value / phone.discSize.value +
-            (328f - phone.panelWidth.value - phone.currentPeek.value - phone.leadingGap.value) /
-            (phone.discSize.value + phone.gap.value)
-        assertTrue("visible records: $exposed", exposed in 2.2f..2.8f)
+        assertTrue(phone.discSize >= 110.dp)
+        assertTrue(phone.discSize <= 125.dp)
+        assertEquals(phone.discSize.value / 2f, phone.currentPeek.value, .1f)
+        assertTrue(328.dp - phone.panelWidth - phone.currentPeek - phone.gap >= 48.dp)
         assertTrue(phone.panelMinimumHeight < 230.dp)
         for (width in listOf(704, 808, 1024, 1440)) {
             val geometry = radioLayout(width.dp)

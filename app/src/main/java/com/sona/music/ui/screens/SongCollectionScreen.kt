@@ -97,7 +97,6 @@ fun SongCollectionScreen(
                     currentSongId = currentSongId,
                     emptyText = "暂时没有可显示的歌曲",
                     showColumnHeader = false,
-                    header = { if (isArtist && !showAlbums && artistIntro.isNotBlank()) ArtistIntroduction(artistIntro) },
                     showAlbumColumn = false,
                     showDuration = false,
                     empty = !showAlbums && songs.isEmpty(),
@@ -147,6 +146,7 @@ fun SongCollectionScreen(
                         CollectionTitle(title, "$songCount 首歌曲 · $albumCount 张专辑", songs.isNotEmpty(), onPlayAll)
                     }
                 },
+                aboveChrome = { if (artistIntro.isNotBlank()) ArtistIntroduction(artistIntro) },
                 chrome = {
                     Row(Modifier.fillMaxWidth().height(48.dp).background(background), verticalAlignment = Alignment.CenterVertically) {
                         SonaCategoryTabs(listOf("歌曲", "专辑"), tab.ordinal, { onTabChange(CollectionTab.entries[it]) }, Modifier.weight(1f))
