@@ -23,8 +23,6 @@ import kotlinx.coroutines.withContext
 @Immutable
 internal data class RadioPalette(
     val top: Color,
-    val bottom: Color,
-    val glow: Color,
     val foreground: Color,
     val secondary: Color,
     val accent: Color,
@@ -74,8 +72,6 @@ internal fun rememberRadioPalette(artworkUrl: String?): RadioPalette {
         val foreground = if (dark) Color.White else tone(10.0, 12.0)
         RadioPalette(
             top = tone(c.coerceAtMost(24.0), if (dark) 30.0 else 93.0),
-            bottom = tone(c.coerceAtMost(20.0), if (dark) 12.0 else 84.0),
-            glow = tone(c.coerceAtMost(20.0), if (dark) 60.0 else 99.0).copy(alpha = if (dark) .16f else .30f),
             foreground = foreground,
             secondary = tone(12.0, if (dark) 86.0 else 32.0),
             accent = tone(measured.chroma.coerceIn(30.0, 44.0), if (dark) 73.0 else 40.0),
@@ -85,7 +81,7 @@ internal fun rememberRadioPalette(artworkUrl: String?): RadioPalette {
         )
     }
     @Composable fun animated(color: Color) = animateColorAsState(color, tween(220), label = "radio-color").value
-    return target.copy(top = animated(target.top), bottom = animated(target.bottom), glow = animated(target.glow),
+    return target.copy(top = animated(target.top),
         accent = animated(target.accent), onAccent = animated(target.onAccent),
         foreground = animated(target.foreground), secondary = animated(target.secondary))
 }

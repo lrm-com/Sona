@@ -117,7 +117,7 @@ private fun RadioStage(
         val rail = measurables[0].measure(Constraints.fixed((constraints.maxWidth - panelWidth).coerceAtLeast(0), panel.height))
         layout(constraints.maxWidth, panel.height) {
             rail.placeRelative(panelWidth, 0)
-            // Draw the panel last: its soft shadow falls over the exposed current record.
+            // Draw the panel last so it masks the covered portion of the current record.
             panel.placeRelative(0, 0)
         }
     }

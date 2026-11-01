@@ -113,7 +113,7 @@ class PagedSongLoader(
         Result.success(fetchPage(page, pageSize))
     } catch (cancellation: CancellationException) {
         throw cancellation
-    } catch (error: Throwable) {
+    } catch (error: Exception) {
         Result.failure(error)
     }
 

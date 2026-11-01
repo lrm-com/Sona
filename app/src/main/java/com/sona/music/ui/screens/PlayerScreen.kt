@@ -160,6 +160,7 @@ import com.sona.music.model.SongArtist
 import com.sona.music.playback.PlaybackAudioInfo
 import com.sona.music.ui.components.ArtistAvatar
 import com.sona.music.ui.components.AlbumArtwork
+import com.sona.music.ui.components.AlbumArtworkShape
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.platform.LocalDensity
@@ -525,7 +526,7 @@ private fun NowPlayingPage(
             val coverSize = minOf(maxWidth, maxHeight, 420.dp).coerceAtLeast(0.dp)
             Surface(
                 modifier = Modifier.size(coverSize).then(coverModifier),
-                shape = RoundedCornerShape(percent = 12),
+                shape = AlbumArtworkShape,
                 tonalElevation = 0.dp,
                 shadowElevation = 2.dp,
             ) {

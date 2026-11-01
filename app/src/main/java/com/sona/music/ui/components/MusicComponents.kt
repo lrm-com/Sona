@@ -60,6 +60,8 @@ import com.sona.music.model.Playlist
 import com.sona.music.model.PlaylistKind
 import com.sona.music.model.Song
 
+internal val AlbumArtworkShape = RoundedCornerShape(percent = 12)
+
 @Composable
 fun AlbumArtwork(
     accent: Long,
@@ -72,7 +74,7 @@ fun AlbumArtwork(
 ) {
     Box(
         modifier = modifier
-            .then(if (clipCorners) Modifier.clip(RoundedCornerShape(percent = 12)) else Modifier)
+            .then(if (clipCorners) Modifier.clip(AlbumArtworkShape) else Modifier)
             .background(Color(accent)),
         contentAlignment = Alignment.Center,
     ) {
@@ -122,7 +124,7 @@ fun PlaylistArtwork(playlist: Playlist, modifier: Modifier = Modifier) {
     }
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(percent = 12))
+            .clip(AlbumArtworkShape)
             .background(background),
         contentAlignment = Alignment.Center,
     ) {

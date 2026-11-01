@@ -1464,8 +1464,8 @@ class KugouDirectClient(
         for (page in 1..50) {
             val response = try {
                 fetchPage(page, pageSize)
-            } catch (error: Throwable) {
-                if (songs.isEmpty()) throw error
+            } catch (error: Exception) {
+                if (error is CancellationException || songs.isEmpty()) throw error
                 Log.w("SonaKugou", "$label page $page failed after ${songs.size} songs", error)
                 break
             }

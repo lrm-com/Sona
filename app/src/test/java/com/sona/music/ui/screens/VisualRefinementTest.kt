@@ -73,6 +73,17 @@ class VisualRefinementTest {
         compose.onNodeWithText("歌词 · 酷狗").assertIsDisplayed()
     }
 
+    @Test fun emptyQueueDoesNotClaimThereIsACurrentFirstSong() {
+        compose.setContent {
+            MaterialTheme {
+                QueueSheet(emptyList(), song, false, {}, onSelect = {}, onMove = { _, _ -> },
+                    onClear = {}, onDismiss = {})
+            }
+        }
+        compose.onNodeWithText("暂无歌曲").assertIsDisplayed()
+        compose.onNodeWithText("当前第 1 首", substring = true).assertDoesNotExist()
+    }
+
     @Test fun queueShuffleIsARealAccessibleToggle() {
         val shuffle = mutableStateOf(false)
         var calls = 0
