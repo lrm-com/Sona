@@ -48,7 +48,8 @@ class AppNavigationSeekTest {
         mount()
         compose.onNodeWithTag("mini-player").assertIsDisplayed()
         compose.onNodeWithText("冷启动定位测试").performClick()
-        val slider = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+        val slider = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo) and
+            SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
         slider.assertIsEnabled().performSemanticsAction(SemanticsActions.SetProgress) { it(0.5f) }
         compose.onNodeWithText("01:30").assertIsDisplayed()
         compose.runOnIdle {

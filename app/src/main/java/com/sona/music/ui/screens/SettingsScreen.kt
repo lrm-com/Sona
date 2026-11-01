@@ -135,19 +135,11 @@ fun SettingsScreen(
                             shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size),
                             icon = {},
                             label = {
-                                Icon(
-                                    when (mode) {
-                                        ThemeMode.SYSTEM -> Icons.Rounded.Android
-                                        ThemeMode.LIGHT -> Icons.Rounded.LightMode
-                                        ThemeMode.DARK -> Icons.Rounded.DarkMode
-                                    },
-                                    contentDescription = when (mode) {
-                                        ThemeMode.SYSTEM -> "跟随系统"
-                                        ThemeMode.LIGHT -> "浅色"
-                                        ThemeMode.DARK -> "深色"
-                                    },
-                                    modifier = Modifier.size(20.dp),
-                                )
+                                Text(when (mode) {
+                                    ThemeMode.SYSTEM -> "系统"
+                                    ThemeMode.LIGHT -> "浅色"
+                                    ThemeMode.DARK -> "深色"
+                                }, maxLines = 1)
                             },
                         )
                     }
