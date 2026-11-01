@@ -3,7 +3,7 @@ name: Android build and tests
 on:
   pull_request:
   push:
-    branches: [main, arena/c79bf7ee-sona]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
