@@ -25,8 +25,6 @@ internal class PageEntry(
     val playlist: Playlist? = null,
     val seedSong: Song? = null,
     val recommendKind: RecommendKind = RecommendKind.DAILY,
-    // Only the first destination opened from the sheet owns this return marker.
-    val returnToPlayer: Boolean = false,
 ) {
     val id = nextId.incrementAndGet()
     val songs = RetainedLoad<List<Song>>()
@@ -95,15 +93,12 @@ internal class PageBackStack {
         return evicted
     }
 
-    /** Whether popping this destination should reveal the retained full player. */
-    fun back(): Boolean {
+    fun back() {
         if (history.isEmpty()) {
             current = root
-            return false
+            return
         }
-        val restorePlayer = current.returnToPlayer
         current = history.removeAt(history.lastIndex)
-        return restorePlayer
     }
 
     /** Drop all account-bound data, including pending request tokens and the home return entry. */

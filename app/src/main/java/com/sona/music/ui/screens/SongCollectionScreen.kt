@@ -21,7 +21,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sona.music.data.ArtistSongSort
@@ -80,13 +80,18 @@ fun SongCollectionScreen(
         albumView == AlbumView.GRID -> albumGridState
         else -> albumRowsState
     }
-    val albumColumns = ((LocalConfiguration.current.screenWidthDp - 32) / 180).coerceIn(2, 5)
+    // The actual list width may differ from the display in split-screen or on foldables.
+    var albumWidth by remember { mutableIntStateOf(0) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val albumWidthDp = with(density) { albumWidth.toDp().value }
+    val albumColumns = ((albumWidthDp - 32) / 180).toInt().coerceIn(1, 5)
     var showSort by remember { mutableStateOf(false) }
     DetailArtworkTheme(artwork) {
         val background = MaterialTheme.colorScheme.background
         val rows: @Composable () -> Unit = {
             key(if (!showAlbums) "songs" else albumView.name) {
                 DetailListView(
+                    modifier = Modifier.onSizeChanged { albumWidth = it.width },
                     songs = songs,
                     isLoading = isLoading,
                     isLoadingMore = isLoadingMore,

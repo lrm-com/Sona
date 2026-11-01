@@ -61,14 +61,18 @@ class AppNavigationSeekTest {
         compose.runOnIdle { assertFalse(SonaPlaybackService.isPlaying.value) }
     }
 
-    @Test fun swipingFromMiniProgressOpensPlayer() {
+    @Test fun repeatedSwipesFromMiniProgressOpenPlayer() {
         mount()
-        compose.onNodeWithTag("mini-progress", useUnmergedTree = true).performTouchInput {
-            down(center)
-            moveBy(androidx.compose.ui.geometry.Offset(0f, -400f))
-            up()
+        repeat(4) {
+            compose.onNodeWithTag("mini-progress", useUnmergedTree = true).performTouchInput {
+                down(center)
+                moveBy(androidx.compose.ui.geometry.Offset(0f, -400f))
+                up()
+            }
+            compose.onNodeWithTag("player-pager").assertIsDisplayed()
+            compose.onNodeWithContentDescription("下滑或点按收起播放页").performClick()
+            compose.onNodeWithTag("mini-player").assertIsDisplayed()
         }
-        compose.onNodeWithTag("player-pager").assertIsDisplayed()
     }
 
     @Test fun homeMineTransitionKeepsExactlyOnePersistentMiniPlayer() {

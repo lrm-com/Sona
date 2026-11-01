@@ -255,6 +255,7 @@ fun PlayerScreen(
     )
     LaunchedEffect(canDrag) { if (!canDrag && sheetOffset() > 0f) onSheetDragCancel() }
     BackHandler(onBack = onClose)
+    val accentScheme = MaterialTheme.colorScheme
     PlayerBackdrop(song = song) {
         val immersive = settings.immersivePlayer
         val fullControlsVisible = !(pagerState.currentPage == 2 && settings.hideLyricControls)
@@ -292,6 +293,7 @@ fun PlayerScreen(
                 modifier = Modifier.weight(1f).fillMaxWidth().testTag("player-pager").nestedScroll(nestedDismiss),
                 coverDragModifier = dragModifier,
                 coverModifier = coverModifier,
+                accentScheme = accentScheme,
                 onOpenLyricSettings = { showLyricSettings = true },
                 onOpenEffectSettings = { showEffectSettings = true },
                 onOpenQualitySettings = { showQualitySettings = true },
@@ -390,6 +392,7 @@ private fun PlayerContentPager(
     modifier: Modifier,
     coverDragModifier: Modifier,
     coverModifier: Modifier,
+    accentScheme: androidx.compose.material3.ColorScheme,
     onOpenQualitySettings: () -> Unit,
     onOpenLyricSettings: () -> Unit,
     onOpenEffectSettings: () -> Unit,
@@ -407,6 +410,7 @@ private fun PlayerContentPager(
                 song = song,
                 settings = settings,
                 audioInfo = audioInfo,
+                accentScheme = accentScheme,
                 onUpdateSettings = onUpdateSettings,
                 onOpenEffectSettings = onOpenEffectSettings,
                 onOpenQualitySettings = onOpenQualitySettings,
@@ -521,7 +525,7 @@ private fun NowPlayingPage(
             val coverSize = minOf(maxWidth, maxHeight, 420.dp).coerceAtLeast(0.dp)
             Surface(
                 modifier = Modifier.size(coverSize).then(coverModifier),
-                shape = RoundedCornerShape(28.dp),
+                shape = RoundedCornerShape(percent = 12),
                 tonalElevation = 0.dp,
                 shadowElevation = 2.dp,
             ) {
@@ -578,6 +582,7 @@ private fun SongDetailPage(
     song: Song,
     settings: SonaSettings,
     audioInfo: PlaybackAudioInfo?,
+    accentScheme: androidx.compose.material3.ColorScheme,
     onUpdateSettings: ((SonaSettings) -> SonaSettings) -> Unit,
     onOpenEffectSettings: () -> Unit,
     onOpenQualitySettings: () -> Unit,
@@ -606,6 +611,7 @@ private fun SongDetailPage(
                 title = "保持亮屏",
                 selected = settings.keepScreenOn,
                 toggle = true,
+                accentScheme = accentScheme,
                 onClick = { onUpdateSettings { it.copy(keepScreenOn = !it.keepScreenOn) } },
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
@@ -614,6 +620,7 @@ private fun SongDetailPage(
                 title = "沉浸模式",
                 selected = immersive,
                 toggle = true,
+                accentScheme = accentScheme,
                 onClick = { onUpdateSettings { it.copy(immersivePlayer = !immersive) } },
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
@@ -623,6 +630,7 @@ private fun SongDetailPage(
                 icon = Icons.Rounded.GraphicEq,
                 title = settings.audioEffect.label,
                 selected = settings.audioEffect != AudioEffectMode.ORIGINAL,
+                accentScheme = accentScheme,
                 onClick = onOpenEffectSettings,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
@@ -722,11 +730,11 @@ private fun FeatureTile(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     toggle: Boolean = false,
+    accentScheme: androidx.compose.material3.ColorScheme = MaterialTheme.colorScheme,
 ) {
-    // These are light-transmitting layers over THIS cover, not opaque global dark containers.
-    val highlight = MaterialTheme.colorScheme.primary
+    val highlight = accentScheme.primary
     val tileColor by animateColorAsState(
-        if (selected) highlight.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.09f),
+        if (selected) highlight else Color.White.copy(alpha = 0.09f),
         animationSpec = tween(180), label = "featureTileColor",
     )
     Surface(
@@ -736,9 +744,9 @@ private fun FeatureTile(
         },
         shape = RoundedCornerShape(20.dp),
         color = tileColor,
-        contentColor = Color.White,
+        contentColor = if (selected) accentScheme.onPrimary else Color.White,
         tonalElevation = 0.dp,
-        border = BorderStroke(1.dp, if (selected) highlight.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.07f)),
+        border = BorderStroke(1.dp, if (selected) highlight else Color.White.copy(alpha = 0.07f)),
     ) {
         Row(
             Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
@@ -903,7 +911,8 @@ internal fun LyricsPage(
                             val distance = item?.let { kotlin.math.abs(it.offset + it.size / 2f - height * 0.38f) / (height * 0.5f) } ?: 1f
                             val depth = lyricDepth(distance, false, !state.followPlayback,
                                 settings.lyricFade, settings.lyricDistant, settings.lyricBlur && motion)
-                            alpha = depth.alpha + (1f - depth.alpha) * focusAmount
+                            val inactiveAlpha = if (state.followPlayback) minOf(depth.alpha, 0.48f) else depth.alpha
+                            alpha = inactiveAlpha + (1f - inactiveAlpha) * focusAmount
                             val depthScale = depth.scale + (1f - depth.scale) * focusAmount
                             scaleX = if (motion) depthScale else 1f
                             scaleY = if (motion) depthScale else 1f
@@ -935,7 +944,7 @@ internal fun LyricsPage(
                             line = line,
                             position = { framePosition.value },
                             emphasize = motion && state.followPlayback,
-                            baseColor = animatedColor.copy(alpha = 0.34f),
+                            baseColor = animatedColor.copy(alpha = 0.42f),
                             highlightColor = highlightColor,
                             fontSize = settings.lyricFontSize,
                             fontWeight = settings.lyricFontWeight,

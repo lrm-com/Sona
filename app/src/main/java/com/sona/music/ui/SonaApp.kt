@@ -87,6 +87,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.invisibleToUser
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -288,15 +290,14 @@ fun SonaApp(
         recommend: RecommendKind? = null,
     ) {
         navForwards = true
-        val returnToPlayer = playerSheet.visible && !playerSheet.closing && currentSong != null
         if (playerSheet.visible) playerSheet.hideImmediately()
-        navigation.push(PageEntry(target, playlist, seedSong, recommend ?: RecommendKind.DAILY, returnToPlayer = returnToPlayer))
+        navigation.push(PageEntry(target, playlist, seedSong, recommend ?: RecommendKind.DAILY))
             ?.let { pageStateHolder.removeState(it.id) }
     }
 
     fun navigateBack() {
         navForwards = false
-        if (navigation.back() && currentSong != null) playerSheet.open()
+        navigation.back()
     }
 
     fun resetAccountPages(screen: OverlayScreen) {
@@ -921,13 +922,12 @@ fun SonaApp(
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
             .onSizeChanged { playerContainerHeightPx = it.height.toFloat() }) {
         val showMini = currentSong != null && overlay !in setOf(OverlayScreen.SETTINGS, OverlayScreen.CACHE, OverlayScreen.LOGIN)
-        val coverProgress = if (playerContainerHeightPx > 0f) (1f - playerSheet.offsetPx / playerContainerHeightPx).coerceIn(0f, 1f) else 0f
         val sharedCover = showMini && showPlayerSheet && playerUiState.pager.currentPage == 1 && !playerUiState.pager.isScrollInProgress &&
-            miniCoverBounds != null && playerCoverBounds != null && coverProgress > .001f && coverProgress < .999f
+            miniCoverBounds != null && playerCoverBounds != null
         LaunchedEffect(showPlayerSheet) { if (!showPlayerSheet) playerCoverBounds = null }
         LaunchedEffect(showMini) { if (!showMini) bottomBarHeightPx.intValue = 0 }
         Scaffold(
-            modifier = if (showPlayerSheet) Modifier.clearAndSetSemantics { } else Modifier,
+            modifier = Modifier.semantics { if (showPlayerSheet) invisibleToUser() },
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
@@ -947,7 +947,7 @@ fun SonaApp(
         CompositionLocalProvider(LocalPlaybackPadding provides padding) {
         AnimatedContent(
             targetState = page,
-            modifier = if (showPlayerSheet) Modifier.clearAndSetSemantics { } else Modifier,
+            modifier = Modifier.semantics { if (showPlayerSheet) invisibleToUser() },
             transitionSpec = {
                 val topLevel = initialState.screen in setOf(OverlayScreen.NONE, OverlayScreen.MINE) &&
                     targetState.screen in setOf(OverlayScreen.NONE, OverlayScreen.MINE)
@@ -1360,14 +1360,18 @@ fun SonaApp(
         if (sharedCover) {
             val from = miniCoverBounds!!
             val to = playerCoverBounds!!
-            fun mix(a: Float, b: Float) = a + (b - a) * coverProgress
-            val left = mix(from.left, to.left)
-            val top = mix(from.top, to.top)
-            val width = mix(from.width, to.width)
-            val height = mix(from.height, to.height)
             currentSong?.let { song ->
-                AlbumArtwork(song.accent, Modifier.offset { IntOffset(left.roundToInt(), top.roundToInt()) }
-                    .size(with(density) { width.toDp() }, with(density) { height.toDp() }), artworkUrl = song.artworkUrl)
+                AlbumArtwork(song.accent, Modifier.size(with(density) { to.width.toDp() }, with(density) { to.height.toDp() })
+                    .graphicsLayer {
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                        val progress = if (playerContainerHeightPx > 0f)
+                            (1f - playerSheet.offsetPx / playerContainerHeightPx).coerceIn(0f, 1f) else 0f
+                        fun mix(a: Float, b: Float) = a + (b - a) * progress
+                        translationX = mix(from.left, to.left)
+                        translationY = mix(from.top, to.top)
+                        scaleX = mix(from.width, to.width) / to.width.coerceAtLeast(1f)
+                        scaleY = mix(from.height, to.height) / to.height.coerceAtLeast(1f)
+                    }, artworkUrl = song.artworkUrl)
             }
         }
         }
@@ -1726,7 +1730,7 @@ private fun MiniPlayer(
 ) {
     var dragStarted by remember { mutableStateOf(false) }
     Surface(
-        modifier = Modifier.navigationBarsPadding().testTag("mini-player"),
+        modifier = Modifier.navigationBarsPadding().padding(bottom = 4.dp).testTag("mini-player"),
         color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 3.dp,
     ) {
@@ -1776,12 +1780,12 @@ private fun MiniPlayer(
                 ) { playing ->
                     Icon(
                         if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (playing) "Pause" else "Play",
+                        contentDescription = if (playing) "暂停" else "播放",
                     )
                 }
             }
             IconButton(onClick = onQueue) {
-                Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = "Queue")
+                Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = "播放列表")
             }
             }
         }

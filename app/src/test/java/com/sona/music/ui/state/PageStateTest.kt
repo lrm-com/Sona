@@ -40,26 +40,27 @@ class PageStateTest {
         assertTrue(stack.current.songs.snapshot.complete)
     }
 
-    @Test fun playerReturnMarkerBelongsOnlyToTheEntryOpenedFromThePlayer() {
+    @Test fun nestedNavigationReturnsToTheUnderlyingPage() {
         val stack = PageBackStack()
         val parent = stack.current
         parent.filter = "keep underlying page"
-        val album = PageEntry(OverlayScreen.ALBUM, seedSong = seed, returnToPlayer = true)
+        val album = PageEntry(OverlayScreen.ALBUM, seedSong = seed)
         stack.push(album)
         stack.push(PageEntry(OverlayScreen.ARTIST, seedSong = seed))
-        assertFalse(stack.back()) // artist -> album must not reopen the player yet
+        stack.back()
         assertSame(album, stack.current)
-        assertTrue(stack.back()) // album -> retained player above its original page
+        stack.back()
         assertSame(parent, stack.current)
         assertEquals("keep underlying page", stack.current.filter)
-        assertFalse(stack.back()) // the marker is consumed with the popped entry
+        stack.back()
+        assertSame(parent, stack.current)
     }
 
-    @Test fun accountResetCannotReopenAnOldPlayerReturnDestination() {
+    @Test fun accountResetReturnsToTheFreshRoot() {
         val stack = PageBackStack()
-        stack.push(PageEntry(OverlayScreen.ALBUM, seedSong = seed, returnToPlayer = true))
+        stack.push(PageEntry(OverlayScreen.ALBUM, seedSong = seed))
         stack.reset(OverlayScreen.MINE)
-        assertFalse(stack.back())
+        stack.back()
         assertEquals(OverlayScreen.NONE, stack.current.screen)
     }
 
