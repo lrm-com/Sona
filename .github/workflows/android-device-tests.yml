@@ -11,7 +11,7 @@ on:
       - '.github/workflows/android-device-tests.yml'
       - '.github/scripts/**'
   push:
-    branches: [main, arena/c79bf7ee-sona]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
