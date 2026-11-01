@@ -103,7 +103,8 @@ class AppNavigationSeekTest {
         compose.mainClock.autoAdvance = false
         compose.onNodeWithContentDescription("下滑或点按收起播放页").performClick()
         compose.mainClock.advanceTimeBy(80)
-        compose.onNodeWithTag("mini-player").assertIsDisplayed().performTouchInput { click(center) }
+        // The first mini player remains under the shield; the second is the interrupt target.
+        compose.onAllNodesWithTag("mini-player")[1].assertIsDisplayed().performTouchInput { click(center) }
         compose.mainClock.advanceTimeBy(2000)
         compose.mainClock.autoAdvance = true
         val pager = compose.onNodeWithTag("player-pager").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
@@ -119,7 +120,7 @@ class AppNavigationSeekTest {
         compose.mainClock.autoAdvance = false
         compose.onNodeWithContentDescription("下滑或点按收起播放页").performClick()
         compose.mainClock.advanceTimeBy(80)
-        compose.onNodeWithTag("mini-progress", useUnmergedTree = true).performTouchInput {
+        compose.onAllNodesWithTag("mini-progress", useUnmergedTree = true)[1].performTouchInput {
             down(center)
             moveBy(androidx.compose.ui.geometry.Offset(0f, -500f), delayMillis = 120)
             up()
