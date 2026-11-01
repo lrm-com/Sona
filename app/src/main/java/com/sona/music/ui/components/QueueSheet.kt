@@ -76,9 +76,11 @@ fun QueueSheet(
         }
         HorizontalDivider()
         LazyColumn {
-            itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
-                var dragDistance by remember(song.id) { mutableFloatStateOf(0f) }
-                val active = song.id == currentSong.id
+            // Queue occurrences can share a song ID. Position keys avoid duplicate-key crashes;
+            // full occurrence-aware playback selection is managed separately from this list.
+            itemsIndexed(songs) { index, song ->
+                var dragDistance by remember(index, song.id) { mutableFloatStateOf(0f) }
+                val active = index == currentIndex
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
