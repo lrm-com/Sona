@@ -1357,6 +1357,18 @@ fun SonaApp(
                 LaunchedEffect(Unit) { playerSheet.hideImmediately() }
             }
         }
+        // During dismissal the full-screen shield is still mounted. Put a real mini player
+        // above it so a new touch can interrupt the close instead of being swallowed.
+        // Keep it mounted throughout a drag, even after closing becomes false.
+        if (showMini && (playerSheet.closing || playerSheet.openingDrag)) {
+            currentSong?.let { song ->
+                Box(Modifier.align(Alignment.BottomCenter)) {
+                    MiniPlayer(song, isPlaying, shownPositionMs(), shownDurationMs,
+                        ::openPlayer, ::beginPlayerDragOpen, ::dragPlayerSheet, ::settlePlayerDragOpen,
+                        ::togglePlayback, { showQueue = true }, controlsEnabled = !radioPlayback || !radioState.busy)
+                }
+            }
+        }
         if (sharedCover) {
             val from = miniCoverBounds!!
             val to = playerCoverBounds!!

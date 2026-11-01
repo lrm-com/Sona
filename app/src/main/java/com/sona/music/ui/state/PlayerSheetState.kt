@@ -32,6 +32,9 @@ internal class PlayerSheetState(private val scope: CoroutineScope, height: Float
     private var densityScale = density
     private var animation: Job? = null
     private var dragging = false
+    // Keep the foreground mini player mounted for the entire interrupted open gesture.
+    var openingDrag by mutableStateOf(false)
+        private set
 
     fun updateBounds(height: Float, density: Float) {
         if (heightPx != height) {
@@ -43,6 +46,7 @@ internal class PlayerSheetState(private val scope: CoroutineScope, height: Float
     }
 
     fun open() {
+        openingDrag = false
         dragging = false
         if (!visible) offsetPx = heightPx
         visible = true
@@ -50,6 +54,7 @@ internal class PlayerSheetState(private val scope: CoroutineScope, height: Float
     }
 
     fun beginOpenDrag() {
+        openingDrag = closing || openingDrag
         dragging = true
         animation?.cancel()
         if (!visible) offsetPx = heightPx
@@ -70,6 +75,7 @@ internal class PlayerSheetState(private val scope: CoroutineScope, height: Float
 
     fun finishOpening(velocityPx: Float) {
         if (!dragging) return
+        openingDrag = false
         dragging = false
         settle(!shouldFinishOpening(offsetPx, heightPx, velocityPx / densityScale))
     }
@@ -80,15 +86,18 @@ internal class PlayerSheetState(private val scope: CoroutineScope, height: Float
     }
     fun cancelDrag() {
         if (!dragging) return
+        openingDrag = false
         dragging = false
         settle(dismiss = false)
     }
     fun close() {
+        openingDrag = false
         dragging = false
         settle(dismiss = true)
     }
 
     fun hideImmediately() {
+        openingDrag = false
         dragging = false
         animation?.cancel()
         visible = false

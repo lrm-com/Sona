@@ -32,6 +32,10 @@ enum class SongCollectionKind { ARTIST, ALBUM }
 enum class CollectionTab { SONGS, ALBUMS }
 enum class AlbumView { GRID, LIST }
 
+/** Account for 16dp gutters and 12dp gaps, using the actual measured list width. */
+internal fun albumGridColumnCount(widthDp: Float): Int =
+    ((widthDp - 32f + 12f) / (136f + 12f)).toInt().coerceIn(1, 5)
+
 @Composable
 fun SongCollectionScreen(
     kind: SongCollectionKind,
@@ -84,7 +88,7 @@ fun SongCollectionScreen(
     var albumWidth by remember { mutableIntStateOf(0) }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val albumWidthDp = with(density) { albumWidth.toDp().value }
-    val albumColumns = ((albumWidthDp - 32) / 180).toInt().coerceIn(1, 5)
+    val albumColumns = albumGridColumnCount(albumWidthDp)
     var showSort by remember { mutableStateOf(false) }
     DetailArtworkTheme(artwork) {
         val background = MaterialTheme.colorScheme.background

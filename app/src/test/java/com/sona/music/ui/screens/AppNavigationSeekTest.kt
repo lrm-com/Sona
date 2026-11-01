@@ -96,6 +96,39 @@ class AppNavigationSeekTest {
         }
     }
 
+    @Test fun miniPlayerCanInterruptDismissalWithoutWaitingForAnimation() {
+        mount()
+        compose.onNodeWithTag("mini-player").performTouchInput { click(center) }
+        compose.onNodeWithTag("player-pager").assertIsDisplayed()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("下滑或点按收起播放页").performClick()
+        compose.mainClock.advanceTimeBy(80)
+        compose.onNodeWithTag("mini-player").assertIsDisplayed().performTouchInput { click(center) }
+        compose.mainClock.advanceTimeBy(2000)
+        compose.mainClock.autoAdvance = true
+        val pager = compose.onNodeWithTag("player-pager").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("Reopening must cancel the in-flight dismiss animation: $pager", pager.top < 500f)
+        compose.onNodeWithContentDescription("下滑或点按收起播放页").performClick()
+        compose.onNodeWithTag("mini-player").assertIsDisplayed()
+    }
+
+    @Test fun miniProgressSwipeCanInterruptDismissal() {
+        mount()
+        compose.onNodeWithTag("mini-player").performTouchInput { click(center) }
+        compose.onNodeWithTag("player-pager").assertIsDisplayed()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("下滑或点按收起播放页").performClick()
+        compose.mainClock.advanceTimeBy(80)
+        compose.onNodeWithTag("mini-progress", useUnmergedTree = true).performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(0f, -500f), delayMillis = 120)
+            up()
+        }
+        compose.mainClock.advanceTimeBy(2000)
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithTag("player-pager").assertIsDisplayed()
+    }
+
     @Test fun homeMineTransitionKeepsExactlyOnePersistentMiniPlayer() {
         mount()
         compose.mainClock.autoAdvance = false

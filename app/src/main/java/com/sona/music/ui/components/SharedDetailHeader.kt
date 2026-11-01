@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -110,6 +111,9 @@ internal fun SharedDetailHeaderLayout(
         Box(Modifier.fillMaxSize().nestedScroll(connection)) {
             Column(
                 Modifier.offset { IntOffset(0, -offset.roundToInt()) }
+                    // Intro is part of the scrollable header, not a viewport-height text box.
+                    // Measure it at natural height so expanded biographies are not ellipsized.
+                    .wrapContentHeight(align = Alignment.Top, unbounded = true)
                     .scrollable(rememberScrollableState { state.scroll(it, limit) }, Orientation.Vertical),
             ) {
                 header(headerHeight, state.fraction)
