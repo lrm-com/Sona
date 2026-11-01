@@ -26,5 +26,9 @@ class SessionMigrationTest {
         repository.clearSession()
         assertNull(repository.session())
         assertFalse(secret.contains("token"))
+        repository.saveSession(KugouSession("next-token", 8L))
+        repository.clear()
+        assertNull(repository.session())
+        assertFalse(secret.contains("token"))
     }
 }

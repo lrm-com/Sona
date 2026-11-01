@@ -1,0 +1,359 @@
+package com.sona.music.ui.screens
+
+import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.sona.music.data.LyricAnimationMode
+import com.sona.music.data.SonaSettings
+import com.sona.music.model.LyricLine
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.RenderEffect
+import androidx.compose.ui.graphics.TileMode
+import com.sona.music.ui.components.TimedLyricParagraph
+import com.sona.music.ui.components.rememberLyricPosition
+import com.sona.music.ui.components.rememberPlayerMotionEnabled
+import com.sona.music.ui.state.hasRealWordTiming
+import com.sona.music.ui.state.lyricActivationTime
+import com.sona.music.ui.state.lyricDepth
+import com.sona.music.ui.state.lyricGap
+import com.sona.music.ui.components.softEdges
+import com.sona.music.ui.state.PlayerLyricsState
+import com.sona.music.ui.state.rememberPlayerLyricsState
+import kotlin.math.roundToInt
+
+@Composable
+internal fun LyricsPage(
+    settings: SonaSettings,
+    lyrics: List<LyricLine>,
+    positionMs: Long,
+    isLoading: Boolean,
+    error: String?,
+    controlsVisible: Boolean,
+    topInset: androidx.compose.ui.unit.Dp,
+    bottomInset: androidx.compose.ui.unit.Dp,
+    onOpenSettings: () -> Unit,
+    onUpdateSettings: ((SonaSettings) -> SonaSettings) -> Unit,
+    onSeek: (Long) -> Unit,
+    state: PlayerLyricsState = rememberPlayerLyricsState(),
+    isPlaying: Boolean = false,
+) {
+    val activeIndex = lyrics.indexOfLast { lyricActivationTime(it) <= positionMs }.coerceAtLeast(0)
+    // The indicator belongs immediately before this lyric, not at the viewport's bottom.
+    val gapBeforeIndex = lyricGap(lyrics, positionMs)?.nextIndex ?: -1
+    val listState = state.list
+    val framePosition = rememberLyricPosition(positionMs, isPlaying, lyrics)
+    val motion = rememberPlayerMotionEnabled() && settings.lyricAnimationMode == LyricAnimationMode.AUTO
+    val density = LocalDensity.current
+    val blurEffects: List<RenderEffect?> = remember(density.density) {
+        if (Build.VERSION.SDK_INT >= 31) listOf(null) + (1..4).map { step ->
+            val radius = with(density) { (step * 0.45f).dp.toPx() }
+            BlurEffect(radius, radius, TileMode.Decal)
+        } else List(5) { null }
+    }
+    val viewportHeight by remember(listState) { derivedStateOf { listState.layoutInfo.viewportSize.height } }
+    val activeHeight by remember(listState, activeIndex) { derivedStateOf {
+        listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == activeIndex }?.size ?: 0
+    } }
+    val hasTranslation = lyrics.any { !it.translation.isNullOrBlank() }
+    val hasRomanization = lyrics.any { !it.romanization.isNullOrBlank() }
+    val showTranslation = settings.showTranslationLyrics
+    val showRomanization = settings.showRomanizedLyrics
+    var tappedIndex by remember { mutableStateOf<Int?>(null) }
+
+    LaunchedEffect(tappedIndex) {
+        if (tappedIndex != null) {
+            kotlinx.coroutines.delay(520)
+            tappedIndex = null
+        }
+    }
+
+    val userDragging by listState.interactionSource.collectIsDraggedAsState()
+    var programmaticScroll by remember { mutableStateOf(false) }
+    // Preserve main's manual-scroll grace period, including the inertial part of a fling.
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress) {
+            if (!programmaticScroll) state.followPlayback = false
+        } else if (!state.followPlayback) {
+            kotlinx.coroutines.delay(3_000)
+            state.followPlayback = true
+        }
+    }
+    LaunchedEffect(activeIndex, lyrics, state.followPlayback, viewportHeight) {
+        if (state.followPlayback && !userDragging && lyrics.isNotEmpty() && activeIndex in lyrics.indices) {
+            val target = (viewportHeight * 0.38f - activeHeight / 2f).coerceAtLeast(0f)
+            val centerOffset = -target.roundToInt()
+            programmaticScroll = true
+            try {
+                val visible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == activeIndex }
+                if (!motion) listState.scrollToItem(activeIndex, centerOffset)
+                else if (visible != null) listState.animateScrollBy(visible.offset - target,
+                    animationSpec = spring(dampingRatio = 0.95f, stiffness = 180f))
+                else listState.animateScrollToItem(activeIndex, centerOffset)
+            } finally {
+                programmaticScroll = false
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().testTag("player-lyrics")
+                .softEdges(top = 24.dp, bottom = 32.dp, blur = settings.lyricBlur && motion && state.followPlayback),
+            state = listState,
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 24.dp, bottom = 32.dp),
+            horizontalAlignment = if (settings.lyricCentered) Alignment.CenterHorizontally else Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            when {
+                isLoading -> item {
+                    Text(
+                        "正在加载歌词...",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = settings.lyricFontSize.sp,
+                        modifier = Modifier.fillMaxWidth().padding(top = 72.dp),
+                        textAlign = if (settings.lyricCentered) TextAlign.Center else TextAlign.Start,
+                    )
+                }
+                lyrics.isEmpty() -> item {
+                    Text(
+                        error ?: "暂无歌词",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = settings.lyricFontSize.sp,
+                        modifier = Modifier.fillMaxWidth().padding(top = 72.dp),
+                        textAlign = if (settings.lyricCentered) TextAlign.Center else TextAlign.Start,
+                    )
+                }
+            }
+            itemsIndexed(lyrics) { index, line ->
+                val active = index == activeIndex
+                val animatedColor = MaterialTheme.colorScheme.onBackground
+                val focusAmount by animateFloatAsState(if (active) 1f else 0f,
+                    animationSpec = tween(if (motion) 220 else 0), label = "lyricFocus")
+                val tapBackground by animateColorAsState(
+                    targetValue = if (index == tappedIndex) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f) else Color.Transparent,
+                    animationSpec = tween(180),
+                    label = "lyricTapBackground",
+                )
+                val highlightColor = MaterialTheme.colorScheme.onBackground
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(tapBackground)
+                        .clickable {
+                            tappedIndex = index
+                            state.followPlayback = true
+                            onSeek(lyricActivationTime(line))
+                        }
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                        .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
+                        .graphicsLayer {
+                            val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+                            val height = listState.layoutInfo.viewportSize.height.toFloat().coerceAtLeast(1f)
+                            val distance = item?.let { kotlin.math.abs(it.offset + it.size / 2f - height * 0.38f) / (height * 0.5f) } ?: 1f
+                            val depth = lyricDepth(distance, false, !state.followPlayback,
+                                settings.lyricFade, settings.lyricDistant, settings.lyricBlur && motion)
+                            val inactiveAlpha = if (state.followPlayback) minOf(depth.alpha, 0.48f) else depth.alpha
+                            alpha = inactiveAlpha + (1f - inactiveAlpha) * focusAmount
+                            val depthScale = depth.scale + (1f - depth.scale) * focusAmount
+                            scaleX = if (motion) depthScale else 1f
+                            scaleY = if (motion) depthScale else 1f
+                            renderEffect = blurEffects[if (active) 0 else (depth.blurStep * (1f - focusAmount)).roundToInt()]
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(
+                                if (settings.lyricCentered) 0.5f else 0f,
+                                0.5f,
+                            )
+                        },
+                    horizontalAlignment = if (settings.lyricCentered) Alignment.CenterHorizontally else Alignment.Start,
+                ) {
+                    AnimatedVisibility(
+                        visible = index == gapBeforeIndex,
+                        enter = fadeIn(tween(180)) + expandVertically(tween(220)),
+                        exit = fadeOut(tween(140)) + shrinkVertically(tween(220)),
+                    ) {
+                        // Keep the same row index and scroll anchor as the following lyric.
+                        LyricGapIndicator(
+                            position = { framePosition.value },
+                            modifier = Modifier.padding(bottom = 4.dp).testTag("lyric-gap-indicator"),
+                        )
+                    }
+                    if (
+                        active &&
+                        settings.lyricAnimationMode == LyricAnimationMode.AUTO &&
+                        hasRealWordTiming(line)
+                    ) {
+                        TimedLyricParagraph(
+                            line = line,
+                            position = { framePosition.value },
+                            emphasize = motion && state.followPlayback,
+                            baseColor = animatedColor.copy(alpha = 0.42f),
+                            highlightColor = highlightColor,
+                            fontSize = settings.lyricFontSize,
+                            fontWeight = settings.lyricFontWeight,
+                            centered = settings.lyricCentered,
+                        )
+                    } else {
+                        Text(
+                            text = line.text,
+                            color = animatedColor,
+                            fontSize = settings.lyricFontSize.sp,
+                            lineHeight = (settings.lyricFontSize + 4).sp,
+                            fontWeight = FontWeight(settings.lyricFontWeight),
+                            textAlign = if (settings.lyricCentered) TextAlign.Center else TextAlign.Start,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    AnimatedVisibility(
+                        visible = showTranslation && !line.translation.isNullOrBlank(),
+                        enter = fadeIn(tween(180)) + expandVertically(tween(220)),
+                        exit = fadeOut(tween(140)) + shrinkVertically(tween(220)),
+                    ) {
+                        Text(
+                            text = line.translation.orEmpty(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (active) 0.82f else 0.52f),
+                            fontSize = (settings.lyricFontSize - 5).coerceAtLeast(14).sp,
+                            lineHeight = (settings.lyricFontSize - 2).coerceAtLeast(18).sp,
+                            textAlign = if (settings.lyricCentered) TextAlign.Center else TextAlign.Start,
+                            modifier = Modifier.fillMaxWidth().padding(top = 1.dp),
+                        )
+                    }
+                    AnimatedVisibility(
+                        visible = showRomanization && !line.romanization.isNullOrBlank(),
+                        enter = fadeIn(tween(180)) + expandVertically(tween(220)),
+                        exit = fadeOut(tween(140)) + shrinkVertically(tween(220)),
+                    ) {
+                        Text(
+                            text = line.romanization.orEmpty(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (active) 0.76f else 0.48f),
+                            fontSize = (settings.lyricFontSize - 6).coerceAtLeast(13).sp,
+                            lineHeight = (settings.lyricFontSize - 2).coerceAtLeast(18).sp,
+                            textAlign = if (settings.lyricCentered) TextAlign.Center else TextAlign.Start,
+                            modifier = Modifier.fillMaxWidth().padding(top = 1.dp),
+                        )
+                    }
+                }
+            }
+        }
+        }
+        LyricSourceRow(
+            hasTranslation = hasTranslation,
+            hasRomanization = hasRomanization,
+            showTranslation = showTranslation,
+            showRomanization = showRomanization,
+            onToggleTranslation = { onUpdateSettings { it.copy(showTranslationLyrics = !showTranslation) } },
+            onToggleRomanization = { onUpdateSettings { it.copy(showRomanizedLyrics = !showRomanization) } },
+            onOpenSettings = onOpenSettings,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+internal fun LyricSourceRow(
+    hasTranslation: Boolean,
+    hasRomanization: Boolean,
+    showTranslation: Boolean,
+    showRomanization: Boolean,
+    onToggleTranslation: () -> Unit,
+    onToggleRomanization: () -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val subtle = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+    Row(
+        modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onOpenSettings).padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(Icons.Rounded.Tune, contentDescription = "歌词设置", tint = subtle, modifier = Modifier.size(14.dp))
+            Text("歌词 · 酷狗", color = subtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (hasTranslation) IconToggleButton(checked = showTranslation, onCheckedChange = { onToggleTranslation() }) {
+            Icon(Icons.Rounded.Translate, "翻译歌词", modifier = Modifier.size(17.dp),
+                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (showTranslation) 0.85f else 0.35f))
+        }
+        if (hasRomanization) IconToggleButton(checked = showRomanization, onCheckedChange = { onToggleRomanization() },
+            modifier = Modifier.semantics { contentDescription = "音译歌词" }) {
+            Text("音", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (showRomanization) 0.85f else 0.35f))
+        }
+    }
+}
+
+@Composable
+private fun LyricGapIndicator(position: () -> Long, modifier: Modifier = Modifier) {
+    val color = MaterialTheme.colorScheme.onSurface
+    androidx.compose.foundation.Canvas(modifier.size(width = 42.dp, height = 18.dp)
+        .semantics { contentDescription = "间奏" }) {
+        val phase = (position() % 1800L).toFloat() / 1800f
+        repeat(3) { dot ->
+            val strength = (0.5f + 0.5f * kotlin.math.sin((phase - dot / 3f) * 2f * kotlin.math.PI).toFloat())
+            drawCircle(color.copy(alpha = 0.25f + 0.55f * strength), radius = 2.dp.toPx(),
+                center = androidx.compose.ui.geometry.Offset((5 + dot * 12).dp.toPx(), size.height / 2f))
+        }
+    }
+}
