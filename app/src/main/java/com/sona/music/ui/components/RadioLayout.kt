@@ -23,7 +23,7 @@ internal fun radioLayout(width: Dp): RadioLayout {
     val wide = width >= 600.dp
     val panel = if (wide) (width.value * .31f).coerceIn(224f, 440f).dp
         else (width.value * .53f).coerceIn(172f, 224f).dp
-    val height = if (wide) 200.dp else 185.dp
+    val height = if (wide) 190.dp else 173.dp
     val disc = if (wide) (width.value * .20f).coerceIn(128f, 180f).dp else (width.value * .35f).coerceIn(84f, 136f).dp
     val gap = if (wide) 12.dp else 8.dp
     // A small phone hides more of the current record, not the next record's touch target.

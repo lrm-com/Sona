@@ -63,7 +63,7 @@ internal fun MiniPlayer(
         color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 3.dp,
     ) {
-        Column(modifier = Modifier.draggable(
+        Column(modifier = Modifier.clickable(onClick = onOpen).draggable(
             state = rememberDraggableState { amount ->
                 if (!dragStarted && amount < 0f) { dragStarted = true; onBeginOpenDrag() }
                 if (dragStarted) onDragOpen(amount)
@@ -83,7 +83,6 @@ internal fun MiniPlayer(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                .clickable(onClick = onOpen)
                 .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

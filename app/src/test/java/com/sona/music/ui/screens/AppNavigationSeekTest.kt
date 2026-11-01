@@ -76,6 +76,26 @@ class AppNavigationSeekTest {
         }
     }
 
+    @Test fun repeatedRealClicksAndSwipesOpenAndCloseTheVisiblePlayer() {
+        mount()
+        repeat(8) { iteration ->
+            if (iteration % 2 == 0) {
+                compose.onNodeWithTag("mini-player").performTouchInput { click(center) }
+            } else {
+                compose.onNodeWithTag("mini-progress", useUnmergedTree = true).performTouchInput {
+                    down(center)
+                    moveBy(androidx.compose.ui.geometry.Offset(0f, -500f), delayMillis = 120)
+                    up()
+                }
+            }
+            compose.onNodeWithTag("player-pager").assertIsDisplayed()
+            val pager = compose.onNodeWithTag("player-pager").fetchSemanticsNode().boundsInRoot
+            assertTrue("Player must be on screen on attempt $iteration: $pager", pager.top < 500f)
+            compose.onNodeWithContentDescription("下滑或点按收起播放页").performClick()
+            compose.onNodeWithTag("mini-player").assertIsDisplayed()
+        }
+    }
+
     @Test fun homeMineTransitionKeepsExactlyOnePersistentMiniPlayer() {
         mount()
         compose.mainClock.autoAdvance = false

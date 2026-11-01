@@ -216,7 +216,7 @@ fun ImmersiveCoverHeader(
             1f to Color.Transparent,
         )))
         Column(
-            modifier = Modifier.fillMaxWidth().align(Alignment.BottomStart)
+            modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter)
                 .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
                 .graphicsLayer {
                     alpha = 1f - outRatio
@@ -224,6 +224,7 @@ fun ImmersiveCoverHeader(
                     scaleY = 1f - 0.08f * outRatio
                 },
             verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
             content = content,
         )
     }

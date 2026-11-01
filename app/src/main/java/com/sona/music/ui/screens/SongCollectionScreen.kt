@@ -137,7 +137,7 @@ fun SongCollectionScreen(
                             }
                         } else {
                             SongListItems(songs, { onPlaySong(songs[it]) }, onMoreSong,
-                                showAlbumColumn = false, showDuration = false, highlightIndex = highlight, showAlbumSubtitle = false)
+                                showAlbumColumn = false, showDuration = false, highlightIndex = highlight, showAlbumSubtitle = false, cardStyle = true)
                         }
                     },
                 )
@@ -205,7 +205,7 @@ fun SongCollectionScreen(
                     songs, isLoading, isLoadingMore, hasMore, error,
                     content = { highlight ->
                         SongListItems(songs, { onPlaySong(songs[it]) }, onMoreSong,
-                            showAlbumColumn = false, showDuration = false, highlightIndex = highlight)
+                            showAlbumColumn = false, showDuration = false, highlightIndex = highlight, cardStyle = true)
                     },
                     listState = songsState, currentSongId = currentSongId, onRetry = onRetry,
                     showColumnHeader = false, showAlbumColumn = false, showDuration = false,
@@ -231,11 +231,13 @@ fun SongCollectionScreen(
 
 @Composable
 private fun CollectionTitle(title: String, subtitle: String, canPlay: Boolean, onPlayAll: () -> Unit) {
-    Text(title, style = MaterialTheme.typography.headlineSmall, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Text(title, style = MaterialTheme.typography.headlineSmall, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
     if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyLarge,
-        color = Color.White.copy(alpha = 0.86f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        color = Color.White.copy(alpha = 0.86f), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Box(Modifier.padding(top = 10.dp)) {
-        Button(onClick = onPlayAll, enabled = canPlay && LocalSongSelection.current?.state?.active != true) {
+        Button(onClick = onPlayAll, enabled = canPlay && LocalSongSelection.current?.state?.active != true,
+            modifier = Modifier.widthIn(min = 160.dp).heightIn(min = 48.dp),
+            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)) {
             Icon(Icons.Rounded.PlayArrow, contentDescription = null)
             Text("播放")
         }

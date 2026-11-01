@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -99,17 +101,19 @@ fun PlaylistDetailScreen(
             header = { height, progress ->
                 ImmersiveCoverHeader(fallbackIcon = fallbackIcon, collapseProgress = progress, headerHeight = height) {
                     Text(playlist.title, style = MaterialTheme.typography.headlineSmall, color = Color.White,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis)
                     if (playlist.creatorName.isNotBlank()) Text(playlist.creatorName,
                         style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.86f),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis)
+                    FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         playlist.tags.take(4).forEach { DetailPill(it) }
                         if (playlist.playCount > 0) DetailPill("${compactCount(playlist.playCount)} 播放")
                         if (playlist.collectCount > 0) DetailPill("${compactCount(playlist.collectCount)} 收藏")
                     }
-                    FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(onClick = onPlayAll, enabled = songs.isNotEmpty() && LocalSongSelection.current?.state?.active != true) {
+                    FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
+                        Button(onClick = onPlayAll, enabled = songs.isNotEmpty() && LocalSongSelection.current?.state?.active != true,
+                            modifier = Modifier.widthIn(min = 160.dp).heightIn(min = 48.dp),
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)) {
                             Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                             Text("播放")
                         }
@@ -136,7 +140,7 @@ fun PlaylistDetailScreen(
                 songs = songs, isLoading = isLoading, isLoadingMore = isLoadingMore, hasMore = hasMore,
                 error = error, onRetry = onRetry,
                 content = { SongListItems(songs, { index -> onPlaySong(songs[index]) }, onMoreSong,
-                    showAlbumColumn = false, showDuration = false, highlightIndex = it) },
+                    showAlbumColumn = false, showDuration = false, highlightIndex = it, cardStyle = true) },
                 modifier = Modifier.fillMaxSize(), listState = listState, currentSongId = currentSongId,
                 emptyText = "这个歌单暂时没有可显示的歌曲",
                 showColumnHeader = false, showAlbumColumn = false, showDuration = false,

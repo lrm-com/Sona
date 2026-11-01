@@ -77,7 +77,7 @@ internal fun PersonalRadioCard(
 ) {
     val palette = rememberRadioPalette(state.display?.song?.artworkUrl)
     val motion = rememberPlayerMotionEnabled()
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag("personal-radio")) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("personal-radio")) {
         // Extremely small hosts pan the same horizontal composition, never stack it vertically.
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val width = maxOf(maxWidth, 240.dp)
@@ -214,8 +214,8 @@ private fun RadioInfoPanel(
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().padding(vertical = if (spec.wide) 12.dp else 8.dp),
-            verticalArrangement = Arrangement.spacedBy(if (spec.wide) 10.dp else 6.dp)) {
+        Column(Modifier.fillMaxWidth().padding(vertical = if (spec.wide) 8.dp else 4.dp),
+            verticalArrangement = Arrangement.spacedBy(if (spec.wide) 8.dp else 4.dp)) {
             Text(state.mode.title, color = colors.foreground, fontSize = headingSize.sp,
                 lineHeight = (headingSize + 3).sp, fontWeight = FontWeight.ExtraBold, maxLines = 2,
                 modifier = Modifier.testTag("radio-title"))
