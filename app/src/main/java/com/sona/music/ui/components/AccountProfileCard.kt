@@ -10,6 +10,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.sona.music.ui.theme.SonaUi
 import com.sona.music.data.KugouAccount
 import com.sona.music.data.accountAge
 import com.sona.music.data.listeningDuration
@@ -36,7 +37,7 @@ internal fun AccountProfileCard(account: KugouAccount?) {
                 }
             }
         }
-        Card(Modifier.fillMaxWidth().padding(top = 8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Card(Modifier.fillMaxWidth().padding(top = 8.dp), shape = SonaUi.cardShape, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
             TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
                 Text("账号档案", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,

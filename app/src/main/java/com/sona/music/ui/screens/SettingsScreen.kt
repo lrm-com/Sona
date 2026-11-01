@@ -69,6 +69,7 @@ import com.sona.music.data.AudioQuality
 import com.sona.music.data.SonaSettings
 import com.sona.music.data.ThemeColorSource
 import com.sona.music.data.ThemeMode
+import com.sona.music.ui.theme.SonaUi
 import com.sona.music.ui.components.SectionHeader
 import com.sona.music.ui.components.SettingRow
 
@@ -353,7 +354,7 @@ fun SettingsScreen(
 private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = SonaUi.cardShape,
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Column(content = content)

@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.sona.music.ui.theme.SonaUi
 import com.sona.music.data.AudioEffectMode
 import com.sona.music.data.songArtistIdentities
 import com.sona.music.data.SonaSettings
@@ -199,6 +200,9 @@ internal fun SongDetailPage(
     }
 }
 
+internal fun featureTileColors(scheme: androidx.compose.material3.ColorScheme, selected: Boolean): Pair<Color, Color> =
+    if (selected) scheme.primary to scheme.onPrimary else Color.White.copy(alpha = 0.09f) to Color.White
+
 @Composable
 private fun FeatureTile(
     icon: ImageVector,
@@ -210,8 +214,9 @@ private fun FeatureTile(
     accentScheme: androidx.compose.material3.ColorScheme = MaterialTheme.colorScheme,
 ) {
     val highlight = accentScheme.primary
+    val (targetColor, contentColor) = featureTileColors(accentScheme, selected)
     val tileColor by animateColorAsState(
-        if (selected) highlight else Color.White.copy(alpha = 0.09f),
+        targetColor,
         animationSpec = tween(180), label = "featureTileColor",
     )
     Surface(
@@ -219,9 +224,9 @@ private fun FeatureTile(
         modifier = modifier.heightIn(min = 72.dp).semantics {
             if (toggle) stateDescription = if (selected) "已开启" else "已关闭"
         },
-        shape = RoundedCornerShape(20.dp),
+        shape = SonaUi.cardShape,
         color = tileColor,
-        contentColor = if (selected) accentScheme.onPrimary else Color.White,
+        contentColor = contentColor,
         tonalElevation = 0.dp,
         border = BorderStroke(1.dp, if (selected) highlight else Color.White.copy(alpha = 0.07f)),
     ) {
@@ -242,7 +247,7 @@ private fun DetailSection(title: String, content: @Composable ColumnScope.() -> 
     Surface(
         color = Color.White.copy(alpha = 0.075f),
         contentColor = Color.White,
-        shape = RoundedCornerShape(22.dp),
+        shape = SonaUi.cardShape,
         tonalElevation = 0.dp,
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.05f)),
         modifier = Modifier.fillMaxWidth(),
