@@ -191,7 +191,7 @@ private fun RadioInfoPanel(
     val density = LocalDensity.current
     val largeText = density.fontScale > 1.3f
     val captionHeight = with(density) { (if (spec.wide) 22.sp else 20.sp).toDp() } * if (largeText) 2 else 1
-    val headingSize = if (spec.wide) (spec.panelWidth.value * .12f).coerceIn(28f, 42f) else 28f
+    val headingSize = if (spec.wide) (spec.panelWidth.value * .12f).coerceIn(28f, 42f) else 24f
     val loggedIn = state.accountId != null
     Column(Modifier.fillMaxWidth().heightIn(min = spec.panelMinimumHeight)
         .clip(shape)
@@ -217,7 +217,8 @@ private fun RadioInfoPanel(
         Column(Modifier.fillMaxWidth().padding(vertical = if (spec.wide) 8.dp else 4.dp),
             verticalArrangement = Arrangement.spacedBy(if (spec.wide) 8.dp else 4.dp)) {
             Text(state.mode.title, color = colors.foreground, fontSize = headingSize.sp,
-                lineHeight = (headingSize + 3).sp, fontWeight = FontWeight.ExtraBold, maxLines = 2,
+                lineHeight = (headingSize + 3).sp, fontWeight = FontWeight.ExtraBold,
+                maxLines = if (largeText) 2 else 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("radio-title"))
             AnimatedContent(targetState = state.display, contentKey = { it?.key }, label = "radio-caption",
                 modifier = Modifier.heightIn(min = captionHeight),
