@@ -2,4 +2,5 @@
 <full-backup-content>
     <!-- Session credentials are device-specific and must not be backed up. -->
     <exclude domain="sharedpref" path="sona_kugou_session.xml" />
+    <exclude domain="sharedpref" path="sona_session_secrets.xml" />
 </full-backup-content>

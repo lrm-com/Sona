@@ -1,5 +1,9 @@
 package com.sona.music.data
 
+import android.content.SharedPreferences
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+
 import android.content.Context
 import android.util.Base64
 import android.util.Log
@@ -87,17 +91,39 @@ data class KugouDevice(
     val mac: String = "02:00:00:00:00:00",
 )
 
-class SessionRepository(context: Context) {
+class SessionRepository internal constructor(context: Context, private val testSecretPreferences: SharedPreferences?) {
+    constructor(context: Context) : this(context, null)
     private val preferences = context.getSharedPreferences("sona_kugou_session", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val secrets: SharedPreferences by lazy {
+        val secure = testSecretPreferences ?: EncryptedSharedPreferences.create(
+            appContext, "sona_session_secrets",
+            MasterKey.Builder(appContext).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+        )
+        // Commit encrypted values before deleting the legacy copy. A failed write must not
+        // silently destroy a valid existing session or leave a plaintext fallback in use.
+        val oldToken = preferences.getString("token", null)
+        if (oldToken != null) {
+            if (!secure.contains("token")) {
+                check(secure.edit().putString("token", oldToken)
+                    .putString("t1", preferences.getString("t1", ""))
+                    .putString("vip_token", preferences.getString("vip_token", "")).commit())
+            }
+            check(preferences.edit().remove("token").remove("t1").remove("vip_token").commit())
+        }
+        secure
+    }
 
     fun session(): KugouSession? {
-        val token = preferences.getString("token", null)?.takeIf(String::isNotBlank) ?: return null
+        val token = secrets.getString("token", null)?.takeIf(String::isNotBlank) ?: return null
         val userId = preferences.getLong("user_id", 0L).takeIf { it > 0 } ?: return null
         return KugouSession(
             token = token,
             userId = userId,
-            t1 = preferences.getString("t1", "").orEmpty(),
-            vipToken = preferences.getString("vip_token", "").orEmpty(),
+            t1 = secrets.getString("t1", "").orEmpty(),
+            vipToken = secrets.getString("vip_token", "").orEmpty(),
         )
     }
 
@@ -144,12 +170,9 @@ class SessionRepository(context: Context) {
 
     fun saveSession(value: KugouSession) {
         if (preferences.getLong("user_id", 0L) != value.userId) clearSession()
-        preferences.edit()
-            .putString("token", value.token)
-            .putLong("user_id", value.userId)
-            .putString("t1", value.t1)
-            .putString("vip_token", value.vipToken)
-            .apply()
+        check(secrets.edit().putString("token", value.token)
+            .putString("t1", value.t1).putString("vip_token", value.vipToken).commit())
+        preferences.edit().putLong("user_id", value.userId).apply()
     }
 
     fun saveDevice(value: KugouDevice) {
@@ -181,6 +204,7 @@ class SessionRepository(context: Context) {
     }
 
     fun clearSession() {
+        check(secrets.edit().remove("token").remove("t1").remove("vip_token").commit())
         preferences.edit()
             .remove("token")
             .remove("user_id")

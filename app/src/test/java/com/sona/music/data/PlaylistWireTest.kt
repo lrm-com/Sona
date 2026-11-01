@@ -24,7 +24,7 @@ import org.robolectric.annotation.Config
 class PlaylistWireTest {
     @Test fun writesUseAccountSnapshotEchoRoutesAndTheEncryptedCancelContract() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val session = SessionRepository(context).also { it.saveSession(KugouSession("fixture-only-token", 7)) }
+        val session = SessionRepository(context, context.getSharedPreferences("test_secrets", Context.MODE_PRIVATE)).also { it.saveSession(KugouSession("fixture-only-token", 7)) }
         val requests = mutableListOf<Request>()
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             requests += chain.request()

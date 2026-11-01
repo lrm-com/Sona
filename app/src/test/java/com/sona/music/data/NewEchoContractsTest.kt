@@ -23,7 +23,7 @@ class NewEchoContractsTest {
     private fun body(request: Request) = JSONObject(Buffer().also { request.body!!.writeTo(it) }.readUtf8())
     private fun fixture(reply: (Request) -> String): Pair<SessionRepository, KugouDirectClient> {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val session = SessionRepository(context).also { it.saveSession(KugouSession("fixture-token-only", 7)) }
+        val session = SessionRepository(context, context.getSharedPreferences("test_secrets", Context.MODE_PRIVATE)).also { it.saveSession(KugouSession("fixture-token-only", 7)) }
         val http = OkHttpClient.Builder().addInterceptor { chain -> Response.Builder().request(chain.request())
             .protocol(Protocol.HTTP_1_1).code(200).message("fixture")
             .body(reply(chain.request()).toResponseBody("application/json".toMediaType())).build() }.build()
