@@ -138,11 +138,11 @@ class AppNavigationSeekTest {
         compose.onNodeWithContentDescription("下滑或点按收起播放页").performClick()
         compose.mainClock.advanceTimeBy(100)
         val closing = compose.onNodeWithTag("shared-player-cover").assertExists().fetchSemanticsNode().boundsInRoot
-        assertTrue("Cover should shrink during close: $expanded / $closing", closing.width < expanded.width)
+        assertTrue("Cover should move toward the mini player during close: $expanded / $closing", closing.center.y > expanded.center.y)
         compose.onAllNodesWithTag("mini-player")[1].performTouchInput { click(center) }
         compose.mainClock.advanceTimeBy(80)
         val reopening = compose.onNodeWithTag("shared-player-cover").assertExists().fetchSemanticsNode().boundsInRoot
-        assertTrue("Cover should grow again after interruption: $closing / $reopening", reopening.width > closing.width)
+        assertTrue("Cover should return toward the player after interruption: $closing / $reopening", reopening.center.y < closing.center.y)
         compose.mainClock.advanceTimeBy(2000)
         compose.mainClock.autoAdvance = true
         compose.onNodeWithTag("player-pager").assertIsDisplayed()
