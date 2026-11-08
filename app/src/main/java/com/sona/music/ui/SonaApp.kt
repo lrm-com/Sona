@@ -137,6 +137,7 @@ import com.sona.music.ui.components.QueueSheet
 import com.sona.music.ui.components.SonaLinearProgressIndicator
 import com.sona.music.ui.components.SongActionSheet
 import com.sona.music.ui.components.SongPropertiesDialog
+import com.sona.music.ui.screens.AboutScreen
 import com.sona.music.ui.screens.AlbumView
 import com.sona.music.ui.screens.CacheScreen
 import com.sona.music.ui.screens.CollectionTab
@@ -921,8 +922,8 @@ fun SonaApp(
         ) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
             .onSizeChanged { playerContainerHeightPx = it.height.toFloat() }) {
-        val showMini = currentSong != null && overlay !in setOf(OverlayScreen.SETTINGS, OverlayScreen.CACHE, OverlayScreen.LOGIN)
-        val sharedCover = showMini && showPlayerSheet && !playerSheet.closing && !playerSheet.openingDrag && playerUiState.pager.currentPage == 1 && !playerUiState.pager.isScrollInProgress &&
+        val showMini = currentSong != null && overlay !in setOf(OverlayScreen.SETTINGS, OverlayScreen.ABOUT, OverlayScreen.CACHE, OverlayScreen.LOGIN)
+        val sharedCover = showMini && showPlayerSheet && playerUiState.pager.currentPage == 1 && !playerUiState.pager.isScrollInProgress &&
             miniCoverBounds != null && playerCoverBounds != null
         LaunchedEffect(showPlayerSheet) { if (!showPlayerSheet) playerCoverBounds = null }
         LaunchedEffect(showMini) { if (!showMini) bottomBarHeightPx.intValue = 0 }
@@ -1067,8 +1068,10 @@ fun SonaApp(
                     }
                 },
                 onOpenCache = { navigateTo(OverlayScreen.CACHE) },
+                onOpenAbout = { navigateTo(OverlayScreen.ABOUT) },
                 onBack = ::navigateBack,
             )
+            OverlayScreen.ABOUT -> AboutScreen(onBack = ::navigateBack)
             OverlayScreen.CACHE -> CacheScreen(
                 settings = settings,
                 onUpdate = settingsRepository::update,
@@ -1290,7 +1293,7 @@ fun SonaApp(
                             val pos = coordinates.positionInRoot()
                             val y = pos.y - playerSheet.offsetPx
                             playerCoverBounds = Rect(pos.x, y, pos.x + coordinates.size.width, y + coordinates.size.height)
-                        }.graphicsLayer { alpha = if (sharedCover || playerSheet.closing || playerSheet.openingDrag) 0f else 1f },
+                        }.graphicsLayer { alpha = if (sharedCover) 0f else 1f },
                         canSeek = canSeek,
                         song = sheetSong,
                         isPlaying = isPlaying,
@@ -1368,7 +1371,8 @@ fun SonaApp(
                 Box(Modifier.align(Alignment.BottomCenter).background(MaterialTheme.colorScheme.surfaceContainer)) {
                     MiniPlayer(song, isPlaying, shownPositionMs(), shownDurationMs,
                         ::openPlayer, ::beginPlayerDragOpen, ::dragPlayerSheet, ::settlePlayerDragOpen,
-                        ::togglePlayback, { showQueue = true }, controlsEnabled = !radioPlayback || !radioState.busy)
+                        ::togglePlayback, { showQueue = true }, controlsEnabled = !radioPlayback || !radioState.busy,
+                        coverModifier = Modifier.graphicsLayer { alpha = if (sharedCover) 0f else 1f })
                 }
             }
         }
@@ -1386,7 +1390,7 @@ fun SonaApp(
                         translationY = mix(from.top, to.top)
                         scaleX = mix(from.width, to.width) / to.width.coerceAtLeast(1f)
                         scaleY = mix(from.height, to.height) / to.height.coerceAtLeast(1f)
-                    }, artworkUrl = song.artworkUrl)
+                    }.testTag("shared-player-cover"), artworkUrl = song.artworkUrl)
             }
         }
         }

@@ -159,7 +159,7 @@ internal fun LyricsPage(
         Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().testTag("player-lyrics")
-                .softEdges(top = 24.dp, bottom = 32.dp, blur = settings.lyricBlur && motion && state.followPlayback),
+                .softEdges(top = 24.dp, bottom = 32.dp, blur = settings.lyricBlur && motion),
             state = listState,
             contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 24.dp, bottom = 32.dp),
             horizontalAlignment = if (settings.lyricCentered) Alignment.CenterHorizontally else Alignment.Start,

@@ -130,6 +130,36 @@ class AppNavigationSeekTest {
         compose.onNodeWithTag("player-pager").assertIsDisplayed()
     }
 
+    @Test fun sharedCoverRemainsPresentAcrossCloseAndInterruptedReopen() {
+        mount()
+        compose.onNodeWithTag("mini-player").performTouchInput { click(center) }
+        val expanded = compose.onNodeWithTag("shared-player-cover").fetchSemanticsNode().boundsInRoot
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("下滑或点按收起播放页").performClick()
+        compose.mainClock.advanceTimeBy(100)
+        val closing = compose.onNodeWithTag("shared-player-cover").assertExists().fetchSemanticsNode().boundsInRoot
+        assertTrue("Cover should shrink during close: $expanded / $closing", closing.width < expanded.width)
+        compose.onAllNodesWithTag("mini-player")[1].performTouchInput { click(center) }
+        compose.mainClock.advanceTimeBy(80)
+        val reopening = compose.onNodeWithTag("shared-player-cover").assertExists().fetchSemanticsNode().boundsInRoot
+        assertTrue("Cover should grow again after interruption: $closing / $reopening", reopening.width > closing.width)
+        compose.mainClock.advanceTimeBy(2000)
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithTag("player-pager").assertIsDisplayed()
+    }
+
+    @Test fun aboutIsASeparatePageAndReturnsToSettings() {
+        mount()
+        compose.onNodeWithContentDescription("我的").performClick()
+        compose.onNodeWithContentDescription("设置").performClick()
+        compose.onNodeWithTag("settings-list").performScrollToNode(hasText("版本、项目与组件信息", substring = true))
+        compose.onNodeWithText("版本、项目与组件信息", substring = true).performClick()
+        compose.onNodeWithText("关于 Sona").assertIsDisplayed()
+        compose.onNodeWithText("查看项目").assertIsDisplayed()
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithTag("settings-list").assertIsDisplayed()
+    }
+
     @Test fun homeMineTransitionKeepsExactlyOnePersistentMiniPlayer() {
         mount()
         compose.mainClock.autoAdvance = false

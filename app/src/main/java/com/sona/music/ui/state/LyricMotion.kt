@@ -34,8 +34,9 @@ internal class LyricPlaybackClock {
 internal data class LyricDepth(val alpha: Float, val scale: Float, val blurStep: Int)
 internal fun lyricDepth(distance: Float, active: Boolean, browsing: Boolean, fade: Boolean, distant: Boolean, blur: Boolean): LyricDepth {
     if (active) return LyricDepth(1f, 1f, 0)
-    if (browsing) return LyricDepth(0.88f, 1f, 0)
     val d = distance.coerceIn(0f, 1f)
+    if (browsing) return LyricDepth(0.88f, 1f,
+        if (blur) ((d - 0.30f).coerceAtLeast(0f) * 6f).toInt().coerceIn(0, 4) else 0)
     return LyricDepth(
         alpha = (0.74f - d * if (fade) 0.50f else 0.28f).coerceAtLeast(0.24f),
         scale = 1f - d * if (distant) 0.12f else 0.035f,

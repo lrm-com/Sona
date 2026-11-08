@@ -15,7 +15,7 @@ import com.sona.music.ui.screens.RecommendKind
 import com.sona.music.ui.screens.SearchCategory
 import java.util.concurrent.atomic.AtomicLong
 
-internal enum class OverlayScreen { NONE, MINE, SETTINGS, CACHE, LOGIN, PLAYLIST, SEARCH, ARTIST, ALBUM, HISTORY, RECOMMEND }
+internal enum class OverlayScreen { NONE, MINE, SETTINGS, ABOUT, CACHE, LOGIN, PLAYLIST, SEARCH, ARTIST, ALBUM, HISTORY, RECOMMEND }
 internal enum class PlaylistSort { ADDED_DATE, NAME, ARTIST, ALBUM, DURATION }
 internal enum class SortDirection { ASC, DESC }
 
