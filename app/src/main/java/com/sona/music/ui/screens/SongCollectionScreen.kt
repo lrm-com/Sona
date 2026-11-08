@@ -21,7 +21,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sona.music.data.ArtistSongSort
@@ -31,6 +31,10 @@ import com.sona.music.ui.components.*
 enum class SongCollectionKind { ARTIST, ALBUM }
 enum class CollectionTab { SONGS, ALBUMS }
 enum class AlbumView { GRID, LIST }
+
+/** Account for 16dp gutters and 12dp gaps, using the actual measured list width. */
+internal fun albumGridColumnCount(widthDp: Float): Int =
+    ((widthDp - 32f + 12f) / (136f + 12f)).toInt().coerceIn(1, 5)
 
 @Composable
 fun SongCollectionScreen(
@@ -80,13 +84,18 @@ fun SongCollectionScreen(
         albumView == AlbumView.GRID -> albumGridState
         else -> albumRowsState
     }
-    val albumColumns = ((LocalConfiguration.current.screenWidthDp - 32) / 180).coerceIn(2, 5)
+    // The actual list width may differ from the display in split-screen or on foldables.
+    var albumWidth by remember { mutableIntStateOf(0) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val albumWidthDp = with(density) { albumWidth.toDp().value }
+    val albumColumns = albumGridColumnCount(albumWidthDp)
     var showSort by remember { mutableStateOf(false) }
     DetailArtworkTheme(artwork) {
         val background = MaterialTheme.colorScheme.background
         val rows: @Composable () -> Unit = {
             key(if (!showAlbums) "songs" else albumView.name) {
                 DetailListView(
+                    modifier = Modifier.onSizeChanged { albumWidth = it.width },
                     songs = songs,
                     isLoading = isLoading,
                     isLoadingMore = isLoadingMore,
@@ -97,7 +106,6 @@ fun SongCollectionScreen(
                     currentSongId = currentSongId,
                     emptyText = "暂时没有可显示的歌曲",
                     showColumnHeader = false,
-                    header = { if (isArtist && artistIntro.isNotBlank()) ArtistIntroduction(artistIntro) },
                     showAlbumColumn = false,
                     showDuration = false,
                     empty = !showAlbums && songs.isEmpty(),
@@ -133,7 +141,7 @@ fun SongCollectionScreen(
                             }
                         } else {
                             SongListItems(songs, { onPlaySong(songs[it]) }, onMoreSong,
-                                showAlbumColumn = false, showDuration = false, highlightIndex = highlight, showAlbumSubtitle = false)
+                                showAlbumColumn = false, showDuration = false, highlightIndex = highlight, showAlbumSubtitle = false, cardStyle = true)
                         }
                     },
                 )
@@ -147,6 +155,7 @@ fun SongCollectionScreen(
                         CollectionTitle(title, "$songCount 首歌曲 · $albumCount 张专辑", songs.isNotEmpty(), onPlayAll)
                     }
                 },
+                aboveChrome = { if (artistIntro.isNotBlank()) ArtistIntroduction(artistIntro) },
                 chrome = {
                     Row(Modifier.fillMaxWidth().height(48.dp).background(background), verticalAlignment = Alignment.CenterVertically) {
                         SonaCategoryTabs(listOf("歌曲", "专辑"), tab.ordinal, { onTabChange(CollectionTab.entries[it]) }, Modifier.weight(1f))
@@ -200,7 +209,7 @@ fun SongCollectionScreen(
                     songs, isLoading, isLoadingMore, hasMore, error,
                     content = { highlight ->
                         SongListItems(songs, { onPlaySong(songs[it]) }, onMoreSong,
-                            showAlbumColumn = false, showDuration = false, highlightIndex = highlight)
+                            showAlbumColumn = false, showDuration = false, highlightIndex = highlight, cardStyle = true)
                     },
                     listState = songsState, currentSongId = currentSongId, onRetry = onRetry,
                     showColumnHeader = false, showAlbumColumn = false, showDuration = false,
@@ -226,11 +235,13 @@ fun SongCollectionScreen(
 
 @Composable
 private fun CollectionTitle(title: String, subtitle: String, canPlay: Boolean, onPlayAll: () -> Unit) {
-    Text(title, style = MaterialTheme.typography.headlineSmall, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Text(title, style = MaterialTheme.typography.headlineSmall, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
     if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyLarge,
-        color = Color.White.copy(alpha = 0.86f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        color = Color.White.copy(alpha = 0.86f), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Box(Modifier.padding(top = 10.dp)) {
-        Button(onClick = onPlayAll, enabled = canPlay && LocalSongSelection.current?.state?.active != true) {
+        Button(onClick = onPlayAll, enabled = canPlay && LocalSongSelection.current?.state?.active != true,
+            modifier = Modifier.widthIn(min = 160.dp).heightIn(min = 48.dp),
+            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)) {
             Icon(Icons.Rounded.PlayArrow, contentDescription = null)
             Text("播放")
         }

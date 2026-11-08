@@ -15,6 +15,19 @@ class PersonalRadioTest {
             hash = "$prefix-hash-$index", mixSongId = (prefix.hashCode().toLong() and 0x7fffffffL) * 100 + index + 1L), "mark-$prefix-$index", "${100 + index}")
     }
 
+    @Test fun albumMetadataOnlyUpdatesTheMatchingCommittedOccurrence() = runTest {
+        val radio = PersonalRadio({ _, _ -> recommendations() }, { 7L }, scope = backgroundScope)
+        radio.preview()
+        val choice = radio.prepare()!!
+        assertTrue(radio.commit(choice))
+        val current = radio.state.value.current!!
+        val updated = current.song.copy(album = "补全专辑")
+        assertFalse(radio.updateCurrentMetadata("wrong-key", updated))
+        assertTrue(radio.updateCurrentMetadata(current.key, updated))
+        assertEquals("补全专辑", radio.state.value.current!!.song.album)
+        assertEquals(current.recommendation.curMark, radio.state.value.current!!.recommendation.curMark)
+    }
+
     @Test fun previewsDoNotActivatePlaybackAndFailedCandidatesAreNotConsumed() = runTest {
         val radio = PersonalRadio({ _, _ -> recommendations() }, { 7L }, scope = backgroundScope)
         radio.preview()

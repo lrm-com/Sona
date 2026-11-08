@@ -57,17 +57,7 @@ internal suspend fun extractCoverSeedColor(context: Context, url: String): Int? 
                 Log.e(TAG, "bitmap still null")
                 return@withContext null
             }
-            val palette = Palette.from(bitmap).generate()
-            val swatch = palette.vibrantSwatch
-                ?: palette.dominantSwatch
-                ?: palette.swatches.maxByOrNull { it.population }
-            if (swatch == null) {
-                Log.e(TAG, "no swatch, count=${palette.swatches.size}")
-                return@withContext null
-            }
-            // Preserve the measured seed. Tonal palettes perform the HCT gamut mapping;
-            // forcing HSV saturation here used to invent colors for neutral covers.
-            swatch.rgb
+            coverSeedFromBitmap(bitmap)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (e: Exception) {
@@ -97,4 +87,10 @@ private fun downloadBitmap(url: String): Bitmap? = try {
 } catch (e: Exception) {
     Log.e(TAG, "download failed: ${e.javaClass.simpleName} ${e.message}")
     null
+}
+
+/** Single swatch policy for global and player artwork themes. */
+internal fun coverSeedFromBitmap(bitmap: Bitmap): Int? {
+    val palette = Palette.from(bitmap).resizeBitmapArea(320 * 320).generate()
+    return (palette.vibrantSwatch ?: palette.dominantSwatch ?: palette.swatches.maxByOrNull { it.population })?.rgb
 }

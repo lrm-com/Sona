@@ -134,6 +134,7 @@ class SonaPlaybackService : MediaSessionService() {
                                 _loadedSong.value = choice.track.song
                                 _currentSongId.value = choice.track.song.id
                                 _queue.value = radio.state.value.queue
+                                radio.state.value.current?.let { enrichRadioAlbum(it.key, it.song, playbackRequestId) }
                             } else player.pause()
                             pendingRadio = null
                         }
@@ -222,6 +223,11 @@ class SonaPlaybackService : MediaSessionService() {
                 },
             )
             .build()
+        // Create the channel before the legacy manager, with public media metadata on lock screen.
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(
+            NotificationChannel(NOTIFICATION_CHANNEL_ID, getString(R.string.playback_notification_channel_name),
+                NotificationManager.IMPORTANCE_LOW).apply { lockscreenVisibility = Notification.VISIBILITY_PUBLIC },
+        )
         playerNotificationManager = PlayerNotificationManager.Builder(
             this,
             NOTIFICATION_ID,
@@ -293,6 +299,7 @@ class SonaPlaybackService : MediaSessionService() {
             .build()
             .apply {
                 setMediaSessionToken(requireNotNull(mediaSession).platformToken)
+                setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 setUseRewindAction(false)
                 setUseFastForwardAction(false)
                 setUsePreviousAction(true)
@@ -409,9 +416,12 @@ class SonaPlaybackService : MediaSessionService() {
         manager.createNotificationChannel(NotificationChannel(NOTIFICATION_CHANNEL_ID,
             getString(R.string.playback_notification_channel_name), NotificationManager.IMPORTANCE_LOW))
         // Starting the foreground service must not wait for network/stream resolution.
-        startForeground(NOTIFICATION_ID, NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
+        startForeground(NOTIFICATION_ID, Notification.Builder(this, NOTIFICATION_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("私人 FM")
-            .setContentText("正在准备电台…").setOngoing(true).setOnlyAlertOnce(true).build())
+            .setContentText("正在准备电台…").setOngoing(true).setOnlyAlertOnce(true)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setStyle(Notification.MediaStyle().setMediaSession(requireNotNull(mediaSession).platformToken))
+            .build())
     }
 
     private fun requestRadio(mode: RadioMode? = null, selected: String? = null, dislike: Boolean = false,
@@ -485,12 +495,37 @@ class SonaPlaybackService : MediaSessionService() {
         }
     }
 
+    private fun enrichRadioAlbum(key: String, song: Song, generation: Int) {
+        if (song.album.isNotBlank() || song.mixSongId <= 0) return
+        val app = application as SonaApplication
+        val accountId = app.sessionRepository.session()?.userId ?: return
+        serviceScope.launch {
+            try {
+                val enriched = app.kugouDirectClient.enrichRadioAlbum(song)
+                if (enriched.album.isBlank() || generation != playbackRequestId || !_radioPlayback.value ||
+                    _timelineSongId.value != song.id || app.sessionRepository.session()?.userId != accountId) return@launch
+                if (radio.updateCurrentMetadata(key, enriched)) {
+                    _loadedSong.value = enriched
+                    _queue.value = radio.state.value.queue
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w("SonaPlayback", "Radio album metadata unavailable", error)
+            }
+        }
+    }
+
     private fun stopIfEmpty() {
         if (activePlayer?.mediaItemCount == 0) {
             stopForeground(true)
             stopSelf()
         }
     }
+
+    // PlayerNotificationManager owns this session's one media notification. Do not let
+    // MediaSessionService post a second independently managed notification over it.
+    override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) = Unit
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
 

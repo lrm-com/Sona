@@ -31,7 +31,7 @@ class AppNavigationSeekTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val settings = SettingsRepository(context)
         settings.update { it.copy(themeMode = ThemeMode.DARK) }
-        val session = SessionRepository(context).also { it.clearSession() }
+        val session = SessionRepository(context, context.getSharedPreferences("test_secrets", Context.MODE_PRIVATE)).also { it.clearSession() }
         val queue = PlaybackQueueRepository(context)
         queue.save(listOf(Song("restored", "冷启动定位测试", "艺人", "专辑", "03:00", 0)), "restored")
         SonaPlaybackService.stop()
@@ -48,7 +48,8 @@ class AppNavigationSeekTest {
         mount()
         compose.onNodeWithTag("mini-player").assertIsDisplayed()
         compose.onNodeWithText("冷启动定位测试").performClick()
-        val slider = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+        val slider = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo) and
+            SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
         slider.assertIsEnabled().performSemanticsAction(SemanticsActions.SetProgress) { it(0.5f) }
         compose.onNodeWithText("01:30").assertIsDisplayed()
         compose.runOnIdle {
@@ -59,6 +60,104 @@ class AppNavigationSeekTest {
         compose.onNodeWithText("冷启动定位测试").performClick()
         compose.onNodeWithText("01:30").assertIsDisplayed()
         compose.runOnIdle { assertFalse(SonaPlaybackService.isPlaying.value) }
+    }
+
+    @Test fun repeatedSwipesFromMiniProgressOpenPlayer() {
+        mount()
+        repeat(4) {
+            compose.onNodeWithTag("mini-progress", useUnmergedTree = true).performTouchInput {
+                down(center)
+                moveBy(androidx.compose.ui.geometry.Offset(0f, -400f))
+                up()
+            }
+            compose.onNodeWithTag("player-pager").assertIsDisplayed()
+            compose.onNodeWithContentDescription("下滑或点按收起播放页").performClick()
+            compose.onNodeWithTag("mini-player").assertIsDisplayed()
+        }
+    }
+
+    @Test fun repeatedRealClicksAndSwipesOpenAndCloseTheVisiblePlayer() {
+        mount()
+        repeat(8) { iteration ->
+            if (iteration % 2 == 0) {
+                compose.onNodeWithTag("mini-player").performTouchInput { click(center) }
+            } else {
+                compose.onNodeWithTag("mini-progress", useUnmergedTree = true).performTouchInput {
+                    down(center)
+                    moveBy(androidx.compose.ui.geometry.Offset(0f, -500f), delayMillis = 120)
+                    up()
+                }
+            }
+            compose.onNodeWithTag("player-pager").assertIsDisplayed()
+            val pager = compose.onNodeWithTag("player-pager").fetchSemanticsNode().boundsInRoot
+            assertTrue("Player must be on screen on attempt $iteration: $pager", pager.top < 500f)
+            compose.onNodeWithContentDescription("下滑或点按收起播放页").performClick()
+            compose.onNodeWithTag("mini-player").assertIsDisplayed()
+        }
+    }
+
+    @Test fun miniPlayerCanInterruptDismissalWithoutWaitingForAnimation() {
+        mount()
+        compose.onNodeWithTag("mini-player").performTouchInput { click(center) }
+        compose.onNodeWithTag("player-pager").assertIsDisplayed()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("下滑或点按收起播放页").performClick()
+        compose.mainClock.advanceTimeBy(80)
+        // The first mini player remains under the shield; the second is the interrupt target.
+        compose.onAllNodesWithTag("mini-player")[1].assertIsDisplayed().performTouchInput { click(center) }
+        compose.mainClock.advanceTimeBy(2000)
+        compose.mainClock.autoAdvance = true
+        val pager = compose.onNodeWithTag("player-pager").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("Reopening must cancel the in-flight dismiss animation: $pager", pager.top < 500f)
+        compose.onNodeWithContentDescription("下滑或点按收起播放页").performClick()
+        compose.onNodeWithTag("mini-player").assertIsDisplayed()
+    }
+
+    @Test fun miniProgressSwipeCanInterruptDismissal() {
+        mount()
+        compose.onNodeWithTag("mini-player").performTouchInput { click(center) }
+        compose.onNodeWithTag("player-pager").assertIsDisplayed()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("下滑或点按收起播放页").performClick()
+        compose.mainClock.advanceTimeBy(80)
+        compose.onAllNodesWithTag("mini-progress", useUnmergedTree = true)[1].performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(0f, -500f), delayMillis = 120)
+            up()
+        }
+        compose.mainClock.advanceTimeBy(2000)
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithTag("player-pager").assertIsDisplayed()
+    }
+
+    @Test fun sharedCoverRemainsPresentAcrossCloseAndInterruptedReopen() {
+        mount()
+        compose.onNodeWithTag("mini-player").performTouchInput { click(center) }
+        val expanded = compose.onNodeWithTag("shared-player-cover").fetchSemanticsNode().boundsInRoot
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("下滑或点按收起播放页").performClick()
+        compose.mainClock.advanceTimeBy(100)
+        val closing = compose.onNodeWithTag("shared-player-cover").assertExists().fetchSemanticsNode().boundsInRoot
+        assertTrue("Cover should move toward the mini player during close: $expanded / $closing", closing.center.y > expanded.center.y)
+        compose.onAllNodesWithTag("mini-player")[1].performTouchInput { click(center) }
+        compose.mainClock.advanceTimeBy(80)
+        val reopening = compose.onNodeWithTag("shared-player-cover").assertExists().fetchSemanticsNode().boundsInRoot
+        assertTrue("Cover should return toward the player after interruption: $closing / $reopening", reopening.center.y < closing.center.y)
+        compose.mainClock.advanceTimeBy(2000)
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithTag("player-pager").assertIsDisplayed()
+    }
+
+    @Test fun aboutIsASeparatePageAndReturnsToSettings() {
+        mount()
+        compose.onNodeWithContentDescription("我的").performClick()
+        compose.onNodeWithContentDescription("设置").performClick()
+        compose.onNodeWithTag("settings-list").performScrollToNode(hasText("版本、项目与组件信息", substring = true))
+        compose.onNodeWithText("版本、项目与组件信息", substring = true).performClick()
+        compose.onNodeWithText("关于 Sona").assertIsDisplayed()
+        compose.onNodeWithText("查看项目").assertIsDisplayed()
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithTag("settings-list").assertIsDisplayed()
     }
 
     @Test fun homeMineTransitionKeepsExactlyOnePersistentMiniPlayer() {

@@ -4,6 +4,7 @@ import com.sona.music.ui.components.nameActions
 import com.sona.music.ui.components.AccountProfileCard
 import androidx.compose.material.icons.rounded.Refresh
 
+import com.sona.music.ui.theme.SonaUi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -184,7 +185,7 @@ fun MineScreen(
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    shape = MaterialTheme.shapes.large,
+                    shape = SonaUi.cardShape,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     ),

@@ -23,7 +23,7 @@ class NewEchoContractsTest {
     private fun body(request: Request) = JSONObject(Buffer().also { request.body!!.writeTo(it) }.readUtf8())
     private fun fixture(reply: (Request) -> String): Pair<SessionRepository, KugouDirectClient> {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val session = SessionRepository(context).also { it.saveSession(KugouSession("fixture-token-only", 7)) }
+        val session = SessionRepository(context, context.getSharedPreferences("test_secrets", Context.MODE_PRIVATE)).also { it.saveSession(KugouSession("fixture-token-only", 7)) }
         val http = OkHttpClient.Builder().addInterceptor { chain -> Response.Builder().request(chain.request())
             .protocol(Protocol.HTTP_1_1).code(200).message("fixture")
             .body(reply(chain.request()).toResponseBody("application/json".toMediaType())).build() }.build()
@@ -45,6 +45,22 @@ class NewEchoContractsTest {
         assertEquals("peak", json.getString("mode")); assertEquals("garbage", json.getString("action"))
         assertEquals(23L, json.getLong("playtime")); assertEquals(0, json.getInt("is_overplay"))
         assertEquals("server-mark", json.getString("cur_mark")); assertEquals(2, json.getInt("remain_songcnt"))
+    }
+
+    @Test fun radioAlbumCompletionUsesMixSongIdAndPreservesKnownMetadata() = runBlocking {
+        val calls = mutableListOf<Request>()
+        val (_, client) = fixture { request -> calls += request
+            """{"status":1,"data":[{"album_info":{"album_name":"真实专辑","album_id":42}}]}""" }
+        val missing = Song("id", "歌曲", "歌手", "", "3:00", 0, mixSongId = 9)
+        val result = client.enrichRadioAlbum(missing)
+        assertEquals("真实专辑", result.album)
+        assertEquals(42L, result.albumId)
+        assertEquals("/kmr/v2/audio", calls.single().url.encodedPath)
+        assertEquals(9L, body(calls.single()).getJSONArray("data").getJSONObject(0).getLong("entity_id"))
+        assertEquals(result, client.enrichRadioAlbum(missing))
+        assertEquals("已有专辑", client.enrichRadioAlbum(missing.copy(album = "已有专辑")).album)
+        assertEquals("", client.enrichRadioAlbum(missing.copy(mixSongId = 0)).album)
+        assertEquals(1, calls.size)
     }
 
     @Test fun batchPostKeepsMultipleTitlesAndRejectsAnotherAccountBeforeSending() = runBlocking {

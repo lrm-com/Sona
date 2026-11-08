@@ -35,7 +35,9 @@ class LyricMotionTest {
         assertTrue(near.scale > far.scale)
         assertTrue(far.blurStep > near.blurStep)
         assertEquals(LyricDepth(1f, 1f, 0), lyricDepth(1f, true, false, true, true, true))
-        assertEquals(LyricDepth(0.88f, 1f, 0), lyricDepth(1f, false, true, true, true, true))
+        assertEquals(LyricDepth(0.88f, 1f, far.blurStep), lyricDepth(1f, false, true, true, true, true))
+        assertEquals(0, lyricDepth(1f, false, true, true, true, false).blurStep)
+        assertEquals(0, lyricDepth(0.1f, false, true, true, true, true).blurStep)
     }
 
     @Test fun gapUsesRealWordEndAndDoesNotInventAnLrcDuration() {

@@ -1,5 +1,6 @@
 package com.sona.music.data
 
+
 import android.content.Context
 import android.util.Base64
 import android.util.Log
@@ -25,248 +26,6 @@ import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
 import kotlin.math.abs
-
-/** Route names and parameters match EchoMusic's pinned KuGouMusicApi submodule. */
-object EchoKugouContract {
-    const val REGISTER_DEVICE = "/register/dev"
-    const val QR_KEY = "/login/qr/key"
-    const val QR_CREATE = "/login/qr/create"
-    const val QR_CHECK = "/login/qr/check"
-    const val LOGIN_SMS = "/login/cellphone"
-    const val USER_DETAIL = "/user/detail"
-    const val USER_VIP = "/user/vip/detail"
-    const val USER_HISTORY = "/user/history"
-    const val USER_PLAYLIST = "/user/playlist"
-    const val DAILY_SONGS = "/everyday/recommend"
-    const val RECOMMEND_PLAYLISTS = "/playlist/recommend"
-    const val PLAYLIST_DETAIL = "/playlist/detail"
-    const val PLAYLIST_TRACKS = "/playlist/track/all"
-    const val PLAYLIST_TRACKS_NEW = "/playlist/track/all/new"
-    const val ALBUM_DETAIL = "/album/detail"
-    const val ALBUM_SONGS = "/album/songs"
-    const val SONG_URL = "/song/url"
-    const val SONG_URL_NEW = "/song/url/new"
-    const val LYRIC_SEARCH = "/search/lyric"
-    const val LYRIC_DOWNLOAD = "/lyric"
-    const val CLAIM_DAY_VIP = "/youth/day/vip"
-    const val UPGRADE_DAY_VIP = "/youth/day/vip/upgrade"
-}
-
-data class KugouSession(
-    val token: String,
-    val userId: Long,
-    val t1: String = "",
-    val vipToken: String = "",
-)
-
-data class KugouAccount(
-    val userId: Long,
-    val nickname: String,
-    val avatarUrl: String = "",
-    val vipLabel: String = "",
-    val level: Int = 0,
-    val signature: String = "",
-    val profile: AccountProfile = AccountProfile(),
-    val tvip: KugouVipMembership = KugouVipMembership("tvip", "畅听会员"),
-    val svip: KugouVipMembership = KugouVipMembership("svip", "概念会员"),
-)
-
-data class KugouVipMembership(
-    val productType: String,
-    val displayName: String,
-    val active: Boolean = false,
-    val beginTime: String = "",
-    val endTime: String = "",
-)
-
-data class KugouDevice(
-    val dfid: String,
-    val mid: String,
-    val guid: String,
-    val dev: String,
-    val mac: String = "02:00:00:00:00:00",
-)
-
-class SessionRepository(context: Context) {
-    private val preferences = context.getSharedPreferences("sona_kugou_session", Context.MODE_PRIVATE)
-
-    fun session(): KugouSession? {
-        val token = preferences.getString("token", null)?.takeIf(String::isNotBlank) ?: return null
-        val userId = preferences.getLong("user_id", 0L).takeIf { it > 0 } ?: return null
-        return KugouSession(
-            token = token,
-            userId = userId,
-            t1 = preferences.getString("t1", "").orEmpty(),
-            vipToken = preferences.getString("vip_token", "").orEmpty(),
-        )
-    }
-
-    fun radioMode(userId: Long): RadioMode = RadioMode.fromWire(preferences.getString("radio_mode_$userId", null))
-    fun saveRadioMode(userId: Long, mode: RadioMode) { preferences.edit().putString("radio_mode_$userId", mode.wire).apply() }
-
-    fun device(): KugouDevice? {
-        val dfid = preferences.getString("dfid", null)?.takeIf(String::isNotBlank) ?: return null
-        val mid = preferences.getString("mid", null)?.takeIf(String::isNotBlank) ?: return null
-        val guid = preferences.getString("guid", null)?.takeIf(String::isNotBlank) ?: return null
-        val dev = preferences.getString("dev", null)?.takeIf(String::isNotBlank) ?: return null
-        return KugouDevice(dfid = dfid, mid = mid, guid = guid, dev = dev)
-    }
-
-    fun account(): KugouAccount? {
-        val userId = preferences.getLong("account_user_id", 0L).takeIf { it > 0 } ?: return null
-        return KugouAccount(
-            userId = userId,
-            nickname = preferences.getString("nickname", "酷狗用户").orEmpty().ifBlank { "酷狗用户" },
-            avatarUrl = preferences.getString("avatar_url", "").orEmpty(),
-            vipLabel = preferences.getString("vip_label", "").orEmpty(),
-            level = preferences.getInt("level", 0),
-            signature = preferences.getString("signature", "").orEmpty(),
-            profile = AccountProfile.fromJson(preferences.getString("profile", null)),
-            tvip = loadVip("tvip", "畅听会员"),
-            svip = loadVip("svip", "概念会员"),
-        )
-    }
-
-    fun ensureDevice(): KugouDevice {
-        device()?.let { return it }
-        val guid = UUID.randomUUID().toString()
-        val next = KugouDevice(
-            dfid = "-",
-            mid = BigInteger(md5(guid), 16).toString(),
-            guid = guid,
-            dev = buildString {
-                repeat(10) { append("1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ".random()) }
-            },
-        )
-        saveDevice(next)
-        return next
-    }
-
-    fun saveSession(value: KugouSession) {
-        if (preferences.getLong("user_id", 0L) != value.userId) clearSession()
-        preferences.edit()
-            .putString("token", value.token)
-            .putLong("user_id", value.userId)
-            .putString("t1", value.t1)
-            .putString("vip_token", value.vipToken)
-            .apply()
-    }
-
-    fun saveDevice(value: KugouDevice) {
-        preferences.edit()
-            .putString("dfid", value.dfid)
-            .putString("mid", value.mid)
-            .putString("guid", value.guid)
-            .putString("dev", value.dev)
-            .apply()
-    }
-
-    fun saveAccount(value: KugouAccount) {
-        if (session()?.userId != value.userId) return
-        preferences.edit()
-            .putLong("account_user_id", value.userId)
-            .putString("nickname", value.nickname)
-            .putString("avatar_url", value.avatarUrl)
-            .putString("vip_label", value.vipLabel)
-            .putInt("level", value.level)
-            .putString("signature", value.signature)
-            .putString("profile", value.profile.json().toString())
-            .putBoolean("tvip_active", value.tvip.active)
-            .putString("tvip_begin", value.tvip.beginTime)
-            .putString("tvip_end", value.tvip.endTime)
-            .putBoolean("svip_active", value.svip.active)
-            .putString("svip_begin", value.svip.beginTime)
-            .putString("svip_end", value.svip.endTime)
-            .apply()
-    }
-
-    fun clearSession() {
-        preferences.edit()
-            .remove("token")
-            .remove("user_id")
-            .remove("t1")
-            .remove("vip_token")
-            .remove("account_user_id")
-            .remove("nickname")
-            .remove("avatar_url")
-            .remove("vip_label")
-            .remove("level")
-            .remove("signature")
-            .remove("profile")
-            .remove("tvip_active")
-            .remove("tvip_begin")
-            .remove("tvip_end")
-            .remove("svip_active")
-            .remove("svip_begin")
-            .remove("svip_end")
-            .apply()
-    }
-
-    fun clear() = preferences.edit().clear().apply()
-
-    private fun loadVip(type: String, name: String) = KugouVipMembership(
-        productType = type,
-        displayName = name,
-        active = preferences.getBoolean("${type}_active", false),
-        beginTime = preferences.getString("${type}_begin", "").orEmpty(),
-        endTime = preferences.getString("${type}_end", "").orEmpty(),
-    )
-}
-
-data class KugouQrTicket(val key: String, val url: String)
-data class KugouQrResult(val status: Int, val session: KugouSession?)
-data class KugouWxTicket(val uuid: String, val url: String)
-data class KugouWxResult(val status: Int, val session: KugouSession?)
-data class KugouLoginCandidate(
-    val userId: Long,
-    val nickname: String,
-    val avatarUrl: String,
-)
-
-class KugouAccountSelectionRequired(val accounts: List<KugouLoginCandidate>) :
-    Exception("请选择要登录的酷狗账号")
-data class KugouHomeFeed(
-    val songs: List<com.sona.music.model.Song>,
-    val playlists: List<com.sona.music.model.Playlist>,
-    val usedFallback: Boolean,
-)
-
-data class KugouUserLibrary(
-    val account: KugouAccount,
-    val playlists: List<com.sona.music.model.Playlist>,
-    val historyCount: Int,
-    val historySongs: List<com.sona.music.model.Song>,
-    val playlistsLoaded: Boolean = true,
-    val historyLoaded: Boolean = true,
-)
-
-data class ResolvedSongStream(
-    val url: String,
-    val quality: String,
-    val qualityHashes: Map<String, String> = emptyMap(),
-    val effect: String = "",
-)
-
-private data class KugouAlbumMetadata(
-    val name: String = "",
-    val artist: String = "",
-    val releaseDate: String = "",
-    val description: String = "",
-    val artworkUrl: String? = null,
-)
-
-/** KuGouMusicApi `artist_audios.js` sort：1=热度，2=最新（接口默认）。 */
-enum class ArtistSongSort(val apiValue: Int) { HOT(1), NEW(2) }
-
-/** KuGouMusicApi `artist_detail.js`（POST /kmr/v3/author）歌手详情。 */
-data class KugouArtistDetail(
-    val name: String = "",
-    val artworkUrl: String? = null,
-    val songCount: Int = 0,
-    val albumCount: Int = 0,
-    val fansCount: Int = 0,
-    val intro: String = "",
-)
 
 /** Native implementation of EchoMusic's QR login and lite song URL requests. */
 class KugouDirectClient(
@@ -868,6 +627,38 @@ class KugouDirectClient(
         }.distinctBy { songIdentity(it.song) }
     }
 
+    private val radioAlbumCache = java.util.concurrent.ConcurrentHashMap<Long, Pair<String, Long>>()
+
+    /** A radio recommendation can omit album_info. Lookup is optional and never blocks playback. */
+    suspend fun enrichRadioAlbum(song: com.sona.music.model.Song): com.sona.music.model.Song = withContext(Dispatchers.IO) {
+        if (song.album.isNotBlank() || song.mixSongId <= 0) return@withContext song
+        val cached = radioAlbumCache[song.mixSongId]
+        val albumData = cached ?: run {
+            val response = request(
+                baseUrl = "https://gateway.kugou.com", path = "/kmr/v2/audio",
+                customParams = emptyMap(), signType = SignType.ANDROID, method = "POST",
+                body = JSONObject().put("data", JSONArray().put(JSONObject().put("entity_id", song.mixSongId)))
+                    .put("fields", "album_info,base").toString(),
+                headers = mapOf("x-router" to "openapi.kugou.com", "KG-TID" to "238"),
+            )
+            val record = extractList(response).singleOrNull() ?: return@withContext song
+            val album = record.optJSONObject("album_info") ?: record.optJSONObject("albuminfo")
+            val base = record.optJSONObject("base")
+            val name = firstString(album, "album_name", "albumname", "name")
+                .ifBlank { firstString(record, "AlbumName", "album_name", "albumname") }
+                .ifBlank { firstString(base, "album_name", "albumname") }
+            if (name.isBlank()) return@withContext song
+            val id = firstLong(album, "id", "album_id", "albumid").takeIf { it > 0 }
+                ?: firstLong(record, "album_id", "albumid").takeIf { it > 0 }
+                ?: firstLong(base, "album_id", "albumid")
+            (name to id).also {
+                if (radioAlbumCache.size >= 512) radioAlbumCache.clear()
+                radioAlbumCache[song.mixSongId] = it
+            }
+        }
+        song.copy(album = albumData.first, albumId = song.albumId.takeIf { it > 0 } ?: albumData.second)
+    }
+
     suspend fun personalFmSongs(): List<com.sona.music.model.Song> = personalRadio(RadioRequest(RadioMode.HEART),
         sessionRepository.session()?.userId ?: error("请先登录")).map { it.song }
 
@@ -1432,8 +1223,8 @@ class KugouDirectClient(
         for (page in 1..50) {
             val response = try {
                 fetchPage(page, pageSize)
-            } catch (error: Throwable) {
-                if (songs.isEmpty()) throw error
+            } catch (error: Exception) {
+                if (error is CancellationException || songs.isEmpty()) throw error
                 Log.w("SonaKugou", "$label page $page failed after ${songs.size} songs", error)
                 break
             }
@@ -2603,7 +2394,7 @@ class KugouDirectClient(
     }
 }
 
-private fun md5(value: String): String = md5(value.toByteArray(Charsets.UTF_8)).toHex()
+internal fun md5(value: String): String = md5(value.toByteArray(Charsets.UTF_8)).toHex()
 private fun md5(value: ByteArray): ByteArray = MessageDigest.getInstance("MD5").digest(value)
 private fun sha1(value: String): String = MessageDigest.getInstance("SHA-1")
     .digest(value.toByteArray(Charsets.UTF_8))

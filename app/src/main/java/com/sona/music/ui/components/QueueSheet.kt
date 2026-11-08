@@ -33,6 +33,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,7 +54,7 @@ fun QueueSheet(
     onDismiss: () -> Unit,
     dynamicQueue: Boolean = false,
 ) {
-    val currentIndex = songs.indexOfFirst { it.id == currentSong.id }.coerceAtLeast(0)
+    val currentIndex = songs.indexOfFirst { it.id == currentSong.id }
     Column {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
@@ -60,7 +63,7 @@ fun QueueSheet(
             Column(Modifier.weight(1f)) {
                 Text("播放列表", style = MaterialTheme.typography.titleLarge)
                 Text(
-                    "${songs.size} 首 · 当前第 ${currentIndex + 1} 首",
+                    if (songs.isEmpty()) "暂无歌曲" else if (currentIndex < 0) "${songs.size} 首" else "${songs.size} 首 · 当前第 ${currentIndex + 1} 首",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -73,9 +76,11 @@ fun QueueSheet(
         }
         HorizontalDivider()
         LazyColumn {
-            itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
-                var dragDistance by remember(song.id) { mutableFloatStateOf(0f) }
-                val active = song.id == currentSong.id
+            // Queue occurrences can share a song ID. Position keys avoid duplicate-key crashes;
+            // full occurrence-aware playback selection is managed separately from this list.
+            itemsIndexed(songs) { index, song ->
+                var dragDistance by remember(index, song.id) { mutableFloatStateOf(0f) }
+                val active = index == currentIndex
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -106,7 +111,12 @@ fun QueueSheet(
                     }
                     if (!dynamicQueue) Icon(
                         Icons.Rounded.DragHandle,
-                        modifier = Modifier.size(48.dp).pointerInput(song.id, index, songs.size) {
+                        modifier = Modifier.size(48.dp).semantics {
+                            customActions = buildList {
+                                if (index > 0) add(CustomAccessibilityAction("上移") { onMove(index, index - 1); true })
+                                if (index < songs.lastIndex) add(CustomAccessibilityAction("下移") { onMove(index, index + 1); true })
+                            }
+                        }.pointerInput(song.id, index, songs.size) {
                             detectDragGestures(onDragEnd = { dragDistance = 0f }, onDragCancel = { dragDistance = 0f }) { change, drag ->
                                 change.consume()
                                 dragDistance += drag.y

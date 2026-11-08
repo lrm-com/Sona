@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
+import com.sona.music.ui.theme.SonaUi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,6 +53,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -268,8 +270,11 @@ fun LazyListScope.SongListItems(
     showDuration: Boolean = true,
     highlightIndex: Int = -1,
     showAlbumSubtitle: Boolean = true,
+    cardStyle: Boolean = false,
 ) {
     items(songs.size, key = { "song-$it" }) { index ->
+        Box(if (cardStyle) Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp)
+            .clip(SonaUi.cardShape).background(MaterialTheme.colorScheme.surfaceContainerHigh) else Modifier) {
         HighlightSongRow(highlighted = index == highlightIndex) {
             SongRow(
                 song = songs[index],
@@ -280,6 +285,7 @@ fun LazyListScope.SongListItems(
                 onClick = { onClick(index) },
                 onMore = { onMore(songs[index]) },
             )
+        }
         }
     }
 }

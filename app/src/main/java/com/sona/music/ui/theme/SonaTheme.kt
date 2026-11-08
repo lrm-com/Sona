@@ -30,6 +30,8 @@ import com.sona.music.data.ThemeMode
 import com.sona.music.color.hct.Hct
 import com.sona.music.color.palettes.TonalPalette
 
+internal val LocalCoverThemeSeed = androidx.compose.runtime.staticCompositionLocalOf<Int?> { null }
+
 @Composable
 fun SonaTheme(settings: SonaSettings, coverSeedColor: Int? = null, artworkSystemBars: Boolean = false, content: @Composable () -> Unit) {
     val dark = isSonaDarkTheme(settings)
@@ -45,8 +47,10 @@ fun SonaTheme(settings: SonaSettings, coverSeedColor: Int? = null, artworkSystem
             else -> seedScheme(settings.seedTheme, dark)
         }
     }
-    val colors = remember(palette, dark, settings.amoledBackground) {
-        globalSurfaceScheme(palette, dark, settings.amoledBackground)
+    val colors = remember(palette, dark, settings.amoledBackground, settings.themeColorSource, coverSeedColor) {
+        if (settings.themeColorSource == ThemeColorSource.COVER && coverSeedColor != null)
+            coverSurfaceScheme(palette, coverSeedColor, dark, settings.amoledBackground)
+        else globalSurfaceScheme(palette, dark, settings.amoledBackground)
     }
     SideEffect {
         val window = (view.context as? Activity)?.window ?: return@SideEffect
@@ -60,6 +64,7 @@ fun SonaTheme(settings: SonaSettings, coverSeedColor: Int? = null, artworkSystem
     MaterialTheme(colorScheme = animateColorScheme(colors), typography = SonaTypography) {
         CompositionLocalProvider(
             LocalContentColor provides MaterialTheme.colorScheme.onBackground,
+            LocalCoverThemeSeed provides if (settings.themeColorSource == ThemeColorSource.COVER) coverSeedColor else null,
             content = content,
         )
     }
@@ -119,6 +124,22 @@ fun isSonaDarkTheme(settings: SonaSettings): Boolean = when (settings.themeMode)
  * left colourful cards on black in AMOLED, and saturated backgrounds in normal mode.
  * Artwork themes intentionally do not call this global-only function.
  */
+internal fun coverSurfaceScheme(palette: ColorScheme, seed: Int, dark: Boolean, amoled: Boolean): ColorScheme {
+    val base = globalSurfaceScheme(palette, dark, amoled)
+    if (dark && amoled) return base
+    val hct = Hct.fromInt(seed)
+    val surface = TonalPalette.fromHueAndChroma(hct.hue, hct.chroma.coerceAtMost(16.0))
+    fun tone(value: Int) = Color(surface.tone(value))
+    val canvas = tone(if (dark) 14 else 96)
+    return base.copy(
+        background = canvas, surface = canvas, surfaceTint = canvas,
+        surfaceDim = tone(if (dark) 12 else 88), surfaceBright = tone(if (dark) 28 else 98),
+        surfaceContainerLowest = tone(if (dark) 10 else 99), surfaceContainerLow = tone(if (dark) 17 else 97),
+        surfaceContainer = tone(if (dark) 20 else 94), surfaceContainerHigh = tone(if (dark) 23 else 92),
+        surfaceContainerHighest = tone(if (dark) 26 else 90), surfaceVariant = tone(if (dark) 26 else 90),
+    )
+}
+
 internal fun globalSurfaceScheme(palette: ColorScheme, dark: Boolean, amoled: Boolean): ColorScheme {
     val oled = dark && amoled
     val source = Hct.fromInt(palette.surface.toArgb())

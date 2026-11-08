@@ -29,7 +29,7 @@ import org.robolectric.annotation.Config
 class PlayerReturnLayoutTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun albumAndNestedArtistBackRestoreInfoTabScrollWithoutPlaybackCalls() {
+    @Test fun albumAndNestedArtistBackReturnToUnderlyingPageWithoutPlaybackCalls() {
         val song = Song("one", "返回状态测试", "测试歌手", "返回的专辑", "3:00", 0,
             albumId = 7, releaseDate = "2026", albumDescription = "专辑简介。".repeat(100))
         val stack = PageBackStack()
@@ -58,7 +58,7 @@ class PlayerReturnLayoutTest {
                             onClose = { sheet.hideImmediately() }, onQueue = {}, onCyclePlaybackMode = {},
                             onSelectAudioQuality = {}, onSelectAudioEffect = {}, onOpenArtist = {}, onOpenArtistName = {},
                             onOpenAlbum = {
-                                stack.push(PageEntry(OverlayScreen.ALBUM, seedSong = song, returnToPlayer = sheet.visible))
+                                stack.push(PageEntry(OverlayScreen.ALBUM, seedSong = song))
                                 sheet.hideImmediately()
                             },
                             onStartSleepTimer = { _, _ -> }, onCancelSleepTimer = {}, onOpenSongActions = {},
@@ -67,7 +67,7 @@ class PlayerReturnLayoutTest {
                         Column {
                             Text(stack.current.screen.name)
                             TextButton(onClick = { stack.push(PageEntry(OverlayScreen.ARTIST, seedSong = song)) }) { Text("nested artist") }
-                            TextButton(onClick = { if (stack.back()) sheet.open() }) { Text("back") }
+                            TextButton(onClick = { stack.back() }) { Text("back") }
                         }
                     }
                 }
@@ -81,21 +81,16 @@ class PlayerReturnLayoutTest {
         // Bring the real album action into the viewport before injecting a physical tap.
         // A fixed 80px scroll leaves this card off-screen on the small Robolectric display.
         val albumAction = compose.onNodeWithText(song.album).performScrollTo().assertIsDisplayed()
-        val albumBounds = albumAction.fetchSemanticsNode().boundsInRoot
-        var offset = 0
-        compose.runOnIdle { offset = ui.infoScroll.value; assertTrue(offset > 0) }
+        compose.runOnIdle { assertTrue(ui.infoScroll.value > 0) }
         albumAction.performClick()
         compose.onNodeWithText("ALBUM").assertIsDisplayed()
         compose.onNodeWithText("nested artist").performClick()
         compose.onNodeWithText("back").performClick()
         compose.runOnIdle { assertFalse(sheet.visible); assertEquals(OverlayScreen.ALBUM, stack.current.screen) }
         compose.onNodeWithText("back").performClick()
-        val returnedBounds = compose.onNodeWithText(song.album).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        assertEquals(albumBounds.top, returnedBounds.top, 1f)
+        compose.onNodeWithText("NONE").assertIsDisplayed()
         compose.runOnIdle {
-            assertTrue(sheet.visible)
-            assertEquals(0, ui.pager.currentPage)
-            assertEquals(offset, ui.infoScroll.value)
+            assertFalse(sheet.visible)
             assertSame(parent, stack.current)
             assertEquals("underlying filter", stack.current.filter)
             assertEquals(0, playbackCalls)

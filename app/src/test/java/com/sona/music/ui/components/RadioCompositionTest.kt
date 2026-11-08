@@ -41,6 +41,8 @@ class RadioCompositionTest {
         val stage = compose.onNodeWithTag("radio-stage").fetchSemanticsNode().boundsInRoot
         val current = compose.onNodeWithTag("radio-current-disc", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val candidate = compose.onNodeWithContentDescription("播放待播歌曲：曲目 1").fetchSemanticsNode().boundsInRoot
+        assertTrue("Phone radio should be compact: $panel", panel.height <= with(compose.density) { 216.dp.toPx() } + 1f)
+        assertEquals("Record stage should reach the screen edge", with(compose.density) { 360.dp.toPx() }, stage.right, 1f)
         assertEquals(stage.top, panel.top, 1f)
         assertEquals(stage.bottom, panel.bottom, 1f)
         assertEquals(panel.center.y, current.center.y, 1f)
@@ -59,6 +61,19 @@ class RadioCompositionTest {
         compose.waitForIdle()
         assertEquals(panel, compose.onNodeWithTag("radio-info-panel").fetchSemanticsNode().boundsInRoot)
         assertEquals(stage, compose.onNodeWithTag("radio-stage").fetchSemanticsNode().boundsInRoot)
+    }
+
+    @Test fun draggingToCandidateSelectsIt() {
+        var selected: String? = null
+        compose.setContent { MaterialTheme {
+            Box(Modifier.size(360.dp, 700.dp)) {
+                PersonalRadioCard(RadioState(accountId = 7, current = tracks[0], active = true,
+                    buffer = tracks.drop(1)), false, {}, {}, {}, { selected = it.key }, {}, {})
+            }
+        } }
+        compose.onNodeWithTag("radio-candidates").performTouchInput { swipeLeft() }
+        compose.waitUntil(5_000) { selected != null }
+        assertTrue(selected in tracks.drop(1).map { it.key })
     }
 
     @Test fun largeTypeKeepsControlsInsideTheSameHorizontalPanel() {

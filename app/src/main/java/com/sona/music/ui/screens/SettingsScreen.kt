@@ -1,6 +1,7 @@
 package com.sona.music.ui.screens
 
 import android.os.Build
+import com.sona.music.BuildConfig
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -58,6 +59,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,6 +71,7 @@ import com.sona.music.data.AudioQuality
 import com.sona.music.data.SonaSettings
 import com.sona.music.data.ThemeColorSource
 import com.sona.music.data.ThemeMode
+import com.sona.music.ui.theme.SonaUi
 import com.sona.music.ui.components.SectionHeader
 import com.sona.music.ui.components.SettingRow
 
@@ -80,6 +83,7 @@ fun SettingsScreen(
     availableAudioEffects: Set<String> = emptySet(),
     onUpdate: ((SonaSettings) -> SonaSettings) -> Unit,
     onOpenCache: () -> Unit,
+    onOpenAbout: () -> Unit,
     onBack: () -> Unit,
 ) {
     var showQualitySheet by remember { mutableStateOf(false) }
@@ -93,7 +97,7 @@ fun SettingsScreen(
     val activeColorSource = settings.themeColorSource.takeIf { it in colorSources } ?: ThemeColorSource.MANUAL
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding(),
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding().testTag("settings-list"),
         contentPadding = PaddingValues(bottom = 20.dp),
     ) {
         item {
@@ -135,19 +139,11 @@ fun SettingsScreen(
                             shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size),
                             icon = {},
                             label = {
-                                Icon(
-                                    when (mode) {
-                                        ThemeMode.SYSTEM -> Icons.Rounded.Android
-                                        ThemeMode.LIGHT -> Icons.Rounded.LightMode
-                                        ThemeMode.DARK -> Icons.Rounded.DarkMode
-                                    },
-                                    contentDescription = when (mode) {
-                                        ThemeMode.SYSTEM -> "跟随系统"
-                                        ThemeMode.LIGHT -> "浅色"
-                                        ThemeMode.DARK -> "深色"
-                                    },
-                                    modifier = Modifier.size(20.dp),
-                                )
+                                Text(when (mode) {
+                                    ThemeMode.SYSTEM -> "系统"
+                                    ThemeMode.LIGHT -> "浅色"
+                                    ThemeMode.DARK -> "深色"
+                                }, maxLines = 1)
                             },
                         )
                     }
@@ -302,8 +298,10 @@ fun SettingsScreen(
             SettingsCard {
                 SettingRow(
                     title = "Sona",
-                    subtitle = "0.1.0 · Compose / Material 3 / Media3",
+                    subtitle = "${BuildConfig.VERSION_NAME} · 版本、项目与组件信息",
                     leading = { Icon(Icons.Rounded.Info, contentDescription = null) },
+                    trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
+                    onClick = onOpenAbout,
                 )
             }
         }
@@ -361,7 +359,7 @@ fun SettingsScreen(
 private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = SonaUi.cardShape,
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Column(content = content)

@@ -200,7 +200,7 @@ private fun RecommendCover(kind: RecommendKind, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(Brush.linearGradient(colors)),
+            .background(colors.first()),
         contentAlignment = Alignment.Center,
     ) {
         when (kind) {

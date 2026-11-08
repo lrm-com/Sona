@@ -73,6 +73,28 @@ class VisualRefinementTest {
         compose.onNodeWithText("歌词 · 酷狗").assertIsDisplayed()
     }
 
+    @Test fun emptyQueueDoesNotClaimThereIsACurrentFirstSong() {
+        compose.setContent {
+            MaterialTheme {
+                QueueSheet(emptyList(), song, false, {}, onSelect = {}, onMove = { _, _ -> },
+                    onClear = {}, onDismiss = {})
+            }
+        }
+        compose.onNodeWithText("暂无歌曲").assertIsDisplayed()
+        compose.onNodeWithText("当前第 1 首", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun duplicateSongsInQueueDoNotUseDuplicateLazyListKeys() {
+        compose.setContent {
+            MaterialTheme {
+                QueueSheet(listOf(song, song.copy(title = "重复曲目")), song, false, {},
+                    onSelect = {}, onMove = { _, _ -> }, onClear = {}, onDismiss = {})
+            }
+        }
+        compose.onNodeWithText(song.title).assertIsDisplayed()
+        compose.onNodeWithText("重复曲目").assertIsDisplayed()
+    }
+
     @Test fun queueShuffleIsARealAccessibleToggle() {
         val shuffle = mutableStateOf(false)
         var calls = 0

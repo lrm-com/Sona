@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -75,6 +76,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.roundToInt
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalConfiguration
@@ -82,6 +87,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.invisibleToUser
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -130,6 +137,7 @@ import com.sona.music.ui.components.QueueSheet
 import com.sona.music.ui.components.SonaLinearProgressIndicator
 import com.sona.music.ui.components.SongActionSheet
 import com.sona.music.ui.components.SongPropertiesDialog
+import com.sona.music.ui.screens.AboutScreen
 import com.sona.music.ui.screens.AlbumView
 import com.sona.music.ui.screens.CacheScreen
 import com.sona.music.ui.screens.CollectionTab
@@ -193,6 +201,8 @@ fun SonaApp(
     var playerContainerHeightPx by remember { mutableFloatStateOf(screenHeightPx) }
     val playerSheet = rememberPlayerSheetState(playerContainerHeightPx, density.density)
     val playerUiState = rememberPlayerUiState()
+    var miniCoverBounds by remember { mutableStateOf<Rect?>(null) }
+    var playerCoverBounds by remember { mutableStateOf<Rect?>(null) }
     val seekState = remember { PlaybackSeekState() }
     var playbackResolveJob by remember { mutableStateOf<Job?>(null) }
     var playbackRequestGeneration by remember { mutableIntStateOf(0) }
@@ -281,15 +291,14 @@ fun SonaApp(
         recommend: RecommendKind? = null,
     ) {
         navForwards = true
-        val returnToPlayer = playerSheet.visible && !playerSheet.closing && currentSong != null
         if (playerSheet.visible) playerSheet.hideImmediately()
-        navigation.push(PageEntry(target, playlist, seedSong, recommend ?: RecommendKind.DAILY, returnToPlayer = returnToPlayer))
+        navigation.push(PageEntry(target, playlist, seedSong, recommend ?: RecommendKind.DAILY))
             ?.let { pageStateHolder.removeState(it.id) }
     }
 
     fun navigateBack() {
         navForwards = false
-        if (navigation.back() && currentSong != null) playerSheet.open()
+        navigation.back()
     }
 
     fun resetAccountPages(screen: OverlayScreen) {
@@ -913,10 +922,13 @@ fun SonaApp(
         ) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
             .onSizeChanged { playerContainerHeightPx = it.height.toFloat() }) {
-        val showMini = currentSong != null && overlay !in setOf(OverlayScreen.SETTINGS, OverlayScreen.CACHE, OverlayScreen.LOGIN)
+        val showMini = currentSong != null && overlay !in setOf(OverlayScreen.SETTINGS, OverlayScreen.ABOUT, OverlayScreen.CACHE, OverlayScreen.LOGIN)
+        val sharedCover = showMini && showPlayerSheet && playerUiState.pager.currentPage == 1 && !playerUiState.pager.isScrollInProgress &&
+            miniCoverBounds != null && playerCoverBounds != null
+        LaunchedEffect(showPlayerSheet) { if (!showPlayerSheet) playerCoverBounds = null }
         LaunchedEffect(showMini) { if (!showMini) bottomBarHeightPx.intValue = 0 }
         Scaffold(
-            modifier = if (showPlayerSheet) Modifier.clearAndSetSemantics { } else Modifier,
+            modifier = Modifier.semantics { if (showPlayerSheet) invisibleToUser() },
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
@@ -924,7 +936,11 @@ fun SonaApp(
                     currentSong?.let { song ->
                         MiniPlayer(song, isPlaying, shownPositionMs(), shownDurationMs,
                             ::openPlayer, ::beginPlayerDragOpen, ::dragPlayerSheet, ::settlePlayerDragOpen,
-                            ::togglePlayback, { showQueue = true }, controlsEnabled = !radioPlayback || !radioState.busy)
+                            ::togglePlayback, { showQueue = true }, controlsEnabled = !radioPlayback || !radioState.busy,
+                            coverModifier = Modifier.onGloballyPositioned { coordinates ->
+                                val pos = coordinates.positionInRoot()
+                                miniCoverBounds = Rect(pos.x, pos.y, pos.x + coordinates.size.width, pos.y + coordinates.size.height)
+                            }.graphicsLayer { alpha = if (sharedCover) 0f else 1f })
                     }
                 }
             },
@@ -932,7 +948,7 @@ fun SonaApp(
         CompositionLocalProvider(LocalPlaybackPadding provides padding) {
         AnimatedContent(
             targetState = page,
-            modifier = if (showPlayerSheet) Modifier.clearAndSetSemantics { } else Modifier,
+            modifier = Modifier.semantics { if (showPlayerSheet) invisibleToUser() },
             transitionSpec = {
                 val topLevel = initialState.screen in setOf(OverlayScreen.NONE, OverlayScreen.MINE) &&
                     targetState.screen in setOf(OverlayScreen.NONE, OverlayScreen.MINE)
@@ -1052,8 +1068,10 @@ fun SonaApp(
                     }
                 },
                 onOpenCache = { navigateTo(OverlayScreen.CACHE) },
+                onOpenAbout = { navigateTo(OverlayScreen.ABOUT) },
                 onBack = ::navigateBack,
             )
+            OverlayScreen.ABOUT -> AboutScreen(onBack = ::navigateBack)
             OverlayScreen.CACHE -> CacheScreen(
                 settings = settings,
                 onUpdate = settingsRepository::update,
@@ -1265,9 +1283,17 @@ fun SonaApp(
         if (showPlayerSheet) {
             val sheetSong = currentSong
             if (sheetSong != null) {
-                PlayerSheetOverlay(offsetPx = { playerSheet.offsetPx }) {
+                PlayerSheetOverlay(offsetPx = { playerSheet.offsetPx }, sheetAlpha = {
+                    if (!playerSheet.closing) 1f else
+                        ((1f - playerSheet.offsetPx / playerContainerHeightPx.coerceAtLeast(1f)) / 0.35f).coerceIn(0f, 1f)
+                }) {
                     PlayerScreen(
                         uiState = playerUiState,
+                        coverModifier = Modifier.onGloballyPositioned { coordinates ->
+                            val pos = coordinates.positionInRoot()
+                            val y = pos.y - playerSheet.offsetPx
+                            playerCoverBounds = Rect(pos.x, y, pos.x + coordinates.size.width, y + coordinates.size.height)
+                        }.graphicsLayer { alpha = if (sharedCover) 0f else 1f },
                         canSeek = canSeek,
                         song = sheetSong,
                         isPlaying = isPlaying,
@@ -1335,6 +1361,36 @@ fun SonaApp(
                 }
             } else {
                 LaunchedEffect(Unit) { playerSheet.hideImmediately() }
+            }
+        }
+        // During dismissal the full-screen shield is still mounted. Put a real mini player
+        // above it so a new touch can interrupt the close instead of being swallowed.
+        // Keep it mounted throughout a drag, even after closing becomes false.
+        if (showMini && (playerSheet.closing || playerSheet.openingDrag)) {
+            currentSong?.let { song ->
+                Box(Modifier.align(Alignment.BottomCenter).background(MaterialTheme.colorScheme.surfaceContainer)) {
+                    MiniPlayer(song, isPlaying, shownPositionMs(), shownDurationMs,
+                        ::openPlayer, ::beginPlayerDragOpen, ::dragPlayerSheet, ::settlePlayerDragOpen,
+                        ::togglePlayback, { showQueue = true }, controlsEnabled = !radioPlayback || !radioState.busy,
+                        coverModifier = Modifier.graphicsLayer { alpha = if (sharedCover) 0f else 1f })
+                }
+            }
+        }
+        if (sharedCover) {
+            val from = miniCoverBounds!!
+            val to = playerCoverBounds!!
+            currentSong?.let { song ->
+                AlbumArtwork(song.accent, Modifier.size(with(density) { to.width.toDp() }, with(density) { to.height.toDp() })
+                    .graphicsLayer {
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                        val progress = if (playerContainerHeightPx > 0f)
+                            (1f - playerSheet.offsetPx / playerContainerHeightPx).coerceIn(0f, 1f) else 0f
+                        fun mix(a: Float, b: Float) = a + (b - a) * progress
+                        translationX = mix(from.left, to.left)
+                        translationY = mix(from.top, to.top)
+                        scaleX = mix(from.width, to.width) / to.width.coerceAtLeast(1f)
+                        scaleY = mix(from.height, to.height) / to.height.coerceAtLeast(1f)
+                    }.testTag("shared-player-cover"), artworkUrl = song.artworkUrl)
             }
         }
         }
@@ -1527,233 +1583,8 @@ private fun PageModalTheme(playerSong: Song?, page: PageEntry, content: @Composa
     }
 }
 
-private fun sanitizeSongMetadata(song: Song): Song {
-    fun clean(value: String): String {
-        val extensions = listOf(".mp3", ".flac", ".wav", ".aac", ".m4a", ".ape")
-        return extensions.fold(value.trim()) { current, extension ->
-            if (current.endsWith(extension, ignoreCase = true)) current.dropLast(extension.length) else current
-        }.trim()
-    }
-    val cleanTitle = clean(song.title)
-    val parsed = listOf(" - ", "-").firstNotNullOfOrNull { marker ->
-        cleanTitle.split(marker, limit = 2).takeIf { it.size == 2 && it[0].isNotBlank() && it[1].isNotBlank() }
-    }
-    val artist = when {
-        song.artist != "Unknown artist" && song.artist.isNotBlank() -> clean(song.artist)
-        parsed != null -> clean(parsed[0])
-        else -> song.artist
-    }
-    val title = parsed?.let { clean(it[1]) } ?: cleanTitle
-    return song.copy(title = title, artist = artist)
-}
-
-private fun PlaybackMode.next(): PlaybackMode = when (this) {
-    PlaybackMode.SEQUENCE -> PlaybackMode.LIST_LOOP
-    PlaybackMode.LIST_LOOP -> PlaybackMode.SINGLE_LOOP
-    PlaybackMode.SINGLE_LOOP -> PlaybackMode.SHUFFLE
-    PlaybackMode.SHUFFLE -> PlaybackMode.SEQUENCE
-}
-
-private fun randomQueueIndex(size: Int, currentIndex: Int): Int {
-    if (size <= 1) return 0
-    var next = Random.nextInt(size)
-    if (next == currentIndex) next = (next + 1).mod(size)
-    return next
-}
-
-private val PlaylistSort.label: String
-    get() = when (this) {
-        PlaylistSort.ADDED_DATE -> "添加时间"
-        PlaylistSort.NAME -> "名称"
-        PlaylistSort.ARTIST -> "艺术家"
-        PlaylistSort.ALBUM -> "专辑"
-        PlaylistSort.DURATION -> "时长"
-    }
-
-private fun PlaylistSort.labelFor(direction: SortDirection): String =
-    "$label - ${if (direction == SortDirection.DESC) "倒序" else "正序"}"
-
-private fun parseDurationForSort(value: String): Long {
-    val parts = value.split(':').mapNotNull { it.toLongOrNull() }
-    return when (parts.size) {
-        2 -> parts[0] * 60 + parts[1]
-        3 -> parts[0] * 3600 + parts[1] * 60 + parts[2]
-        else -> 0L
-    }
-}
-
-private fun sortSongs(songs: List<Song>, sort: PlaylistSort, direction: SortDirection): List<Song> {
-    val ascending = when (sort) {
-        PlaylistSort.ADDED_DATE -> if (songs.none { it.addedAt > 0 }) songs.asReversed() else songs.sortedBy { it.addedAt }
-        PlaylistSort.NAME -> songs.sortedBy { it.title.lowercase() }
-        PlaylistSort.ARTIST -> songs.sortedBy { it.artist.lowercase() }
-        PlaylistSort.ALBUM -> songs.sortedBy { it.album.lowercase() }
-        PlaylistSort.DURATION -> songs.sortedBy { parseDurationForSort(it.duration) }
-    }
-    return if (direction == SortDirection.ASC) ascending else ascending.asReversed()
-}
-
-/** 详情页列表内搜索：匹配标题 / 歌手 / 专辑。 */
-private fun filterByQuery(songs: List<Song>, query: String): List<Song> {
-    val clean = query.trim()
-    if (clean.isEmpty()) return songs
-    return songs.filter { song ->
-        song.title.contains(clean, true) ||
-            song.artist.contains(clean, true) ||
-            song.album.contains(clean, true)
-    }
-}
-
-private fun splitArtistNames(value: String): List<String> =
-    value
-        .split(" / ", "/", "、", "，", ",", "&", " feat. ", " ft. ")
-        .map { it.trim() }
-        .filter { it.isNotBlank() }
-        .distinct()
-        .ifEmpty { listOf(value.ifBlank { "未知歌手" }) }
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun PlaylistSortSheet(
-    selected: PlaylistSort,
-    direction: SortDirection,
-    onApply: (PlaylistSort, SortDirection) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var pendingSort by rememberSaveable { mutableStateOf(selected.name) }
-    var pendingDirection by rememberSaveable { mutableStateOf(direction.name) }
-    val currentSort = PlaylistSort.valueOf(pendingSort)
-    val currentDirection = SortDirection.valueOf(pendingDirection)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Text("排序", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 4.dp))
-        PlaylistSort.entries.forEach { sort ->
-            Row(
-                modifier = Modifier.fillMaxWidth().clickable { pendingSort = sort.name }.padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(selected = currentSort == sort, onClick = { pendingSort = sort.name })
-                Text(sort.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 12.dp))
-            }
-        }
-        Text(
-            "顺序",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier.padding(top = 12.dp),
-        )
-        SingleChoiceSegmentedButtonRow(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        ) {
-            SortDirection.entries.forEachIndexed { index, item ->
-                SegmentedButton(
-                    selected = currentDirection == item,
-                    onClick = { pendingDirection = item.name },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = SortDirection.entries.size),
-                ) {
-                    Text(if (item == SortDirection.ASC) "正序" else "倒序")
-                }
-            }
-        }
-        Text(
-            "默认按添加时间倒序排列，最新在前。",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            TextButton(onClick = onDismiss) { Text("取消") }
-            TextButton(onClick = { onApply(currentSort, currentDirection) }) { Text("确定") }
-        }
-    }
-}
-
 @Composable
 private fun PlaybackInset(content: @Composable () -> Unit) {
     val padding = LocalPlaybackPadding.current
     Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) { content() }
-}
-
-@Composable
-private fun MiniPlayer(
-    song: Song,
-    isPlaying: Boolean,
-    positionMs: Long,
-    durationMs: Long,
-    onOpen: () -> Unit,
-    onBeginOpenDrag: () -> Unit,
-    onDragOpen: (Float) -> Unit,
-    onEndOpenDrag: (Float) -> Unit,
-    onToggle: () -> Unit,
-    onQueue: () -> Unit,
-    controlsEnabled: Boolean = true,
-) {
-    var dragStarted by remember { mutableStateOf(false) }
-    Surface(
-        modifier = Modifier.navigationBarsPadding().testTag("mini-player"),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 3.dp,
-    ) {
-        Column {
-            MiniPlaybackProgress(
-                progress = if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f,
-                playing = isPlaying,
-                wavy = LocalWavyProgress.current,
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                .clickable(onClick = onOpen)
-                .draggable(
-                    state = rememberDraggableState { amount ->
-                        if (!dragStarted && amount < 0f) {
-                            dragStarted = true
-                            onBeginOpenDrag()
-                        }
-                        if (dragStarted) onDragOpen(amount)
-                    },
-                    orientation = Orientation.Vertical,
-                    onDragStarted = { dragStarted = false },
-                    onDragStopped = { velocity ->
-                        if (dragStarted) onEndOpenDrag(velocity)
-                        dragStarted = false
-                    },
-                )
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-            AlbumArtwork(song.accent, Modifier.size(46.dp), artworkUrl = song.artworkUrl)
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    song.artist,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            IconButton(onClick = onToggle, enabled = controlsEnabled) {
-                AnimatedContent(
-                    targetState = isPlaying,
-                    transitionSpec = {
-                        (fadeIn(tween(140)) + scaleIn(tween(180), initialScale = 0.72f)) togetherWith
-                            (fadeOut(tween(100)) + scaleOut(tween(140), targetScale = 0.72f))
-                    },
-                    label = "miniPlayerToggle",
-                ) { playing ->
-                    Icon(
-                        if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (playing) "Pause" else "Play",
-                    )
-                }
-            }
-            IconButton(onClick = onQueue) {
-                Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = "Queue")
-            }
-            }
-        }
-    }
 }

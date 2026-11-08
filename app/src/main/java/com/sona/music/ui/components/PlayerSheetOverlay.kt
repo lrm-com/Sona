@@ -15,13 +15,13 @@ import androidx.compose.ui.semantics.semantics
  * Kept separate from navigation so device tests exercise the same overlay as SonaApp.
  */
 @Composable
-internal fun PlayerSheetOverlay(offsetPx: () -> Float, content: @Composable () -> Unit) {
+internal fun PlayerSheetOverlay(offsetPx: () -> Float, sheetAlpha: () -> Float = { 1f }, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize().pointerInput(Unit) {
         awaitPointerEventScope { while (true) awaitPointerEvent() }
     }) {
         Box(
             Modifier.fillMaxSize()
-                .graphicsLayer { translationY = offsetPx() }
+                .graphicsLayer { translationY = offsetPx(); alpha = sheetAlpha() }
                 .semantics { paneTitle = "正在播放" },
         ) { content() }
     }

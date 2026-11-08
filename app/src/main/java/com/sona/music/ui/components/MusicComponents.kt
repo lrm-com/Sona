@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -56,9 +57,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
+import com.sona.music.ui.theme.SonaUi
 import com.sona.music.model.Playlist
 import com.sona.music.model.PlaylistKind
 import com.sona.music.model.Song
+
+internal val AlbumArtworkShape = SonaUi.artworkShape
 
 @Composable
 fun AlbumArtwork(
@@ -66,13 +70,13 @@ fun AlbumArtwork(
     modifier: Modifier = Modifier,
     iconScale: Float = 0.42f,
     artworkUrl: String? = null,
-    // 传 false 时不裁圆角，交给外层形状（如播放页 Surface 的 28dp）统一裁，
+    // 传 false 时不裁圆角，交给外层形状统一裁，
     // 避免两层 clip 叠出锯齿/错位。
     clipCorners: Boolean = true,
 ) {
     Box(
         modifier = modifier
-            .then(if (clipCorners) Modifier.clip(RoundedCornerShape(percent = 12)) else Modifier)
+            .then(if (clipCorners) Modifier.clip(AlbumArtworkShape) else Modifier)
             .background(Color(accent)),
         contentAlignment = Alignment.Center,
     ) {
@@ -122,7 +126,7 @@ fun PlaylistArtwork(playlist: Playlist, modifier: Modifier = Modifier) {
     }
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(percent = 12))
+            .clip(AlbumArtworkShape)
             .background(background),
         contentAlignment = Alignment.Center,
     ) {
@@ -212,7 +216,7 @@ fun ImmersiveCoverHeader(
             1f to Color.Transparent,
         )))
         Column(
-            modifier = Modifier.fillMaxWidth().align(Alignment.BottomStart)
+            modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter)
                 .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
                 .graphicsLayer {
                     alpha = 1f - outRatio
@@ -220,6 +224,7 @@ fun ImmersiveCoverHeader(
                     scaleY = 1f - 0.08f * outRatio
                 },
             verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
             content = content,
         )
     }
@@ -230,7 +235,7 @@ fun SectionHeader(title: String, action: String? = null, onAction: (() -> Unit)?
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = SonaUi.pageGutter, vertical = SonaUi.sectionGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
@@ -292,7 +297,7 @@ fun SongRow(
             )
             Spacer(Modifier.height(3.dp))
             Text(
-                if (showAlbumColumn || !showAlbumSubtitle) song.artist else "${song.artist} · ${song.album}",
+                if (showAlbumColumn || !showAlbumSubtitle || song.album.isBlank()) song.artist else "${song.artist} · ${song.album}",
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyMedium,
@@ -379,20 +384,10 @@ fun PlaylistTile(playlist: Playlist, onClick: () -> Unit, modifier: Modifier = M
         Box {
             AlbumArtwork(
                 playlist.accent,
-                Modifier.fillMaxWidth().height(148.dp),
+                Modifier.fillMaxWidth().aspectRatio(1f),
                 artworkUrl = playlist.artworkUrl,
             )
-            Surface(
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
-                shape = CircleShape,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
-            ) {
-                Icon(
-                    Icons.Rounded.PlayArrow,
-                    contentDescription = "播放歌单",
-                    modifier = Modifier.padding(8.dp).size(20.dp),
-                )
-            }
+
         }
         Text(
             playlist.title,

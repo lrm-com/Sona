@@ -8,11 +8,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import com.sona.music.ui.theme.SonaTypography
+import com.sona.music.ui.theme.LocalCoverThemeSeed
 import com.sona.music.ui.theme.m3ColorScheme
+import com.sona.music.color.hct.Hct
 
 /** Shared by the player backdrop and its queue/actions/properties dialogs. No global settings. */
-internal fun playerArtworkColorScheme(background: Color): ColorScheme =
-    m3ColorScheme(background, dark = true).copy(
+internal fun playerArtworkColorScheme(background: Color, seed: Color = background): ColorScheme =
+    m3ColorScheme(seed, dark = true).copy(
         background = background,
         surface = background,
         onBackground = Color.White,
@@ -24,7 +26,15 @@ internal fun playerArtworkColorScheme(background: Color): ColorScheme =
 internal fun PlayerArtworkTheme(artworkUrl: String?, content: @Composable () -> Unit) {
     DetailArtworkTheme(artworkUrl) {
         val artwork = LocalDetailArtwork.current
-        val colors = remember(artwork.background) { playerArtworkColorScheme(artwork.background) }
+        val globalSeed = LocalCoverThemeSeed.current
+        val colors = remember(artwork.background, artwork.seedColor, globalSeed) {
+            val seed = globalSeed ?: artwork.seedColor
+            val background = if (seed == null) artwork.background else {
+                val hct = Hct.fromInt(seed)
+                Color(Hct.from(hct.hue, hct.chroma.coerceAtMost(32.0), 26.0).toInt())
+            }
+            playerArtworkColorScheme(background, seed?.let { Color(it) } ?: background)
+        }
         MaterialTheme(colorScheme = colors, typography = SonaTypography) {
             CompositionLocalProvider(LocalContentColor provides Color.White, content = content)
         }

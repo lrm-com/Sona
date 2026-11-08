@@ -48,6 +48,58 @@ class CompactDetailLayoutTest {
         compose.onNodeWithTag("detail-search-input").assertTextContains("保留关键词")
     }
 
+    @Test fun artistIntroductionIsSharedAboveBothTabs() {
+        val tab = mutableStateOf(CollectionTab.SONGS)
+        compose.setContent {
+            MaterialTheme { Box(Modifier.size(360.dp, 700.dp)) {
+                SongCollectionScreen(SongCollectionKind.ARTIST, songs.first(), songs, false, null,
+                    tab = tab.value, onTabChange = { tab.value = it }, artistIntro = "艺术家介绍内容",
+                    onBack = {}, onPlaySong = {}, onMoreSong = {}, onPlayAll = {})
+            } }
+        }
+        val intro = compose.onNodeWithText("艺术家简介").assertExists().fetchSemanticsNode().boundsInRoot
+        val tabs = compose.onNodeWithText("歌曲").fetchSemanticsNode().boundsInRoot
+        assertTrue("Artist introduction should precede the tabs", intro.bottom <= tabs.top)
+        compose.runOnIdle { tab.value = CollectionTab.ALBUMS }
+        compose.onNodeWithText("艺术家简介").assertExists()
+        val albumIntro = compose.onNodeWithText("艺术家简介").fetchSemanticsNode().boundsInRoot
+        assertEquals(intro, albumIntro)
+    }
+
+    @Test fun artistAlbumGridUsesTwoColumnsOnPhone() {
+        val albums = (0..1).map { songs[it].copy(title = "专辑封面 $it") }
+        compose.setContent {
+            MaterialTheme { Box(Modifier.size(360.dp, 700.dp)) {
+                SongCollectionScreen(SongCollectionKind.ARTIST, songs.first(), songs, false, null,
+                    tab = CollectionTab.ALBUMS, albums = albums,
+                    onBack = {}, onPlaySong = {}, onMoreSong = {}, onPlayAll = {})
+            } }
+        }
+        val first = compose.onNodeWithText("专辑封面 0").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val second = compose.onNodeWithText("专辑封面 1").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertEquals(first.top, second.top, 2f)
+        assertTrue(second.left > first.left)
+        assertEquals(1, albumGridColumnCount(240f))
+        assertEquals(2, albumGridColumnCount(320f))
+        assertTrue(albumGridColumnCount(800f) > 2)
+    }
+
+    @Test fun expandedBiographyIsMeasuredAtItsFullHeight() {
+        val intro = (1..80).joinToString("\n") { "第 $it 段艺术家完整介绍内容。" }
+        compose.setContent {
+            MaterialTheme { Box(Modifier.size(360.dp, 700.dp)) {
+                SongCollectionScreen(SongCollectionKind.ARTIST, songs.first(), songs, false, null,
+                    artistIntro = intro, onBack = {}, onPlaySong = {}, onMoreSong = {}, onPlayAll = {})
+            } }
+        }
+        compose.onNodeWithText("展开").performClick()
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        compose.onNodeWithText(intro).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertTrue(layouts.isNotEmpty())
+        assertFalse("Expanded biography must not be height-ellipsized", layouts.single().hasVisualOverflow)
+        assertTrue("All lines must be laid out", layouts.single().lineCount >= 80)
+    }
+
     @Test fun playlistCollectionUpdatesInPlaceAndIsAvailableFromTheCollapsedMenu() {
         val collected = mutableStateOf(false)
         var writes = 0

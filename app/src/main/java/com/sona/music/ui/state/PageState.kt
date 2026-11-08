@@ -15,7 +15,7 @@ import com.sona.music.ui.screens.RecommendKind
 import com.sona.music.ui.screens.SearchCategory
 import java.util.concurrent.atomic.AtomicLong
 
-internal enum class OverlayScreen { NONE, MINE, SETTINGS, CACHE, LOGIN, PLAYLIST, SEARCH, ARTIST, ALBUM, HISTORY, RECOMMEND }
+internal enum class OverlayScreen { NONE, MINE, SETTINGS, ABOUT, CACHE, LOGIN, PLAYLIST, SEARCH, ARTIST, ALBUM, HISTORY, RECOMMEND }
 internal enum class PlaylistSort { ADDED_DATE, NAME, ARTIST, ALBUM, DURATION }
 internal enum class SortDirection { ASC, DESC }
 
@@ -25,8 +25,6 @@ internal class PageEntry(
     val playlist: Playlist? = null,
     val seedSong: Song? = null,
     val recommendKind: RecommendKind = RecommendKind.DAILY,
-    // Only the first destination opened from the sheet owns this return marker.
-    val returnToPlayer: Boolean = false,
 ) {
     val id = nextId.incrementAndGet()
     val songs = RetainedLoad<List<Song>>()
@@ -95,15 +93,12 @@ internal class PageBackStack {
         return evicted
     }
 
-    /** Whether popping this destination should reveal the retained full player. */
-    fun back(): Boolean {
+    fun back() {
         if (history.isEmpty()) {
             current = root
-            return false
+            return
         }
-        val restorePlayer = current.returnToPlayer
         current = history.removeAt(history.lastIndex)
-        return restorePlayer
     }
 
     /** Drop all account-bound data, including pending request tokens and the home return entry. */
