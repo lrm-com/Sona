@@ -12,15 +12,19 @@ Material 3, and Media3.
 - Cache management: storage usage, adjustable 256 MB to 4 GB limit, clear action
 - Player: swipe left for song details, center now-playing, swipe right for lyrics
 - Queue bottom sheet and MediaSessionService foundation
+- Timed lyric display in notifications, Bluetooth media metadata, and a draggable floating overlay toggled from the playback notification (requires Android overlay access)
+- External playlist-link import through KuGou cloud import tasks
 - EchoMusic-compatible KuGou route contract and daily VIP coordinator
+
+External playlist imports use the KuGou `assetservice/import` asynchronous task flow reviewed against EchoMusic and its pinned KuGouMusicApi adapter. Bluetooth lyric presentation depends on the receiving head unit/device.
 
 The app uses `KugouDirectClient` for native signed requests. UI/network regression
 fixtures are offline or intercepted; a passing fixture is not live-account validation.
 `EchoCompatibleKugouGateway` remains an optional adapter to a self-hosted compatible service.
 
-See [state and player architecture](docs/state-theme-and-player.md) and
-[the earlier UX refinements](docs/refinement-followup.md), and
-[Radio, batch actions and lyric correctness](docs/radio-and-library.md).
+See [state and player architecture](docs/state-theme-and-player.md),
+[Radio, batch actions and lyric correctness](docs/radio-and-library.md), and
+[lyrics on media surfaces and playlist-link import](docs/lyrics-and-playlist-import.md).
 
 ## EchoMusic API reference
 

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.automirrored.rounded.Logout
@@ -78,6 +79,7 @@ fun MineScreen(
     onOpenHistory: () -> Unit,
     onOpenPlaylist: (Playlist) -> Unit,
     onRefresh: (() -> Unit)? = null,
+    onImportPlaylist: (() -> Unit)? = null,
 ) {
     var selectedPlaylistTab by rememberSaveable { mutableIntStateOf(0) }
     val specialPlaylists = playlists.filter {
@@ -103,6 +105,9 @@ fun MineScreen(
                     }
                 },
                 actions = {
+                    if (loggedIn && onImportPlaylist != null) androidx.compose.material3.IconButton(onClick = onImportPlaylist) {
+                        Icon(Icons.Rounded.PlaylistAdd, contentDescription = "导入歌单链接")
+                    }
                     if (loggedIn && onRefresh != null) androidx.compose.material3.IconButton(onClick = onRefresh, enabled = !isLoading) {
                         Icon(Icons.Rounded.Refresh, "刷新个人资料")
                     }

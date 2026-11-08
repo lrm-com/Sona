@@ -15,6 +15,9 @@ class EchoKugouContractTest {
         assertEquals("/playlist/detail", EchoKugouContract.PLAYLIST_DETAIL)
         assertEquals("/playlist/track/all", EchoKugouContract.PLAYLIST_TRACKS)
         assertEquals("/playlist/track/all/new", EchoKugouContract.PLAYLIST_TRACKS_NEW)
+        assertEquals("/assetservice/import/v1/add_task", EchoKugouContract.PLAYLIST_IMPORT_ADD)
+        assertEquals("/assetservice/import/v1/query_task_status", EchoKugouContract.PLAYLIST_IMPORT_STATUS)
+        assertEquals("/pubsongs/v1/query_task", EchoKugouContract.PLAYLIST_IMPORT_RESULT)
         assertEquals("/album/detail", EchoKugouContract.ALBUM_DETAIL)
         assertEquals("/album/songs", EchoKugouContract.ALBUM_SONGS)
     }

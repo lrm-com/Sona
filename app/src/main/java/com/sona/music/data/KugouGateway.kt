@@ -1335,6 +1335,91 @@ class KugouDirectClient(
     private fun playlistTrackQueryId(playlist: com.sona.music.model.Playlist): String =
         playlist.listCreateGid.ifBlank { playlist.listId.ifBlank { playlist.id } }
 
+    /** Submit and monitor EchoMusic's KuGou cloud playlist-import task. */
+    suspend fun importPlaylistLink(
+        link: String,
+        onProgress: (KugouPlaylistImportTask) -> Unit = {},
+    ): KugouPlaylistImportTask = withContext(Dispatchers.IO) {
+        val uri = runCatching { android.net.Uri.parse(link.trim()) }.getOrNull()
+            ?: error("请输入有效的歌单链接")
+        require(link.trim().length in 1..4096 && uri.scheme in setOf("http", "https") &&
+            !uri.host.isNullOrBlank() && uri.encodedAuthority?.contains('@') != true) { "请输入有效的 http 或 https 歌单链接" }
+        val session = sessionRepository.session() ?: error("请先登录酷狗账号")
+        fun post(path: String, body: JSONObject): JSONObject {
+            val now = System.currentTimeMillis() / 1000L
+            return request(
+            baseUrl = "https://gateway.kugou.com",
+            path = path,
+            customParams = emptyMap(),
+            signType = SignType.ANDROID,
+            method = "POST",
+            body = body.toString(),
+            headers = mapOf("Content-Type" to "application/json;charset=utf-8"),
+            clienttime = now,
+            sessionSnapshot = session,
+            )
+        }
+        val create = post(
+            EchoKugouContract.PLAYLIST_IMPORT_ADD,
+            JSONObject().put("userid", session.userId).put("token", session.token)
+                .put("source", 3).put("task_type", 0).put("url", link.trim()),
+        )
+        val taskRoot = create.optJSONObject("data") ?: create.optJSONObject("info") ?: create
+        val taskId = firstString(taskRoot, "id", "task_id", "taskid")
+        check(taskId.isNotBlank()) { "酷狗没有返回导入任务编号" }
+        val numericTaskId = taskId.toLongOrNull()?.takeIf { it > 0L }
+            ?: error("酷狗返回了无效的导入任务编号")
+        val started = mapImportTask(taskRoot, taskId)
+        onProgress(started)
+        var latest = started
+        repeat(240) {
+            if (latest.status == 3) {
+                if (latest.playlistId.isBlank()) return@withContext latest
+                val resultRoot = post(
+                    EchoKugouContract.PLAYLIST_IMPORT_RESULT,
+                    JSONObject().put("userid", session.userId).put("token", session.token)
+                        .put("listid", latest.playlistId).put("page", 1).put("pagesize", 1)
+                        .put("show_missed", 1),
+                )
+                val result = resultRoot.optJSONObject("data") ?: resultRoot.optJSONObject("info") ?: resultRoot
+                val enriched = latest.copy(
+                    name = firstString(result, "name", "list_name").ifBlank { latest.name },
+                    totalSongs = firstLong(result, "songs_num", "total", "song_count").toInt().takeIf { it > 0 } ?: latest.totalSongs,
+                    importedSongs = firstLong(result, "imported_num", "matched_num", "success_num").toInt().takeIf { it > 0 } ?: latest.importedSongs,
+                    missedSongs = firstLong(result, "missed_num", "unmatched_num").toInt().takeIf { it > 0 } ?: latest.missedSongs,
+                )
+                onProgress(enriched)
+                return@withContext enriched
+            }
+            if (latest.status >= 10) error(latest.message.ifBlank { "酷狗云端导入失败（状态 ${latest.status}）" })
+            kotlinx.coroutines.delay(1500)
+            val statusRoot = post(
+                EchoKugouContract.PLAYLIST_IMPORT_STATUS,
+                JSONObject().put("userid", session.userId).put("token", session.token)
+                    .put("ids", org.json.JSONArray().put(numericTaskId)),
+            )
+            val taskObject = statusRoot.optJSONArray("data")?.optJSONObject(0)
+                ?: statusRoot.optJSONObject("data")?.optJSONArray("list")?.optJSONObject(0)
+                ?: statusRoot.optJSONObject("data")
+                ?: statusRoot.optJSONArray("list")?.optJSONObject(0)
+                ?: statusRoot
+            latest = mapImportTask(taskObject, taskId)
+            onProgress(latest)
+        }
+        error("歌单导入等待超时；云端任务可能仍在继续")
+    }
+
+    private fun mapImportTask(value: JSONObject, fallbackId: String): KugouPlaylistImportTask = KugouPlaylistImportTask(
+        id = firstString(value, "id", "task_id", "taskid").ifBlank { fallbackId },
+        status = firstLong(value, "status").toInt(),
+        name = firstString(value, "name", "list_name"),
+        playlistId = firstString(value, "listid", "list_id"),
+        totalSongs = firstLong(value, "songs_num", "total", "song_count").toInt(),
+        importedSongs = firstLong(value, "imported_num", "matched_num", "success_num").toInt(),
+        missedSongs = firstLong(value, "missed_num", "unmatched_num").toInt(),
+        message = firstString(value, "msg", "message", "error_msg"),
+    )
+
     suspend fun loadLyrics(song: com.sona.music.model.Song): List<com.sona.music.model.LyricLine> =
         withContext(Dispatchers.IO) {
             val durationMs = durationSeconds(song.duration) * 1000L

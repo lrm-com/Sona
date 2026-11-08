@@ -147,6 +147,7 @@ import com.sona.music.ui.screens.LoginScreen
 import com.sona.music.ui.screens.MineScreen
 import com.sona.music.ui.screens.PlayerScreen
 import com.sona.music.ui.screens.PlaylistDetailScreen
+import com.sona.music.ui.screens.PlaylistLinkImportDialog
 import com.sona.music.ui.screens.RecommendKind
 import com.sona.music.ui.screens.RecommendScreen
 import com.sona.music.ui.screens.SearchCategory
@@ -258,6 +259,7 @@ fun SonaApp(
     var addPlaylistLoading by remember { mutableStateOf(false) }
     var addPlaylistPendingId by remember { mutableStateOf<String?>(null) }
     var showAuthExpiredDialog by rememberSaveable { mutableStateOf(false) }
+    var showPlaylistImportDialog by rememberSaveable { mutableStateOf(false) }
     var propertiesSong by remember { mutableStateOf<Song?>(null) }
     var artistChoiceSong by remember { mutableStateOf<Song?>(null) }
     var lyrics by remember { mutableStateOf(emptyList<LyricLine>()) }
@@ -491,8 +493,12 @@ fun SonaApp(
         lyricsLoading = true
         lyricsError = null
         lyrics = emptyList()
+        SonaPlaybackService.publishLyrics(song.id, emptyList())
         cancellableResult { kugouClient.loadLyrics(song) }
-            .onSuccess { lyrics = it }
+            .onSuccess { lines ->
+                lyrics = lines
+                SonaPlaybackService.publishLyrics(song.id, lines)
+            }
             .onFailure { lyricsError = it.message ?: "Lyrics load failed" }
         lyricsLoading = false
     }
@@ -1034,6 +1040,7 @@ fun SonaApp(
                     onBack = ::navigateBack,
                     onSettings = { navigateTo(OverlayScreen.SETTINGS) },
                     onRefresh = { userLibraryReloadKey++ },
+                    onImportPlaylist = { showPlaylistImportDialog = true },
                     onOpenHistory = {
                         navigateTo(OverlayScreen.HISTORY)
                     },
@@ -1411,7 +1418,7 @@ fun SonaApp(
         }
 
         val hasModal = showQueue || actionTarget != null || propertiesSong != null || addPlaylistSongs != null ||
-            showAuthExpiredDialog || artistChoiceSong != null || showPlaylistSort || collectionToRemove != null
+            showAuthExpiredDialog || artistChoiceSong != null || showPlaylistSort || collectionToRemove != null || showPlaylistImportDialog
         if (hasModal) PageModalTheme(currentSong.takeIf { showPlayerSheet }, page) {
             collectionToRemove?.let { target ->
                 AlertDialog(
@@ -1516,6 +1523,14 @@ fun SonaApp(
                         onAdd = { addSongsToPlaylist(songs, it) }, onLogin = ::goToLoginAfterExpiry,
                         onDismiss = ::dismissBatch, onStop = { batchStopRequested = true })
                 }
+            }
+
+            if (showPlaylistImportDialog) {
+                PlaylistLinkImportDialog(
+                    client = kugouClient,
+                    onDismiss = { showPlaylistImportDialog = false },
+                    onImported = { userLibraryReloadKey++ },
+                )
             }
 
             if (showAuthExpiredDialog) {

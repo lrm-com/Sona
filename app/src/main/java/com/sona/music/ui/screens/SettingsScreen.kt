@@ -27,6 +27,8 @@ import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
@@ -288,6 +290,34 @@ fun SettingsScreen(
                         Switch(
                             checked = settings.autoClaimVip,
                             onCheckedChange = { enabled -> onUpdate { it.copy(autoClaimVip = enabled) } },
+                        )
+                    },
+                )
+            }
+        }
+        item { SectionHeader("歌词与媒体显示") }
+        item {
+            SettingsCard {
+                SettingRow(
+                    title = "通知栏歌词",
+                    subtitle = "标题显示当前歌词，副行显示艺术家 · 歌曲标题",
+                    leading = { Icon(Icons.Rounded.MusicNote, contentDescription = null) },
+                    trailing = {
+                        Switch(
+                            checked = settings.showNotificationLyrics,
+                            onCheckedChange = { enabled -> onUpdate { it.copy(showNotificationLyrics = enabled) } },
+                        )
+                    },
+                )
+                SettingsCardDivider()
+                SettingRow(
+                    title = "蓝牙歌词",
+                    subtitle = "通过媒体信息发送当前歌词；车机显示效果因设备而异",
+                    leading = { Icon(Icons.Rounded.Bluetooth, contentDescription = null) },
+                    trailing = {
+                        Switch(
+                            checked = settings.showBluetoothLyrics,
+                            onCheckedChange = { enabled -> onUpdate { it.copy(showBluetoothLyrics = enabled) } },
                         )
                     },
                 )

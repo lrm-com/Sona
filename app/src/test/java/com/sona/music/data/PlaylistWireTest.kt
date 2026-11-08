@@ -55,4 +55,38 @@ class PlaylistWireTest {
         assertTrue(runCatching { client.collectPlaylist(target, 7) }.isFailure)
         assertEquals(2, requests.size)
     }
+    @Test fun importsPlaylistLinksThroughEchoKugouAsyncTaskRoutes() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val session = SessionRepository(context, context.getSharedPreferences("test_import_secrets", Context.MODE_PRIVATE))
+            .also { it.saveSession(KugouSession("fixture-import-token", 17)) }
+        val requests = mutableListOf<Request>()
+        val payloads = ArrayDeque(listOf(
+            "{\"data\":{\"id\":314,\"status\":0}}",
+            "{\"data\":[{\"id\":314,\"status\":3,\"name\":\"导入歌单\",\"listid\":987,\"songs_num\":3,\"imported_num\":2,\"missed_num\":1}]}",
+            "{\"data\":{\"listid\":\"987\",\"songs_num\":3,\"imported_num\":2,\"missed_num\":1}}",
+        ))
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            requests += chain.request()
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("fixture")
+                .body(payloads.removeFirst().toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        val client = KugouDirectClient(session, http)
+        val task = client.importPlaylistLink("https://music.example/playlist/abc")
+        assertEquals("314", task.id)
+        assertEquals("987", task.playlistId)
+        assertEquals(2, task.importedSongs)
+        assertEquals(1, task.missedSongs)
+        assertEquals(listOf(
+            "/assetservice/import/v1/add_task",
+            "/assetservice/import/v1/query_task_status",
+            "/pubsongs/v1/query_task",
+        ), requests.map { it.url.encodedPath })
+        assertTrue(requests.all { it.method == "POST" })
+        val createBody = Buffer().apply { requests.first().body!!.writeTo(this) }.readUtf8()
+        assertTrue(createBody.contains("\"task_type\":0"))
+        assertTrue(createBody.contains("https://music.example/playlist/abc"))
+        assertTrue(runCatching { client.importPlaylistLink("file:///private/song") }.isFailure)
+        assertEquals(3, requests.size)
+    }
+
 }

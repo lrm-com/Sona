@@ -20,12 +20,28 @@ class SettingsPersistenceTest {
         val repository = SettingsRepository(context)
         assertFalse(repository.settings.value.amoledBackground)
         assertFalse(repository.settings.value.keepScreenOn)
-        repository.update { it.copy(amoledBackground = true, keepScreenOn = true, lyricFontSize = 34, lyricCentered = true) }
+        assertFalse(repository.settings.value.showNotificationLyrics)
+        assertFalse(repository.settings.value.showBluetoothLyrics)
+        assertFalse(repository.settings.value.floatingLyricsEnabled)
+        repository.update {
+            it.copy(
+                amoledBackground = true,
+                keepScreenOn = true,
+                lyricFontSize = 34,
+                lyricCentered = true,
+                showNotificationLyrics = true,
+                showBluetoothLyrics = true,
+                floatingLyricsEnabled = true,
+            )
+        }
         val restored = SettingsRepository(context).settings.value
         assertTrue(restored.amoledBackground)
         assertTrue(restored.keepScreenOn)
         assertEquals(34, restored.lyricFontSize)
         assertTrue(restored.lyricCentered)
+        assertTrue(restored.showNotificationLyrics)
+        assertTrue(restored.showBluetoothLyrics)
+        assertTrue(restored.floatingLyricsEnabled)
         repository.update { it.copy(keepScreenOn = false, amoledBackground = false) }
         assertFalse(SettingsRepository(context).settings.value.keepScreenOn)
         assertFalse(SettingsRepository(context).settings.value.amoledBackground)

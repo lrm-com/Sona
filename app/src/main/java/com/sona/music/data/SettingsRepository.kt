@@ -93,6 +93,9 @@ data class SonaSettings(
     val showTranslationLyrics: Boolean = true,
     val showRomanizedLyrics: Boolean = false,
     val hideLyricControls: Boolean = false,
+    val showNotificationLyrics: Boolean = false,
+    val showBluetoothLyrics: Boolean = false,
+    val floatingLyricsEnabled: Boolean = false,
     val wavyProgress: Boolean = true,
 )
 
@@ -127,6 +130,9 @@ class SettingsRepository(context: Context) {
             .putBoolean("show_translation_lyrics", next.showTranslationLyrics)
             .putBoolean("show_romanized_lyrics", next.showRomanizedLyrics)
             .putBoolean("hide_lyric_controls", next.hideLyricControls)
+            .putBoolean("show_notification_lyrics", next.showNotificationLyrics)
+            .putBoolean("show_bluetooth_lyrics", next.showBluetoothLyrics)
+            .putBoolean("floating_lyrics_enabled", next.floatingLyricsEnabled)
             .putBoolean("wavy_progress", next.wavyProgress)
             .apply()
     }
@@ -204,6 +210,9 @@ class SettingsRepository(context: Context) {
         showTranslationLyrics = preferences.getBoolean("show_translation_lyrics", true),
         showRomanizedLyrics = preferences.getBoolean("show_romanized_lyrics", false),
         hideLyricControls = preferences.getBoolean("hide_lyric_controls", false),
+        showNotificationLyrics = preferences.getBoolean("show_notification_lyrics", false),
+        showBluetoothLyrics = preferences.getBoolean("show_bluetooth_lyrics", false),
+        floatingLyricsEnabled = preferences.getBoolean("floating_lyrics_enabled", false),
         wavyProgress = preferences.getBoolean("wavy_progress", true),
     )
 
