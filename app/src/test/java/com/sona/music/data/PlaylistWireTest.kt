@@ -84,7 +84,7 @@ class PlaylistWireTest {
         assertTrue(requests.all { it.method == "POST" })
         val createBody = Buffer().apply { requests.first().body!!.writeTo(this) }.readUtf8()
         assertTrue(createBody.contains("\"task_type\":0"))
-        assertTrue(createBody.contains("https://music.example/playlist/abc"))
+        assertEquals("https://music.example/playlist/abc", JSONObject(createBody).getString("url"))
         assertTrue(runCatching { client.importPlaylistLink("file:///private/song") }.isFailure)
         assertEquals(3, requests.size)
     }
