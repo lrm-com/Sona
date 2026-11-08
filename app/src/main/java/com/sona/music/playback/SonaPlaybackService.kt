@@ -17,7 +17,6 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings
-import androidx.core.app.NotificationCompat
 import android.view.KeyEvent
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.cache.CacheDataSource
@@ -913,7 +912,7 @@ class SonaPlaybackService : MediaSessionService() {
 
         fun publishLyrics(songId: String, lines: List<LyricLine>) {
             _publishedLyrics.value = PublishedLyrics(songId, lines)
-            activeService?.activePlayer?.let { activeService?.updateLyricSurfaces(it) }
+            activeService?.let { service -> activePlayer?.let { service.updateLyricSurfaces(it) } }
         }
 
         @Volatile
