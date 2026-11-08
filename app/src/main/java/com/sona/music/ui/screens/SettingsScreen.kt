@@ -1,6 +1,11 @@
 package com.sona.music.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import com.sona.music.BuildConfig
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,6 +54,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -59,6 +65,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -68,6 +75,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.sona.music.data.SeedTheme
+import com.sona.music.data.FloatingLyricsColor
 import com.sona.music.data.AudioEffectMode
 import com.sona.music.data.AudioQuality
 import com.sona.music.data.SonaSettings
@@ -97,6 +105,12 @@ fun SettingsScreen(
         ThemeColorSource.entries.filterNot { it == ThemeColorSource.MONET }
     }
     val activeColorSource = settings.themeColorSource.takeIf { it in colorSources } ?: ThemeColorSource.MANUAL
+    val context = LocalContext.current
+    val overlayPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) {
+        onUpdate { it.copy(floatingLyricsEnabled = Settings.canDrawOverlays(context)) }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding().testTag("settings-list"),
@@ -321,6 +335,80 @@ fun SettingsScreen(
                         )
                     },
                 )
+                SettingsCardDivider()
+                SettingRow(
+                    title = "桌面歌词",
+                    subtitle = if (settings.floatingLyricsEnabled) "透明悬浮显示 · 轻触歌词可调整" else "显示在其他应用上层，需要授予悬浮窗权限",
+                    leading = { Icon(Icons.Rounded.MusicNote, contentDescription = null) },
+                    trailing = {
+                        Switch(
+                            checked = settings.floatingLyricsEnabled,
+                            onCheckedChange = { enabled ->
+                                if (enabled && !Settings.canDrawOverlays(context)) {
+                                    overlayPermissionLauncher.launch(
+                                        Intent(
+                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                            Uri.parse("package:${context.packageName}"),
+                                        ),
+                                    )
+                                } else {
+                                    onUpdate { it.copy(floatingLyricsEnabled = enabled) }
+                                }
+                            },
+                        )
+                    },
+                )
+                if (settings.floatingLyricsEnabled) {
+                    Column(Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("字号", style = MaterialTheme.typography.bodyMedium)
+                            Text("${settings.floatingLyricsFontSize} sp", style = MaterialTheme.typography.labelLarge)
+                        }
+                        Slider(
+                            value = settings.floatingLyricsFontSize.toFloat(),
+                            onValueChange = { value ->
+                                val size = value.toInt().coerceIn(14, 32)
+                                onUpdate { it.copy(floatingLyricsFontSize = size) }
+                            },
+                            valueRange = 14f..32f,
+                            steps = 17,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text("文字颜色", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            FloatingLyricsColor.entries.forEachIndexed { index, color ->
+                                SegmentedButton(
+                                    selected = settings.floatingLyricsColor == color,
+                                    onClick = { onUpdate { it.copy(floatingLyricsColor = color) } },
+                                    shape = SegmentedButtonDefaults.itemShape(index, FloatingLyricsColor.entries.size),
+                                    icon = {},
+                                    label = { Text(color.label, maxLines = 1) },
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("居中对齐", style = MaterialTheme.typography.bodyMedium)
+                            Switch(
+                                checked = settings.floatingLyricsCentered,
+                                onCheckedChange = { centered -> onUpdate { it.copy(floatingLyricsCentered = centered) } },
+                            )
+                        }
+                        Text(
+                            "背景保持透明；悬浮歌词轻触后可临时显示字号和锁定控件。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
             }
         }
         item { SectionHeader("关于") }

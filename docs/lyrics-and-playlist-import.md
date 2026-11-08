@@ -6,7 +6,7 @@ Sona publishes the timed lyric lines for the current song to the playback servic
 
 - Notification lyrics are off by default. Off: title is the song title and the content line is `artist · album`. On: title is the current lyric line and the content line is `artist · song title`.
 - Bluetooth lyrics are independently off by default. When enabled, the current lyric is sent as the media title; artist and album-artist metadata use `artist · song title`. Off restores the normal song title, artist, and album metadata.
-- Floating lyrics are toggled by an action in the playback notification. Android's special “display over other apps” access is required. The draggable window shows the current timed lyric line and is hidden when no line is available.
+- Floating lyrics have an independent toggle in Settings and a quick toggle in the playback notification. Android's special “display over other apps” access is required. The draggable window has a transparent lyric surface; tapping it temporarily reveals font-size, lock, and close controls. Font size, text color, and alignment are configurable in Settings. The window is hidden when no line is available.
 
 Bluetooth receivers choose which metadata fields to display and how to lay them out. Sona sends the requested fields, but individual car head units may not render the byline or live title updates consistently. This is not a standardized, universally supported AVRCP lyrics channel.
 

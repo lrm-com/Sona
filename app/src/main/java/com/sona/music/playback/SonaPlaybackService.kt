@@ -486,8 +486,24 @@ class SonaPlaybackService : MediaSessionService() {
             lastNotificationLyricsEnabled = settings.showNotificationLyrics
             playerNotificationManager?.invalidate()
         }
-        if (settings.floatingLyricsEnabled && text.isNotBlank()) floatingLyricsOverlay.show(text)
-        else floatingLyricsOverlay.hide()
+        if (settings.floatingLyricsEnabled && text.isNotBlank()) {
+            floatingLyricsOverlay.show(
+                text = text,
+                settings = settings,
+                onFontSizeDelta = { delta ->
+                    (application as SonaApplication).settingsRepository.update {
+                        it.copy(floatingLyricsFontSize = (it.floatingLyricsFontSize + delta).coerceIn(14, 32))
+                    }
+                },
+                onClose = {
+                    (application as SonaApplication).settingsRepository.update { it.copy(floatingLyricsEnabled = false) }
+                    floatingLyricsOverlay.hide()
+                    playerNotificationManager?.invalidate()
+                },
+            )
+        } else {
+            floatingLyricsOverlay.hide()
+        }
 
         val base = basePlaybackMetadata
         val metadataKey = if (settings.showBluetoothLyrics && text.isNotBlank()) "lyric:$text" else "song"

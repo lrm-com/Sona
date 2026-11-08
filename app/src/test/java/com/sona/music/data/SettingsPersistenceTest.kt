@@ -23,6 +23,9 @@ class SettingsPersistenceTest {
         assertFalse(repository.settings.value.showNotificationLyrics)
         assertFalse(repository.settings.value.showBluetoothLyrics)
         assertFalse(repository.settings.value.floatingLyricsEnabled)
+        assertEquals(20, repository.settings.value.floatingLyricsFontSize)
+        assertEquals(FloatingLyricsColor.WHITE, repository.settings.value.floatingLyricsColor)
+        assertTrue(repository.settings.value.floatingLyricsCentered)
         repository.update {
             it.copy(
                 amoledBackground = true,
@@ -32,6 +35,9 @@ class SettingsPersistenceTest {
                 showNotificationLyrics = true,
                 showBluetoothLyrics = true,
                 floatingLyricsEnabled = true,
+                floatingLyricsFontSize = 28,
+                floatingLyricsColor = FloatingLyricsColor.CYAN,
+                floatingLyricsCentered = false,
             )
         }
         val restored = SettingsRepository(context).settings.value
@@ -42,6 +48,9 @@ class SettingsPersistenceTest {
         assertTrue(restored.showNotificationLyrics)
         assertTrue(restored.showBluetoothLyrics)
         assertTrue(restored.floatingLyricsEnabled)
+        assertEquals(28, restored.floatingLyricsFontSize)
+        assertEquals(FloatingLyricsColor.CYAN, restored.floatingLyricsColor)
+        assertFalse(restored.floatingLyricsCentered)
         repository.update { it.copy(keepScreenOn = false, amoledBackground = false) }
         assertFalse(SettingsRepository(context).settings.value.keepScreenOn)
         assertFalse(SettingsRepository(context).settings.value.amoledBackground)

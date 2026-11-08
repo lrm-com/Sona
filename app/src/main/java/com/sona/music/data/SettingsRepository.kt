@@ -13,6 +13,11 @@ enum class ThemeColorSource(val label: String) {
     COVER("封面"),
 }
 enum class LyricAnimationMode { AUTO, OFF }
+enum class FloatingLyricsColor(val argb: Int, val label: String) {
+    WHITE(0xFFFFFFFF.toInt(), "白色"),
+    WARM(0xFFFFE082.toInt(), "暖黄"),
+    CYAN(0xFF80DEEA.toInt(), "青色"),
+}
 enum class PlaybackMode { SEQUENCE, LIST_LOOP, SINGLE_LOOP, SHUFFLE }
 enum class AudioQuality(val apiValue: String, val label: String) {
     STANDARD("128", "标准"),
@@ -96,6 +101,9 @@ data class SonaSettings(
     val showNotificationLyrics: Boolean = false,
     val showBluetoothLyrics: Boolean = false,
     val floatingLyricsEnabled: Boolean = false,
+    val floatingLyricsFontSize: Int = 20,
+    val floatingLyricsColor: FloatingLyricsColor = FloatingLyricsColor.WHITE,
+    val floatingLyricsCentered: Boolean = true,
     val wavyProgress: Boolean = true,
 )
 
@@ -133,6 +141,9 @@ class SettingsRepository(context: Context) {
             .putBoolean("show_notification_lyrics", next.showNotificationLyrics)
             .putBoolean("show_bluetooth_lyrics", next.showBluetoothLyrics)
             .putBoolean("floating_lyrics_enabled", next.floatingLyricsEnabled)
+            .putInt("floating_lyrics_font_size", next.floatingLyricsFontSize.coerceIn(14, 32))
+            .putString("floating_lyrics_color", next.floatingLyricsColor.name)
+            .putBoolean("floating_lyrics_centered", next.floatingLyricsCentered)
             .putBoolean("wavy_progress", next.wavyProgress)
             .apply()
     }
@@ -213,6 +224,11 @@ class SettingsRepository(context: Context) {
         showNotificationLyrics = preferences.getBoolean("show_notification_lyrics", false),
         showBluetoothLyrics = preferences.getBoolean("show_bluetooth_lyrics", false),
         floatingLyricsEnabled = preferences.getBoolean("floating_lyrics_enabled", false),
+        floatingLyricsFontSize = preferences.getInt("floating_lyrics_font_size", 20).coerceIn(14, 32),
+        floatingLyricsColor = enumValueOrDefault(
+            preferences.getString("floating_lyrics_color", null), FloatingLyricsColor.WHITE,
+        ),
+        floatingLyricsCentered = preferences.getBoolean("floating_lyrics_centered", true),
         wavyProgress = preferences.getBoolean("wavy_progress", true),
     )
 
