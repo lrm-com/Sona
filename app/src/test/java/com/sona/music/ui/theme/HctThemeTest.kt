@@ -38,6 +38,18 @@ class HctThemeTest {
         }
     }
 
+    @Test fun coverSurfacesUseSameSeedHueAndAmoledStillRemainsBlack() {
+        val seed = Color(0xFF179B52)
+        val palette = m3ColorScheme(seed, true)
+        val cover = coverSurfaceScheme(palette, seed.toArgb(), true, false)
+        assertEquals(palette.primary, cover.primary)
+        val expectedHue = Hct.fromInt(seed.toArgb()).hue
+        val actualHue = Hct.fromInt(cover.background.toArgb()).hue
+        assertTrue(kotlin.math.abs(expectedHue - actualHue) < 8.0)
+        assertEquals(Color.Black, coverSurfaceScheme(palette, seed.toArgb(), true, true).background)
+        assertTrue(contrast(cover.onBackground, cover.background) > 7.0)
+    }
+
     @Test fun amoledUnifiesRaisedSurfacesWithoutLosingAccentsOrLayering() {
         val palette = darkColorScheme(primary = Color.Red, secondary = Color.Green, surfaceContainerHigh = Color(0xFF334455))
         val amoled = globalSurfaceScheme(palette, true, true)

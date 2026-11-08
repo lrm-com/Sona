@@ -4,6 +4,8 @@ import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -186,10 +188,12 @@ internal fun LyricsPage(
             itemsIndexed(lyrics) { index, line ->
                 val active = index == activeIndex
                 val animatedColor = MaterialTheme.colorScheme.onBackground
+                val pressSource = remember(line) { MutableInteractionSource() }
+                val pressed by pressSource.collectIsPressedAsState()
                 val focusAmount by animateFloatAsState(if (active) 1f else 0f,
                     animationSpec = tween(if (motion) 220 else 0), label = "lyricFocus")
                 val tapBackground by animateColorAsState(
-                    targetValue = if (index == tappedIndex) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f) else Color.Transparent,
+                    targetValue = if (pressed || index == tappedIndex) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f) else Color.Transparent,
                     animationSpec = tween(180),
                     label = "lyricTapBackground",
                 )
@@ -197,9 +201,9 @@ internal fun LyricsPage(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(tapBackground)
-                        .clickable {
+                        .clickable(interactionSource = pressSource, indication = null) {
                             tappedIndex = index
                             state.followPlayback = true
                             onSeek(lyricActivationTime(line))

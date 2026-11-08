@@ -223,6 +223,11 @@ class SonaPlaybackService : MediaSessionService() {
                 },
             )
             .build()
+        // Create the channel before the legacy manager, with public media metadata on lock screen.
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(
+            NotificationChannel(NOTIFICATION_CHANNEL_ID, getString(R.string.playback_notification_channel_name),
+                NotificationManager.IMPORTANCE_LOW).apply { lockscreenVisibility = Notification.VISIBILITY_PUBLIC },
+        )
         playerNotificationManager = PlayerNotificationManager.Builder(
             this,
             NOTIFICATION_ID,
@@ -294,6 +299,7 @@ class SonaPlaybackService : MediaSessionService() {
             .build()
             .apply {
                 setMediaSessionToken(requireNotNull(mediaSession).platformToken)
+                setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 setUseRewindAction(false)
                 setUseFastForwardAction(false)
                 setUsePreviousAction(true)
@@ -410,9 +416,12 @@ class SonaPlaybackService : MediaSessionService() {
         manager.createNotificationChannel(NotificationChannel(NOTIFICATION_CHANNEL_ID,
             getString(R.string.playback_notification_channel_name), NotificationManager.IMPORTANCE_LOW))
         // Starting the foreground service must not wait for network/stream resolution.
-        startForeground(NOTIFICATION_ID, NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
+        startForeground(NOTIFICATION_ID, Notification.Builder(this, NOTIFICATION_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("私人 FM")
-            .setContentText("正在准备电台…").setOngoing(true).setOnlyAlertOnce(true).build())
+            .setContentText("正在准备电台…").setOngoing(true).setOnlyAlertOnce(true)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setStyle(Notification.MediaStyle().setMediaSession(requireNotNull(mediaSession).platformToken))
+            .build())
     }
 
     private fun requestRadio(mode: RadioMode? = null, selected: String? = null, dislike: Boolean = false,
@@ -513,6 +522,10 @@ class SonaPlaybackService : MediaSessionService() {
             stopSelf()
         }
     }
+
+    // PlayerNotificationManager owns this session's one media notification. Do not let
+    // MediaSessionService post a second independently managed notification over it.
+    override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) = Unit
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
 

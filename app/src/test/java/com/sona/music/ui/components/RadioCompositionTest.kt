@@ -42,6 +42,7 @@ class RadioCompositionTest {
         val current = compose.onNodeWithTag("radio-current-disc", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val candidate = compose.onNodeWithContentDescription("播放待播歌曲：曲目 1").fetchSemanticsNode().boundsInRoot
         assertTrue("Phone radio should be compact: $panel", panel.height <= with(compose.density) { 216.dp.toPx() } + 1f)
+        assertEquals("Record stage should reach the screen edge", with(compose.density) { 360.dp.toPx() }, stage.right, 1f)
         assertEquals(stage.top, panel.top, 1f)
         assertEquals(stage.bottom, panel.bottom, 1f)
         assertEquals(panel.center.y, current.center.y, 1f)

@@ -1,6 +1,8 @@
 package com.sona.music.ui.screens
 
 import android.os.Build
+import androidx.compose.ui.platform.LocalUriHandler
+import com.sona.music.BuildConfig
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -86,6 +88,8 @@ fun SettingsScreen(
     var showQualitySheet by remember { mutableStateOf(false) }
     var showEffectSheet by remember { mutableStateOf(false) }
     var showSeedSheet by remember { mutableStateOf(false) }
+    var showAbout by remember { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
     val colorSources = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         ThemeColorSource.entries
     } else {
@@ -295,11 +299,31 @@ fun SettingsScreen(
             SettingsCard {
                 SettingRow(
                     title = "Sona",
-                    subtitle = "0.1.0 · Compose / Material 3 / Media3",
+                    subtitle = "${BuildConfig.VERSION_NAME} · 版本、项目与组件信息",
                     leading = { Icon(Icons.Rounded.Info, contentDescription = null) },
+                    trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
+                    onClick = { showAbout = true },
                 )
             }
         }
+    }
+
+    if (showAbout) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showAbout = false },
+            title = { Text("关于 Sona") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Sona ${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}）", style = MaterialTheme.typography.titleMedium)
+                    Text("一个使用 Kotlin、Jetpack Compose、Material 3 和 Media3 构建的音乐播放器。", style = MaterialTheme.typography.bodyMedium)
+                    Text("项目与问题反馈", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = { uriHandler.openUri("https://github.com/lrm-com/Sona") }) { Text("查看项目") }
+                    TextButton(onClick = { uriHandler.openUri("https://github.com/lrm-com/Sona/issues") }) { Text("反馈问题") }
+                    Text("使用的主要组件：AndroidX、Coil、OkHttp、Kotlin。相关许可请参阅各组件的官方项目。", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = { TextButton(onClick = { showAbout = false }) { Text("关闭") } },
+        )
     }
 
     if (showQualitySheet) {

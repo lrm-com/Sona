@@ -341,15 +341,16 @@ private fun PlayerContentPager(
 private fun PlayerBackdrop(song: Song, content: @Composable () -> Unit) {
     PlayerArtworkTheme(song.artworkUrl) {
         val artwork = LocalDetailArtwork.current
-        Box(Modifier.fillMaxSize().background(artwork.background)) {
+        val background = MaterialTheme.colorScheme.background
+        Box(Modifier.fillMaxSize().background(background)) {
             artwork.blurred?.let { bitmap ->
                 Image(bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize().alpha(0.8f))
             }
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-                0f to artwork.background.copy(alpha = 0.22f),
-                0.5f to artwork.background.copy(alpha = 0.38f),
-                1f to artwork.background.copy(alpha = 0.88f),
+                0f to background.copy(alpha = 0.22f),
+                0.5f to background.copy(alpha = 0.38f),
+                1f to background.copy(alpha = 0.88f),
             )))
             content()
         }

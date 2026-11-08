@@ -922,7 +922,7 @@ fun SonaApp(
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
             .onSizeChanged { playerContainerHeightPx = it.height.toFloat() }) {
         val showMini = currentSong != null && overlay !in setOf(OverlayScreen.SETTINGS, OverlayScreen.CACHE, OverlayScreen.LOGIN)
-        val sharedCover = showMini && showPlayerSheet && playerUiState.pager.currentPage == 1 && !playerUiState.pager.isScrollInProgress &&
+        val sharedCover = showMini && showPlayerSheet && !playerSheet.closing && !playerSheet.openingDrag && playerUiState.pager.currentPage == 1 && !playerUiState.pager.isScrollInProgress &&
             miniCoverBounds != null && playerCoverBounds != null
         LaunchedEffect(showPlayerSheet) { if (!showPlayerSheet) playerCoverBounds = null }
         LaunchedEffect(showMini) { if (!showMini) bottomBarHeightPx.intValue = 0 }
@@ -1280,14 +1280,17 @@ fun SonaApp(
         if (showPlayerSheet) {
             val sheetSong = currentSong
             if (sheetSong != null) {
-                PlayerSheetOverlay(offsetPx = { playerSheet.offsetPx }) {
+                PlayerSheetOverlay(offsetPx = { playerSheet.offsetPx }, sheetAlpha = {
+                    if (!playerSheet.closing) 1f else
+                        ((1f - playerSheet.offsetPx / playerContainerHeightPx.coerceAtLeast(1f)) / 0.35f).coerceIn(0f, 1f)
+                }) {
                     PlayerScreen(
                         uiState = playerUiState,
                         coverModifier = Modifier.onGloballyPositioned { coordinates ->
                             val pos = coordinates.positionInRoot()
                             val y = pos.y - playerSheet.offsetPx
                             playerCoverBounds = Rect(pos.x, y, pos.x + coordinates.size.width, y + coordinates.size.height)
-                        }.graphicsLayer { alpha = if (sharedCover) 0f else 1f },
+                        }.graphicsLayer { alpha = if (sharedCover || playerSheet.closing || playerSheet.openingDrag) 0f else 1f },
                         canSeek = canSeek,
                         song = sheetSong,
                         isPlaying = isPlaying,
@@ -1362,7 +1365,7 @@ fun SonaApp(
         // Keep it mounted throughout a drag, even after closing becomes false.
         if (showMini && (playerSheet.closing || playerSheet.openingDrag)) {
             currentSong?.let { song ->
-                Box(Modifier.align(Alignment.BottomCenter)) {
+                Box(Modifier.align(Alignment.BottomCenter).background(MaterialTheme.colorScheme.surfaceContainer)) {
                     MiniPlayer(song, isPlaying, shownPositionMs(), shownDurationMs,
                         ::openPlayer, ::beginPlayerDragOpen, ::dragPlayerSheet, ::settlePlayerDragOpen,
                         ::togglePlayback, { showQueue = true }, controlsEnabled = !radioPlayback || !radioState.busy)

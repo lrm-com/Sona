@@ -14,6 +14,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.sona.music.ui.theme.animateColorScheme
+import com.sona.music.ui.theme.coverSeedFromBitmap
 import com.sona.music.color.hct.Hct
 import androidx.palette.graphics.Palette
 import coil.imageLoader
@@ -32,6 +33,7 @@ internal data class DetailArtwork(
     val highlight: Color = Color(0xFFE4DDE0),
     // Separate from the player's richer blurred backdrop; both derive from this page's cover.
     val readingBackground: Color = Color(0xFF242326),
+    val seedColor: Int? = null,
 )
 
 private val detailArtworkCache = object : LruCache<String, DetailArtwork>(16 * 1024 * 1024) {
@@ -76,7 +78,7 @@ fun DetailArtworkTheme(artworkUrl: String?, content: @Composable () -> Unit) {
                 val readingSeed = Palette.from(small)
                     .setRegion(small.width / 6, small.height * 2 / 3, small.width * 5 / 6, small.height)
                     .clearFilters().generate().getDominantColor(raw)
-                DetailArtwork(source, blurDetailBitmap(small), background, highlight, detailReadingBackground(readingSeed)).also {
+                DetailArtwork(source, blurDetailBitmap(small), background, highlight, detailReadingBackground(readingSeed), coverSeedFromBitmap(source)).also {
                     detailArtworkCache.put(artworkUrl, it)
                 }
             }
