@@ -27,7 +27,7 @@ class SettingsPersistenceTest {
         assertEquals(FloatingLyricsColor.WHITE, repository.settings.value.floatingLyricsColor)
         assertTrue(repository.settings.value.floatingLyricsCentered)
         assertFalse(repository.settings.value.lyricInterleaved)
-        assertEquals(LyricBackgroundMode.CURRENT, repository.settings.value.lyricBackgroundMode)
+        assertFalse(repository.settings.value.lyricStaggeredScroll)
         repository.update {
             it.copy(
                 amoledBackground = true,
@@ -35,7 +35,7 @@ class SettingsPersistenceTest {
                 lyricFontSize = 34,
                 lyricCentered = true,
                 lyricInterleaved = true,
-                lyricBackgroundMode = LyricBackgroundMode.FLUID,
+                lyricStaggeredScroll = true,
                 showNotificationLyrics = true,
                 showBluetoothLyrics = true,
                 floatingLyricsEnabled = true,
@@ -50,7 +50,7 @@ class SettingsPersistenceTest {
         assertEquals(34, restored.lyricFontSize)
         assertTrue(restored.lyricCentered)
         assertTrue(restored.lyricInterleaved)
-        assertEquals(LyricBackgroundMode.FLUID, restored.lyricBackgroundMode)
+        assertTrue(restored.lyricStaggeredScroll)
         assertTrue(restored.showNotificationLyrics)
         assertTrue(restored.showBluetoothLyrics)
         assertTrue(restored.floatingLyricsEnabled)

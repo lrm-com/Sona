@@ -13,11 +13,6 @@ enum class ThemeColorSource(val label: String) {
     COVER("封面"),
 }
 enum class LyricAnimationMode { AUTO, OFF }
-enum class LyricBackgroundMode(val label: String) {
-    CURRENT("当前"),
-    COVER("封面"),
-    FLUID("流体"),
-}
 enum class FloatingLyricsColor(val argb: Int, val label: String) {
     BLUE(0xFF1677FF.toInt(), "蓝"),
     CYAN(0xFF18A8C8.toInt(), "青"),
@@ -103,7 +98,7 @@ data class SonaSettings(
     val lyricDistant: Boolean = false,
     val lyricAnimationMode: LyricAnimationMode = LyricAnimationMode.AUTO,
     val lyricInterleaved: Boolean = false,
-    val lyricBackgroundMode: LyricBackgroundMode = LyricBackgroundMode.CURRENT,
+    val lyricStaggeredScroll: Boolean = false,
     val showTranslationLyrics: Boolean = true,
     val showRomanizedLyrics: Boolean = false,
     val hideLyricControls: Boolean = false,
@@ -113,6 +108,7 @@ data class SonaSettings(
     val floatingLyricsFontSize: Int = 20,
     val floatingLyricsColor: FloatingLyricsColor = FloatingLyricsColor.WHITE,
     val floatingLyricsCentered: Boolean = true,
+    val floatingLyricsLocked: Boolean = false,
     val wavyProgress: Boolean = true,
 )
 
@@ -145,7 +141,7 @@ class SettingsRepository(context: Context) {
             .putBoolean("lyric_distant", next.lyricDistant)
             .putString("lyric_animation_mode", next.lyricAnimationMode.name)
             .putBoolean("lyric_interleaved", next.lyricInterleaved)
-            .putString("lyric_background_mode", next.lyricBackgroundMode.name)
+            .putBoolean("lyric_staggered_scroll", next.lyricStaggeredScroll)
             .putBoolean("show_translation_lyrics", next.showTranslationLyrics)
             .putBoolean("show_romanized_lyrics", next.showRomanizedLyrics)
             .putBoolean("hide_lyric_controls", next.hideLyricControls)
@@ -155,6 +151,7 @@ class SettingsRepository(context: Context) {
             .putInt("floating_lyrics_font_size", next.floatingLyricsFontSize.coerceIn(14, 32))
             .putString("floating_lyrics_color", next.floatingLyricsColor.name)
             .putBoolean("floating_lyrics_centered", next.floatingLyricsCentered)
+            .putBoolean("floating_lyrics_locked", next.floatingLyricsLocked)
             .putBoolean("wavy_progress", next.wavyProgress)
             .apply()
     }
@@ -230,9 +227,7 @@ class SettingsRepository(context: Context) {
             LyricAnimationMode.AUTO,
         ),
         lyricInterleaved = preferences.getBoolean("lyric_interleaved", false),
-        lyricBackgroundMode = enumValueOrDefault(
-            preferences.getString("lyric_background_mode", null), LyricBackgroundMode.CURRENT,
-        ),
+        lyricStaggeredScroll = preferences.getBoolean("lyric_staggered_scroll", false),
         showTranslationLyrics = preferences.getBoolean("show_translation_lyrics", true),
         showRomanizedLyrics = preferences.getBoolean("show_romanized_lyrics", false),
         hideLyricControls = preferences.getBoolean("hide_lyric_controls", false),
@@ -244,6 +239,7 @@ class SettingsRepository(context: Context) {
             preferences.getString("floating_lyrics_color", null), FloatingLyricsColor.WHITE,
         ),
         floatingLyricsCentered = preferences.getBoolean("floating_lyrics_centered", true),
+        floatingLyricsLocked = preferences.getBoolean("floating_lyrics_locked", false),
         wavyProgress = preferences.getBoolean("wavy_progress", true),
     )
 

@@ -491,6 +491,7 @@ class SonaPlaybackService : MediaSessionService() {
             floatingLyricsOverlay.show(
                 text = text,
                 translation = line?.translation,
+                hasTranslation = lines.any { !it.translation.isNullOrBlank() },
                 title = basePlaybackMetadata?.title?.toString().orEmpty(),
                 isPlaying = player.isPlaying,
                 settings = settings,
@@ -504,6 +505,11 @@ class SonaPlaybackService : MediaSessionService() {
                         it.copy(floatingLyricsColor = color)
                     }
                 },
+                onTranslationToggle = {
+                    (application as SonaApplication).settingsRepository.update {
+                        it.copy(showTranslationLyrics = !it.showTranslationLyrics)
+                    }
+                },
                 onTogglePlayback = { if (player.isPlaying) player.pause() else player.play() },
                 onPrevious = { player.seekToPreviousMediaItem() },
                 onNext = { player.seekToNextMediaItem() },
@@ -511,6 +517,11 @@ class SonaPlaybackService : MediaSessionService() {
                     (application as SonaApplication).settingsRepository.update { it.copy(floatingLyricsEnabled = false) }
                     floatingLyricsOverlay.hide()
                     playerNotificationManager?.invalidate()
+                },
+                onLockedChange = { locked ->
+                    (application as SonaApplication).settingsRepository.update {
+                        it.copy(floatingLyricsLocked = locked)
+                    }
                 },
             )
         } else {

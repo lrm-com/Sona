@@ -35,7 +35,10 @@ class LyricMotionTest {
         assertTrue(near.scale > far.scale)
         assertTrue(far.blurStep > near.blurStep)
         assertEquals(LyricDepth(1f, 1f, 0), lyricDepth(1f, true, false, true, true, true))
-        assertEquals(LyricDepth(0.88f, 1f, far.blurStep), lyricDepth(1f, false, true, true, true, true))
+        val browsingFar = lyricDepth(1f, false, true, true, true, true)
+        assertTrue(browsingFar.alpha < 0.88f && browsingFar.alpha > far.alpha)
+        assertTrue(browsingFar.scale < 1f && browsingFar.scale > far.scale)
+        assertEquals(8, browsingFar.blurStep)
         assertEquals(0, lyricDepth(1f, false, true, true, true, false).blurStep)
         assertEquals(0, lyricDepth(0.1f, false, true, true, true, true).blurStep)
     }

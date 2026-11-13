@@ -286,6 +286,7 @@ private fun AlbumCard(album: Song, onClick: () -> Unit, modifier: Modifier = Mod
             accent = album.accent,
             modifier = Modifier.fillMaxWidth().aspectRatio(1f),
             artworkUrl = album.artworkUrl,
+            clipCorners = false,
         )
         Spacer(Modifier.height(6.dp))
         Text(

@@ -35,12 +35,15 @@ internal data class LyricDepth(val alpha: Float, val scale: Float, val blurStep:
 internal fun lyricDepth(distance: Float, active: Boolean, browsing: Boolean, fade: Boolean, distant: Boolean, blur: Boolean): LyricDepth {
     if (active) return LyricDepth(1f, 1f, 0)
     val d = distance.coerceIn(0f, 1f)
-    if (browsing) return LyricDepth(0.88f, 1f,
-        if (blur) ((d - 0.30f).coerceAtLeast(0f) * 6f).toInt().coerceIn(0, 4) else 0)
+    // Manual browsing remains readable, but still gets gentle depth rather than abruptly
+    // disabling every fade/scale cue when followPlayback turns off.
+    val browsingStrength = if (browsing) 0.45f else 1f
+    val fadeStrength = if (fade) 0.62f else 0.32f
+    val distanceStrength = if (distant) 0.15f else 0.035f
     return LyricDepth(
-        alpha = (0.74f - d * if (fade) 0.50f else 0.28f).coerceAtLeast(0.24f),
-        scale = 1f - d * if (distant) 0.12f else 0.035f,
-        blurStep = if (blur) ((d - 0.30f).coerceAtLeast(0f) * 6f).toInt().coerceIn(0, 4) else 0,
+        alpha = (0.88f - d * fadeStrength * browsingStrength).coerceIn(0.22f, 0.88f),
+        scale = 1f - d * distanceStrength * browsingStrength,
+        blurStep = if (blur) ((d - 0.20f).coerceAtLeast(0f) * 10f).toInt().coerceIn(0, 8) else 0,
     )
 }
 

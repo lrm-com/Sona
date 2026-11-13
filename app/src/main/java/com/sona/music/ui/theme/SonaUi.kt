@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.dp
 internal object SonaUi {
     val pageGutter = 16.dp
     val sectionGap = 12.dp
-    val cardShape = RoundedCornerShape(16.dp)
+    val cardRadius = 16.dp
+    val cardShape = RoundedCornerShape(cardRadius)
     val artworkShape = RoundedCornerShape(percent = 12)
 }

@@ -1,7 +1,6 @@
 package com.sona.music.ui.screens
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,7 +14,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,7 +34,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import com.sona.music.data.LyricAnimationMode
-import com.sona.music.data.LyricBackgroundMode
 import com.sona.music.data.AudioEffectMode
 import com.sona.music.data.AudioQuality
 import com.sona.music.data.SonaSettings
@@ -250,21 +247,17 @@ internal fun LyricQuickSettings(
             onCheckedChange = { enabled -> onUpdate { it.copy(lyricCentered = enabled) } },
         )
         SwitchSetting(
-            title = "原文交错显示",
-            subtitle = "歌词左右交替，译文跟随对应原文",
+            title = "歌词行左右交替排布",
+            subtitle = "相邻原文左右交替，译文跟随对应原文",
             checked = settings.lyricInterleaved,
             onCheckedChange = { enabled -> onUpdate { it.copy(lyricInterleaved = enabled) } },
         )
-        Text("歌词背景", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LyricBackgroundMode.entries.forEach { mode ->
-                FilterChip(
-                    selected = settings.lyricBackgroundMode == mode,
-                    onClick = { onUpdate { it.copy(lyricBackgroundMode = mode) } },
-                    label = { Text(mode.label) },
-                )
-            }
-        }
+        SwitchSetting(
+            title = "交错滚动效果",
+            subtitle = "Apple Music 风格的逐行平滑滚动与轻微错位",
+            checked = settings.lyricStaggeredScroll,
+            onCheckedChange = { enabled -> onUpdate { it.copy(lyricStaggeredScroll = enabled) } },
+        )
         SliderSetting(
             title = "字体粗细",
             valueLabel = settings.lyricFontWeight.toString(),

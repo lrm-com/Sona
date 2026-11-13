@@ -12,6 +12,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import com.sona.music.ui.theme.SonaUi
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
@@ -40,5 +42,10 @@ internal fun Modifier.nameActions(value: String, onClick: () -> Unit): Modifier 
 @Composable
 internal fun Modifier.nameActions(value: String, enabled: Boolean, onClick: () -> Unit): Modifier {
     val reveal = rememberFullNameAction(value)
-    return combinedClickable(enabled = enabled, onClick = onClick, onLongClick = reveal, onLongClickLabel = "显示完整名称")
+    return clip(SonaUi.cardShape).combinedClickable(
+        enabled = enabled,
+        onClick = onClick,
+        onLongClick = reveal,
+        onLongClickLabel = "显示完整名称",
+    )
 }

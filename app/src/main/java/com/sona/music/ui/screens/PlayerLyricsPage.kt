@@ -77,6 +77,7 @@ import com.sona.music.ui.state.lyricActivationTime
 import com.sona.music.ui.state.lyricDepth
 import com.sona.music.ui.state.lyricGap
 import com.sona.music.ui.components.softEdges
+import com.sona.music.ui.theme.SonaUi
 import com.sona.music.ui.state.PlayerLyricsState
 import com.sona.music.ui.state.rememberPlayerLyricsState
 import kotlin.math.roundToInt
@@ -96,6 +97,7 @@ internal fun LyricsPage(
     onSeek: (Long) -> Unit,
     state: PlayerLyricsState = rememberPlayerLyricsState(),
     isPlaying: Boolean = false,
+    sourceRowInPage: Boolean = true,
 ) {
     val activeIndex = lyrics.indexOfLast { lyricActivationTime(it) <= positionMs }.coerceAtLeast(0)
     // The indicator belongs immediately before this lyric, not at the viewport's bottom.
@@ -105,10 +107,10 @@ internal fun LyricsPage(
     val motion = rememberPlayerMotionEnabled() && settings.lyricAnimationMode == LyricAnimationMode.AUTO
     val density = LocalDensity.current
     val blurEffects: List<RenderEffect?> = remember(density.density) {
-        if (Build.VERSION.SDK_INT >= 31) listOf(null) + (1..4).map { step ->
-            val radius = with(density) { (step * 0.45f).dp.toPx() }
+        if (Build.VERSION.SDK_INT >= 31) listOf(null) + (1..8).map { step ->
+            val radius = with(density) { (step * 0.3f).dp.toPx() }
             BlurEffect(radius, radius, TileMode.Decal)
-        } else List(5) { null }
+        } else List(9) { null }
     }
     val viewportHeight by remember(listState) { derivedStateOf { listState.layoutInfo.viewportSize.height } }
     val activeHeight by remember(listState, activeIndex) { derivedStateOf {
@@ -214,7 +216,7 @@ internal fun LyricsPage(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(SonaUi.cardShape)
                         .background(tapBackground)
                         .clickable(interactionSource = pressSource, indication = null) {
                             tappedIndex = index
@@ -235,6 +237,10 @@ internal fun LyricsPage(
                             val depthScale = depth.scale + (1f - depth.scale) * focusAmount
                             scaleX = if (motion) depthScale else 1f
                             scaleY = if (motion) depthScale else 1f
+                            translationX = if (settings.lyricStaggeredScroll && motion) {
+                                val direction = if (index % 2 == 0) -1f else 1f
+                                direction * with(density) { (14f * distance.coerceIn(0f, 1f)).dp.toPx() }
+                            } else 0f
                             renderEffect = blurEffects[if (active) 0 else (depth.blurStep * (1f - focusAmount)).roundToInt()]
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(
                                 if (lineCentered || (settings.lyricInterleaved && index % 2 == 1)) 1f else 0f,
@@ -312,16 +318,18 @@ internal fun LyricsPage(
             }
         }
         }
-        LyricSourceRow(
-            hasTranslation = hasTranslation,
-            hasRomanization = hasRomanization,
-            showTranslation = showTranslation,
-            showRomanization = showRomanization,
-            onToggleTranslation = { onUpdateSettings { it.copy(showTranslationLyrics = !showTranslation) } },
-            onToggleRomanization = { onUpdateSettings { it.copy(showRomanizedLyrics = !showRomanization) } },
-            onOpenSettings = onOpenSettings,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        if (sourceRowInPage) {
+            LyricSourceRow(
+                hasTranslation = hasTranslation,
+                hasRomanization = hasRomanization,
+                showTranslation = showTranslation,
+                showRomanization = showRomanization,
+                onToggleTranslation = { onUpdateSettings { it.copy(showTranslationLyrics = !showTranslation) } },
+                onToggleRomanization = { onUpdateSettings { it.copy(showRomanizedLyrics = !showRomanization) } },
+                onOpenSettings = onOpenSettings,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 

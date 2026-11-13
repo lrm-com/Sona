@@ -306,20 +306,21 @@ private fun HighlightSongRow(
         content()
         if (alpha > 0.01f) {
             Canvas(Modifier.matchParentSize()) {
-                val inset = 4.dp.toPx()
+                val inset = 1.dp.toPx()
+                val radius = (SonaUi.cardRadius.toPx() - inset).coerceAtLeast(0f)
                 val topLeft = Offset(inset, inset)
                 val boxSize = Size(size.width - inset * 2, size.height - inset * 2)
                 drawRoundRect(
                     color = accent.copy(alpha = 0.16f * alpha),
                     topLeft = topLeft,
                     size = boxSize,
-                    cornerRadius = CornerRadius(16.dp.toPx(), 16.dp.toPx()),
+                    cornerRadius = CornerRadius(radius, radius),
                 )
                 drawRoundRect(
                     color = accent.copy(alpha = 0.95f * alpha),
                     topLeft = topLeft,
                     size = boxSize,
-                    cornerRadius = CornerRadius(16.dp.toPx(), 16.dp.toPx()),
+                    cornerRadius = CornerRadius(radius, radius),
                     style = Stroke(width = 2.dp.toPx()),
                 )
             }

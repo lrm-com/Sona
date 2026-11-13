@@ -107,11 +107,15 @@ fun AlbumArtwork(
 }
 
 @Composable
-fun PlaylistArtwork(playlist: Playlist, modifier: Modifier = Modifier) {
+fun PlaylistArtwork(
+    playlist: Playlist,
+    modifier: Modifier = Modifier,
+    clipCorners: Boolean = true,
+) {
     val isDefaultFavorite = playlist.title.contains("默认收藏")
     val isLiked = playlist.kind == PlaylistKind.LIKED || playlist.title == "我喜欢"
     if (!isDefaultFavorite && !isLiked) {
-        AlbumArtwork(playlist.accent, modifier, artworkUrl = playlist.artworkUrl)
+        AlbumArtwork(playlist.accent, modifier, artworkUrl = playlist.artworkUrl, clipCorners = clipCorners)
         return
     }
     val background = if (isDefaultFavorite) {
@@ -126,7 +130,7 @@ fun PlaylistArtwork(playlist: Playlist, modifier: Modifier = Modifier) {
     }
     Box(
         modifier = modifier
-            .clip(AlbumArtworkShape)
+            .then(if (clipCorners) Modifier.clip(AlbumArtworkShape) else Modifier)
             .background(background),
         contentAlignment = Alignment.Center,
     ) {
@@ -273,7 +277,6 @@ fun SongRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(SonaUi.cardShape)
             .nameActions(listOfNotNull(song.title, song.artist, song.album.takeIf { showAlbumColumn || showAlbumSubtitle })
                 .filter { it.isNotBlank() }.joinToString("\n")) { if (selecting) selection?.toggle(song) else onClick() }
             .padding(horizontal = 16.dp, vertical = 7.dp),
@@ -387,6 +390,7 @@ fun PlaylistTile(playlist: Playlist, onClick: () -> Unit, modifier: Modifier = M
                 playlist.accent,
                 Modifier.fillMaxWidth().aspectRatio(1f),
                 artworkUrl = playlist.artworkUrl,
+                clipCorners = false,
             )
 
         }
