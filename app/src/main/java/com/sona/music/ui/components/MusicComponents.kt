@@ -388,7 +388,7 @@ fun PlaylistTile(playlist: Playlist, onClick: () -> Unit, modifier: Modifier = M
         Box {
             AlbumArtwork(
                 playlist.accent,
-                Modifier.fillMaxWidth().aspectRatio(1f),
+                Modifier.fillMaxWidth().aspectRatio(1f).clip(SonaUi.cardShape),
                 artworkUrl = playlist.artworkUrl,
                 clipCorners = false,
             )

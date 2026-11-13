@@ -43,6 +43,17 @@ class LyricMotionTest {
         assertEquals(0, lyricDepth(0.1f, false, true, true, true, true).blurStep)
     }
 
+    @Test fun staggeredLyricsUseVerticalPerLineSpringDelaysNotAlternatingHorizontalOffsets() {
+        assertEquals(LyricStagger(0L, 0f), lyricStagger(4, 4))
+        val above = lyricStagger(3, 4)
+        val below = lyricStagger(5, 4)
+        assertEquals(above.delayMs, below.delayMs)
+        assertTrue(above.offsetDp < 0f)
+        assertTrue(below.offsetDp > 0f)
+        assertTrue(lyricStagger(0, 4).delayMs > above.delayMs)
+        assertTrue(kotlin.math.abs(lyricStagger(0, 4).offsetDp) <= 9.5f)
+    }
+
     @Test fun gapUsesRealWordEndAndDoesNotInventAnLrcDuration() {
         val first = LyricLine(0, "one", words = listOf(LyricWord("one", 0, 1000)))
         val next = LyricLine(10_000, "two")

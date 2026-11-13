@@ -45,17 +45,24 @@ internal class FloatingLyricsOverlay(context: Context) {
     private val toolbar = LinearLayout(appContext).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
-        setPadding(dp(8), dp(8), dp(8), dp(8))
+        setPadding(dp(12), dp(10), dp(12), dp(10))
         background = GradientDrawable().apply {
-            setColor(0xF7FFFFFF.toInt())
-            cornerRadius = dp(22).toFloat()
+            setColor(0xEF20242D.toInt())
+            cornerRadius = dp(24).toFloat()
+            setStroke(dp(1), 0x30FFFFFF)
         }
-        elevation = dp(8).toFloat()
-        minimumWidth = dp(260)
+        elevation = dp(12).toFloat()
+    }
+    private val caption = TextView(appContext).apply {
+        text = "桌面歌词"
+        textSize = 10f
+        setTextColor(0xFFADB4C2.toInt())
+        gravity = Gravity.CENTER_VERTICAL
     }
     private val title = TextView(appContext).apply {
-        textSize = 13f
-        setTextColor(0xFF30333A.toInt())
+        textSize = 14f
+        setTextColor(Color.WHITE)
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         maxLines = 1
         ellipsize = android.text.TextUtils.TruncateAt.END
         gravity = Gravity.CENTER_VERTICAL
@@ -71,7 +78,9 @@ internal class FloatingLyricsOverlay(context: Context) {
 
     private lateinit var lockButton: ImageButton
     private lateinit var playbackButton: ImageButton
-    private lateinit var translationButton: ImageButton
+    private lateinit var translationButton: LinearLayout
+    private lateinit var translationIcon: ImageView
+    private lateinit var translationLabel: TextView
     private var lyricsParams: WindowManager.LayoutParams? = null
     private var toolbarParams: WindowManager.LayoutParams? = null
     private var locked = false
@@ -113,13 +122,19 @@ internal class FloatingLyricsOverlay(context: Context) {
     }
 
     private fun buildToolbar() {
+        val contentWidth = (maxWidth - dp(24)).coerceAtLeast(dp(200))
         val header = LinearLayout(appContext).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        title.text = "桌面歌词"
-        header.addView(title, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
-            marginStart = dp(8)
+        val labels = LinearLayout(appContext).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        labels.addView(caption, LinearLayout.LayoutParams(-1, dp(16)))
+        labels.addView(title, LinearLayout.LayoutParams(-1, dp(24)))
+        header.addView(labels, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+            marginStart = dp(4)
             marginEnd = dp(4)
         })
         lockButton = iconButton(R.drawable.ic_lyrics_lock, "锁定桌面歌词位置") {
@@ -130,31 +145,54 @@ internal class FloatingLyricsOverlay(context: Context) {
         updateLockButton()
         header.addView(lockButton, buttonParams())
         header.addView(iconButton(R.drawable.ic_lyrics_close, "关闭桌面歌词") { onClose() }, buttonParams())
-        toolbar.addView(header, LinearLayout.LayoutParams(maxWidth - dp(16), dp(44)))
+        toolbar.addView(header, LinearLayout.LayoutParams(contentWidth, dp(48)))
 
         val transport = LinearLayout(appContext).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL
         }
         transport.addView(iconButton(R.drawable.ic_lyrics_previous, "上一首") { onPrevious() }, buttonParams())
-        playbackButton = iconButton(R.drawable.ic_lyrics_pause, "播放或暂停") { onTogglePlayback() }
+        playbackButton = iconButton(R.drawable.ic_lyrics_pause, "播放或暂停", prominent = true) { onTogglePlayback() }
         transport.addView(playbackButton, buttonParams(prominent = true))
         transport.addView(iconButton(R.drawable.ic_lyrics_next, "下一首") { onNext() }, buttonParams())
-        translationButton = iconButton(R.drawable.ic_lyrics_translate, "显示桌面歌词翻译") {
-            onTranslationToggle()
-            scheduleToolbarHide()
+        translationIcon = ImageView(appContext).apply {
+            setImageResource(R.drawable.ic_lyrics_translate)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
         }
-        transport.addView(translationButton, buttonParams())
-        transport.addView(iconButton(R.drawable.ic_lyrics_collapse, "收起控制面板") { hideToolbar() }, buttonParams())
-        toolbar.addView(transport, LinearLayout.LayoutParams(maxWidth - dp(16), dp(48)))
+        translationLabel = TextView(appContext).apply {
+            text = "译文"
+            textSize = 12f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        translationButton = LinearLayout(appContext).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(8), 0, dp(10), 0)
+            contentDescription = "显示桌面歌词翻译"
+            isClickable = true
+            isFocusable = true
+            addView(translationIcon, LinearLayout.LayoutParams(dp(20), dp(20)))
+            addView(translationLabel, LinearLayout.LayoutParams(-2, -1).apply { marginStart = dp(4) })
+            setOnClickListener { onTranslationToggle(); scheduleToolbarHide() }
+        }
+        transport.addView(translationButton, LinearLayout.LayoutParams(0, dp(40), 1f).apply {
+            marginStart = dp(4)
+        })
+        toolbar.addView(transport, LinearLayout.LayoutParams(contentWidth, dp(52)))
 
+        toolbar.addView(View(appContext).apply {
+            setBackgroundColor(0x24FFFFFF)
+        }, LinearLayout.LayoutParams(contentWidth, dp(1)).apply {
+            topMargin = dp(4)
+            bottomMargin = dp(4)
+        })
         val options = LinearLayout(appContext).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(2), dp(2), dp(2), 0)
         }
         FloatingLyricsColor.entries.forEach { color ->
-            options.addView(colorSwatch(color), LinearLayout.LayoutParams(dp(40), dp(40)))
+            options.addView(colorSwatch(color), LinearLayout.LayoutParams(dp(36), dp(40)))
         }
         options.addView(textButton("A−", "缩小歌词") {
             onFontSizeDelta(-2)
@@ -164,7 +202,7 @@ internal class FloatingLyricsOverlay(context: Context) {
             onFontSizeDelta(2)
             scheduleToolbarHide()
         }, LinearLayout.LayoutParams(0, dp(40), 1f))
-        toolbar.addView(options, LinearLayout.LayoutParams(maxWidth - dp(16), dp(42)))
+        toolbar.addView(options, LinearLayout.LayoutParams(contentWidth, dp(42)))
     }
 
     fun hasPermission(): Boolean = Settings.canDrawOverlays(appContext)
@@ -211,9 +249,10 @@ internal class FloatingLyricsOverlay(context: Context) {
         translationText.visibility = if (settings.showTranslationLyrics && translated.isNotBlank()) View.VISIBLE else View.GONE
         translationButton.visibility = if (hasTranslation) View.VISIBLE else View.GONE
         translationButton.contentDescription = if (settings.showTranslationLyrics) "隐藏桌面歌词翻译" else "显示桌面歌词翻译"
-        translationButton.imageTintList = ColorStateList.valueOf(
-            if (settings.showTranslationLyrics) BLUE else MUTED,
-        )
+        translationButton.background = rippleBackground(rounded = true, selected = settings.showTranslationLyrics)
+        val translationTint = if (settings.showTranslationLyrics) BLUE else MUTED
+        translationIcon.imageTintList = ColorStateList.valueOf(translationTint)
+        translationLabel.setTextColor(if (settings.showTranslationLyrics) Color.WHITE else 0xFFADB4C2.toInt())
         applyStyle(settings)
         ensureLyricsWindow()
         if (toolbarParams != null) updateToolbarPosition()
@@ -347,27 +386,31 @@ internal class FloatingLyricsOverlay(context: Context) {
     private fun updateLockButton() {
         lockButton.setImageResource(if (locked) R.drawable.ic_lyrics_lock else R.drawable.ic_lyrics_unlock)
         lockButton.contentDescription = if (locked) "解除位置锁定" else "锁定桌面歌词位置"
-        lockButton.imageTintList = ColorStateList.valueOf(if (locked) BLUE else INK)
+        lockButton.imageTintList = ColorStateList.valueOf(if (locked) BLUE else Color.WHITE)
     }
 
-    private fun iconButton(icon: Int, description: String, action: () -> Unit): ImageButton =
-        ImageButton(appContext).apply {
-            setImageResource(icon)
-            contentDescription = description
-            scaleType = ImageView.ScaleType.CENTER
-            imageTintList = ColorStateList.valueOf(INK)
-            background = rippleBackground(rounded = true)
-            minimumWidth = dp(44)
-            minimumHeight = dp(44)
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-            setOnClickListener { action(); if (description != "关闭桌面歌词" && description != "收起控制面板") scheduleToolbarHide() }
-        }
+    private fun iconButton(
+        icon: Int,
+        description: String,
+        prominent: Boolean = false,
+        action: () -> Unit,
+    ): ImageButton = ImageButton(appContext).apply {
+        setImageResource(icon)
+        contentDescription = description
+        scaleType = ImageView.ScaleType.CENTER
+        imageTintList = ColorStateList.valueOf(Color.WHITE)
+        background = rippleBackground(rounded = true, prominent = prominent)
+        minimumWidth = dp(40)
+        minimumHeight = dp(40)
+        setPadding(dp(9), dp(9), dp(9), dp(9))
+        setOnClickListener { action(); if (description != "关闭桌面歌词") scheduleToolbarHide() }
+    }
 
     private fun textButton(text: String, description: String, action: () -> Unit) = TextView(appContext).apply {
         this.text = text
         contentDescription = description
         textSize = if (text == "A+") 17f else 15f
-        setTextColor(INK)
+        setTextColor(Color.WHITE)
         gravity = Gravity.CENTER
         minimumWidth = dp(40)
         minimumHeight = dp(40)
@@ -392,21 +435,26 @@ internal class FloatingLyricsOverlay(context: Context) {
         setOnClickListener { onColorChange(color); scheduleToolbarHide() }
     }
 
-    private fun rippleBackground(rounded: Boolean): RippleDrawable {
-        val shape = GradientDrawable().apply {
-            if (rounded) {
-                cornerRadius = dp(14).toFloat()
-                setColor(0x0A171A20)
-            } else {
-                shape = GradientDrawable.OVAL
-                setColor(Color.TRANSPARENT)
+    private fun rippleBackground(
+        rounded: Boolean,
+        selected: Boolean = false,
+        prominent: Boolean = false,
+    ): RippleDrawable {
+        val background = GradientDrawable().apply {
+            if (rounded) cornerRadius = dp(14).toFloat() else shape = GradientDrawable.OVAL
+            val fill = when {
+                prominent -> BLUE
+                selected -> 0x442868E8
+                rounded -> 0x20FFFFFF
+                else -> Color.TRANSPARENT
             }
+            setColor(fill)
         }
         val mask = GradientDrawable().apply {
-            if (rounded) cornerRadius = dp(14).toFloat() else this.shape = GradientDrawable.OVAL
+            if (rounded) cornerRadius = dp(14).toFloat() else shape = GradientDrawable.OVAL
             setColor(Color.WHITE)
         }
-        return RippleDrawable(ColorStateList.valueOf(0x26000000), shape, mask)
+        return RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), background, mask)
     }
 
     private fun lyricView(size: Float, face: Typeface) = TextView(appContext).apply {

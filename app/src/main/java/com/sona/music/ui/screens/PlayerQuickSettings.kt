@@ -254,7 +254,7 @@ internal fun LyricQuickSettings(
         )
         SwitchSetting(
             title = "交错滚动效果",
-            subtitle = "Apple Music 风格的逐行平滑滚动与轻微错位",
+            subtitle = "歌词换行时启用弹簧过渡，相邻歌词逐行依次跟随滚动",
             checked = settings.lyricStaggeredScroll,
             onCheckedChange = { enabled -> onUpdate { it.copy(lyricStaggeredScroll = enabled) } },
         )

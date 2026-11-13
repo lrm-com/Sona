@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.animateItem
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.AnimatedVisibility
@@ -28,6 +29,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -75,6 +77,7 @@ import com.sona.music.ui.components.rememberPlayerMotionEnabled
 import com.sona.music.ui.state.hasRealWordTiming
 import com.sona.music.ui.state.lyricActivationTime
 import com.sona.music.ui.state.lyricDepth
+import com.sona.music.ui.state.lyricStagger
 import com.sona.music.ui.state.lyricGap
 import com.sona.music.ui.components.softEdges
 import com.sona.music.ui.theme.SonaUi
@@ -148,8 +151,12 @@ internal fun LyricsPage(
             try {
                 val visible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == activeIndex }
                 if (!motion) listState.scrollToItem(activeIndex, centerOffset)
-                else if (visible != null) listState.animateScrollBy(visible.offset - target,
-                    animationSpec = spring(dampingRatio = 0.95f, stiffness = 180f))
+                else if (visible != null) listState.animateScrollBy(
+                    visible.offset - target,
+                    animationSpec = if (settings.lyricStaggeredScroll) {
+                        spring(dampingRatio = 0.82f, stiffness = 220f)
+                    } else spring(dampingRatio = 0.95f, stiffness = 180f),
+                )
                 else listState.animateScrollToItem(activeIndex, centerOffset)
             } finally {
                 programmaticScroll = false
@@ -189,6 +196,28 @@ internal fun LyricsPage(
             }
             itemsIndexed(lyrics) { index, line ->
                 val active = index == activeIndex
+                val staggerOffset = remember(index) { Animatable(0f) }
+                var previousActiveIndex by remember(index) { mutableStateOf(activeIndex) }
+                LaunchedEffect(activeIndex, settings.lyricStaggeredScroll, state.followPlayback, motion) {
+                    val previous = previousActiveIndex
+                    previousActiveIndex = activeIndex
+                    if (!settings.lyricStaggeredScroll || !state.followPlayback || !motion || previous == activeIndex) {
+                        staggerOffset.snapTo(0f)
+                    } else {
+                        val wave = lyricStagger(index, activeIndex)
+                        if (wave.offsetDp != 0f) {
+                            kotlinx.coroutines.delay(wave.delayMs)
+                            staggerOffset.animateTo(
+                                targetValue = with(density) { wave.offsetDp.dp.toPx() },
+                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 260f),
+                            )
+                            staggerOffset.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(dampingRatio = 0.84f, stiffness = 190f),
+                            )
+                        }
+                    }
+                }
                 val lineCentered = settings.lyricCentered && !settings.lyricInterleaved
                 val lineAlignment = when {
                     settings.lyricInterleaved && index % 2 == 1 -> Alignment.End
@@ -215,6 +244,11 @@ internal fun LyricsPage(
                 val highlightColor = MaterialTheme.colorScheme.onBackground
                 Column(
                     modifier = Modifier
+                        .animateItem(
+                            placementSpec = if (settings.lyricStaggeredScroll) {
+                                spring(dampingRatio = 0.82f, stiffness = 220f)
+                            } else null,
+                        )
                         .fillMaxWidth()
                         .clip(SonaUi.cardShape)
                         .background(tapBackground)
@@ -237,10 +271,7 @@ internal fun LyricsPage(
                             val depthScale = depth.scale + (1f - depth.scale) * focusAmount
                             scaleX = if (motion) depthScale else 1f
                             scaleY = if (motion) depthScale else 1f
-                            translationX = if (settings.lyricStaggeredScroll && motion) {
-                                val direction = if (index % 2 == 0) -1f else 1f
-                                direction * with(density) { (14f * distance.coerceIn(0f, 1f)).dp.toPx() }
-                            } else 0f
+                            translationY = staggerOffset.value
                             renderEffect = blurEffects[if (active) 0 else (depth.blurStep * (1f - focusAmount)).roundToInt()]
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(
                                 if (lineCentered || (settings.lyricInterleaved && index % 2 == 1)) 1f else 0f,
