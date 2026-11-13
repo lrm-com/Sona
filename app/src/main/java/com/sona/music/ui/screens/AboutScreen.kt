@@ -70,13 +70,6 @@ internal fun AboutScreen(onBack: () -> Unit) {
                 }
             }
 
-            Text("关于应用", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Sona 是一款基于 Kotlin、Jetpack Compose、Material 3 与 AndroidX Media3 构建的音乐播放器。专注于轻盈的播放体验、歌词阅读和个人音乐收藏。",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
             Text("项目与反馈", style = MaterialTheme.typography.titleMedium)
             AboutLinkCard(
                 icon = Icons.Rounded.Code,
@@ -89,6 +82,13 @@ internal fun AboutScreen(onBack: () -> Unit) {
                 title = "问题反馈",
                 subtitle = "报告错误或提出建议",
                 onClick = { uriHandler.openUri("https://github.com/lrm-com/Sona/issues") },
+            )
+
+            Text("关于应用", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Sona 是一款基于 Kotlin、Jetpack Compose、Material 3 与 AndroidX Media3 构建的音乐播放器。专注于轻盈的播放体验、歌词阅读和个人音乐收藏。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             Text("开源组件", style = MaterialTheme.typography.titleMedium)
