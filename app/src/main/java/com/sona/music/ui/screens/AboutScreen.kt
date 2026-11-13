@@ -80,7 +80,7 @@ internal fun AboutScreen(onBack: () -> Unit) {
             Text("项目与反馈", style = MaterialTheme.typography.titleMedium)
             AboutLinkCard(
                 icon = Icons.Rounded.Code,
-                title = "项目主页",
+                title = "查看项目",
                 subtitle = "查看源代码与版本更新",
                 onClick = { uriHandler.openUri("https://github.com/lrm-com/Sona") },
             )
