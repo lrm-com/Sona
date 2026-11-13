@@ -313,13 +313,13 @@ private fun HighlightSongRow(
                     color = accent.copy(alpha = 0.16f * alpha),
                     topLeft = topLeft,
                     size = boxSize,
-                    cornerRadius = CornerRadius(14.dp.toPx()),
+                    cornerRadius = CornerRadius(16.dp.toPx(), 16.dp.toPx()),
                 )
                 drawRoundRect(
                     color = accent.copy(alpha = 0.95f * alpha),
                     topLeft = topLeft,
                     size = boxSize,
-                    cornerRadius = CornerRadius(14.dp.toPx()),
+                    cornerRadius = CornerRadius(16.dp.toPx(), 16.dp.toPx()),
                     style = Stroke(width = 2.dp.toPx()),
                 )
             }

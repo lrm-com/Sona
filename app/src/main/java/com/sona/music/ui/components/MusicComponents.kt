@@ -273,6 +273,7 @@ fun SongRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(SonaUi.cardShape)
             .nameActions(listOfNotNull(song.title, song.artist, song.album.takeIf { showAlbumColumn || showAlbumSubtitle })
                 .filter { it.isNotBlank() }.joinToString("\n")) { if (selecting) selection?.toggle(song) else onClick() }
             .padding(horizontal = 16.dp, vertical = 7.dp),

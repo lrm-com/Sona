@@ -277,6 +277,7 @@ class SonaPlaybackService : MediaSessionService() {
             NOTIFICATION_CHANNEL_ID,
         )
             .setChannelNameResourceId(R.string.playback_notification_channel_name)
+            .setSmallIcon(R.drawable.ic_stat_sona)
             .setMediaDescriptionAdapter(
                 object : PlayerNotificationManager.MediaDescriptionAdapter {
                     override fun getCurrentContentTitle(player: Player): CharSequence =
@@ -489,12 +490,23 @@ class SonaPlaybackService : MediaSessionService() {
         if (settings.floatingLyricsEnabled && text.isNotBlank()) {
             floatingLyricsOverlay.show(
                 text = text,
+                translation = line?.translation,
+                title = basePlaybackMetadata?.title?.toString().orEmpty(),
+                isPlaying = player.isPlaying,
                 settings = settings,
                 onFontSizeDelta = { delta ->
                     (application as SonaApplication).settingsRepository.update {
                         it.copy(floatingLyricsFontSize = (it.floatingLyricsFontSize + delta).coerceIn(14, 32))
                     }
                 },
+                onColorChange = { color ->
+                    (application as SonaApplication).settingsRepository.update {
+                        it.copy(floatingLyricsColor = color)
+                    }
+                },
+                onTogglePlayback = { if (player.isPlaying) player.pause() else player.play() },
+                onPrevious = { player.seekToPreviousMediaItem() },
+                onNext = { player.seekToNextMediaItem() },
                 onClose = {
                     (application as SonaApplication).settingsRepository.update { it.copy(floatingLyricsEnabled = false) }
                     floatingLyricsOverlay.hide()
@@ -554,7 +566,7 @@ class SonaPlaybackService : MediaSessionService() {
             getString(R.string.playback_notification_channel_name), NotificationManager.IMPORTANCE_LOW))
         // Starting the foreground service must not wait for network/stream resolution.
         startForeground(NOTIFICATION_ID, Notification.Builder(this, NOTIFICATION_CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("私人 FM")
+            .setSmallIcon(R.drawable.ic_stat_sona).setContentTitle("私人 FM")
             .setContentText("正在准备电台…").setOngoing(true).setOnlyAlertOnce(true)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setStyle(Notification.MediaStyle().setMediaSession(requireNotNull(mediaSession).platformToken))

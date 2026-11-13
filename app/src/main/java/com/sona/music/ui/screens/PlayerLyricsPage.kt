@@ -187,6 +187,19 @@ internal fun LyricsPage(
             }
             itemsIndexed(lyrics) { index, line ->
                 val active = index == activeIndex
+                val lineCentered = settings.lyricCentered && !settings.lyricInterleaved
+                val lineAlignment = when {
+                    settings.lyricInterleaved && index % 2 == 1 -> Alignment.End
+                    settings.lyricInterleaved -> Alignment.Start
+                    settings.lyricCentered -> Alignment.CenterHorizontally
+                    else -> Alignment.Start
+                }
+                val lineTextAlign = when {
+                    settings.lyricInterleaved && index % 2 == 1 -> TextAlign.End
+                    settings.lyricInterleaved -> TextAlign.Start
+                    settings.lyricCentered -> TextAlign.Center
+                    else -> TextAlign.Start
+                }
                 val animatedColor = MaterialTheme.colorScheme.onBackground
                 val pressSource = remember(line) { MutableInteractionSource() }
                 val pressed by pressSource.collectIsPressedAsState()
@@ -224,11 +237,11 @@ internal fun LyricsPage(
                             scaleY = if (motion) depthScale else 1f
                             renderEffect = blurEffects[if (active) 0 else (depth.blurStep * (1f - focusAmount)).roundToInt()]
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(
-                                if (settings.lyricCentered) 0.5f else 0f,
+                                if (lineCentered || (settings.lyricInterleaved && index % 2 == 1)) 1f else 0f,
                                 0.5f,
                             )
                         },
-                    horizontalAlignment = if (settings.lyricCentered) Alignment.CenterHorizontally else Alignment.Start,
+                    horizontalAlignment = lineAlignment,
                 ) {
                     AnimatedVisibility(
                         visible = index == gapBeforeIndex,
@@ -254,7 +267,7 @@ internal fun LyricsPage(
                             highlightColor = highlightColor,
                             fontSize = settings.lyricFontSize,
                             fontWeight = settings.lyricFontWeight,
-                            centered = settings.lyricCentered,
+                            centered = lineCentered,
                         )
                     } else {
                         Text(
@@ -263,7 +276,7 @@ internal fun LyricsPage(
                             fontSize = settings.lyricFontSize.sp,
                             lineHeight = (settings.lyricFontSize + 4).sp,
                             fontWeight = FontWeight(settings.lyricFontWeight),
-                            textAlign = if (settings.lyricCentered) TextAlign.Center else TextAlign.Start,
+                            textAlign = lineTextAlign,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -277,7 +290,7 @@ internal fun LyricsPage(
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (active) 0.82f else 0.52f),
                             fontSize = (settings.lyricFontSize - 5).coerceAtLeast(14).sp,
                             lineHeight = (settings.lyricFontSize - 2).coerceAtLeast(18).sp,
-                            textAlign = if (settings.lyricCentered) TextAlign.Center else TextAlign.Start,
+                            textAlign = lineTextAlign,
                             modifier = Modifier.fillMaxWidth().padding(top = 1.dp),
                         )
                     }
@@ -291,7 +304,7 @@ internal fun LyricsPage(
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (active) 0.76f else 0.48f),
                             fontSize = (settings.lyricFontSize - 6).coerceAtLeast(13).sp,
                             lineHeight = (settings.lyricFontSize - 2).coerceAtLeast(18).sp,
-                            textAlign = if (settings.lyricCentered) TextAlign.Center else TextAlign.Start,
+                            textAlign = lineTextAlign,
                             modifier = Modifier.fillMaxWidth().padding(top = 1.dp),
                         )
                     }

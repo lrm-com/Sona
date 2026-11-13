@@ -338,7 +338,7 @@ fun SettingsScreen(
                 SettingsCardDivider()
                 SettingRow(
                     title = "桌面歌词",
-                    subtitle = if (settings.floatingLyricsEnabled) "透明悬浮显示 · 轻触歌词可调整" else "显示在其他应用上层，需要授予悬浮窗权限",
+                    subtitle = if (settings.floatingLyricsEnabled) "轻触歌词打开控制栏；右侧 × 或播放通知可关闭" else "显示在其他应用上层，需要授予悬浮窗权限",
                     leading = { Icon(Icons.Rounded.MusicNote, contentDescription = null) },
                     trailing = {
                         Switch(
@@ -402,7 +402,7 @@ fun SettingsScreen(
                             )
                         }
                         Text(
-                            "背景保持透明；悬浮歌词轻触后可临时显示字号和锁定控件。",
+                            "轻触歌词打开控制栏；使用 × 关闭桌面歌词，也可通过播放通知关闭。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 2.dp),

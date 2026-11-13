@@ -36,6 +36,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -59,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sona.music.data.AudioEffectMode
 import com.sona.music.data.AudioQuality
+import com.sona.music.data.LyricBackgroundMode
 import com.sona.music.data.canGenerateFromOriginal
 import com.sona.music.data.songArtistIdentities
 import com.sona.music.data.SonaSettings
@@ -143,7 +151,10 @@ fun PlayerScreen(
     LaunchedEffect(canDrag) { if (!canDrag && sheetOffset() > 0f) onSheetDragCancel() }
     BackHandler(onBack = onClose)
     val accentScheme = MaterialTheme.colorScheme
-    PlayerBackdrop(song = song) {
+    PlayerBackdrop(
+        song = song,
+        lyricBackgroundMode = settings.lyricBackgroundMode.takeIf { pagerState.currentPage == 2 },
+    ) {
         val immersive = settings.immersivePlayer
         val fullControlsVisible = !(pagerState.currentPage == 2 && settings.hideLyricControls)
         // Measure real controls rather than guessing fixed 96/236dp overlay insets. Text scale,
@@ -338,20 +349,69 @@ private fun PlayerContentPager(
 }
 
 @Composable
-private fun PlayerBackdrop(song: Song, content: @Composable () -> Unit) {
+private fun PlayerBackdrop(
+    song: Song,
+    lyricBackgroundMode: LyricBackgroundMode?,
+    content: @Composable () -> Unit,
+) {
     PlayerArtworkTheme(song.artworkUrl) {
         val artwork = LocalDetailArtwork.current
         val background = MaterialTheme.colorScheme.background
         Box(Modifier.fillMaxSize().background(background)) {
-            artwork.blurred?.let { bitmap ->
-                Image(bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().alpha(0.8f))
+            when (lyricBackgroundMode) {
+                LyricBackgroundMode.COVER -> artwork.image?.let { bitmap ->
+                    Image(bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().alpha(0.88f))
+                }
+                else -> artwork.blurred?.let { bitmap ->
+                    Image(bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().alpha(0.8f))
+                }
             }
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-                0f to background.copy(alpha = 0.22f),
-                0.5f to background.copy(alpha = 0.38f),
-                1f to background.copy(alpha = 0.88f),
-            )))
+            if (lyricBackgroundMode == LyricBackgroundMode.FLUID) {
+                val transition = rememberInfiniteTransition(label = "fluidLyricBackdrop")
+                val rotation by transition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 360f,
+                    animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                        animation = tween(24_000, easing = LinearEasing),
+                        repeatMode = RepeatMode.Restart,
+                    ),
+                    label = "fluidLyricBackdropRotation",
+                )
+                Box(
+                    Modifier.fillMaxSize().graphicsLayer {
+                        rotationZ = rotation
+                        scaleX = 1.8f
+                        scaleY = 1.8f
+                    }.background(Brush.linearGradient(
+                        listOf(
+                            artwork.highlight.copy(alpha = 0.34f),
+                            artwork.background.copy(alpha = 0.5f),
+                            background.copy(alpha = 0.42f),
+                            artwork.highlight.copy(alpha = 0.22f),
+                        ),
+                    )),
+                )
+            }
+            val overlay = when (lyricBackgroundMode) {
+                LyricBackgroundMode.COVER -> Brush.verticalGradient(
+                    0f to background.copy(alpha = 0.34f),
+                    0.5f to background.copy(alpha = 0.58f),
+                    1f to background.copy(alpha = 0.94f),
+                )
+                LyricBackgroundMode.FLUID -> Brush.verticalGradient(
+                    0f to background.copy(alpha = 0.48f),
+                    0.5f to background.copy(alpha = 0.66f),
+                    1f to background.copy(alpha = 0.92f),
+                )
+                else -> Brush.verticalGradient(
+                    0f to background.copy(alpha = 0.22f),
+                    0.5f to background.copy(alpha = 0.38f),
+                    1f to background.copy(alpha = 0.88f),
+                )
+            }
+            Box(Modifier.fillMaxSize().background(overlay))
             content()
         }
     }
