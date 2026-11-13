@@ -85,6 +85,7 @@ internal class FloatingLyricsOverlay(context: Context) {
     private var onColorChange: (FloatingLyricsColor) -> Unit = {}
     private val swatchDots = mutableMapOf<FloatingLyricsColor, View>()
     private var onTranslationToggle: () -> Unit = {}
+    private var onLockedChange: (Boolean) -> Unit = {}
     private var onTogglePlayback: () -> Unit = {}
     private var onPrevious: () -> Unit = {}
     private var onNext: () -> Unit = {}
@@ -117,7 +118,6 @@ internal class FloatingLyricsOverlay(context: Context) {
             gravity = Gravity.CENTER_VERTICAL
         }
         title.text = "桌面歌词"
-        updateLockButton()
         header.addView(title, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
             marginStart = dp(8)
             marginEnd = dp(4)
@@ -127,6 +127,7 @@ internal class FloatingLyricsOverlay(context: Context) {
             updateLockButton()
             onLockedChange(locked)
         }
+        updateLockButton()
         header.addView(lockButton, buttonParams())
         header.addView(iconButton(R.drawable.ic_lyrics_close, "关闭桌面歌词") { onClose() }, buttonParams())
         toolbar.addView(header, LinearLayout.LayoutParams(maxWidth - dp(16), dp(44)))
@@ -191,6 +192,7 @@ internal class FloatingLyricsOverlay(context: Context) {
         this.onFontSizeDelta = onFontSizeDelta
         this.onColorChange = onColorChange
         this.onTranslationToggle = onTranslationToggle
+        this.onLockedChange = onLockedChange
         this.onTogglePlayback = onTogglePlayback
         this.onPrevious = onPrevious
         this.onNext = onNext
@@ -274,7 +276,7 @@ internal class FloatingLyricsOverlay(context: Context) {
                     val minX = -screenWidth / 2 + halfWindow
                     val maxX = screenWidth / 2 - halfWindow
                     params.x = (startX + dx.roundToInt()).coerceIn(minX, maxX)
-                    params.y = (startY + dy.roundToInt()).roundToInt()
+                    params.y = startY + dy.roundToInt()
                         .coerceIn(0, (screenHeight - lyricsRoot.height).coerceAtLeast(0))
                     runCatching { windowManager.updateViewLayout(lyricsRoot, params) }
                     if (toolbarParams != null) updateToolbarPosition()
@@ -355,8 +357,8 @@ internal class FloatingLyricsOverlay(context: Context) {
             scaleType = ImageView.ScaleType.CENTER
             imageTintList = ColorStateList.valueOf(INK)
             background = rippleBackground(rounded = true)
-            minWidth = dp(44)
-            minHeight = dp(44)
+            minimumWidth = dp(44)
+            minimumHeight = dp(44)
             setPadding(dp(10), dp(10), dp(10), dp(10))
             setOnClickListener { action(); if (description != "关闭桌面歌词" && description != "收起控制面板") scheduleToolbarHide() }
         }
@@ -367,8 +369,8 @@ internal class FloatingLyricsOverlay(context: Context) {
         textSize = if (text == "A+") 17f else 15f
         setTextColor(INK)
         gravity = Gravity.CENTER
-        minWidth = dp(40)
-        minHeight = dp(40)
+        minimumWidth = dp(40)
+        minimumHeight = dp(40)
         background = rippleBackground(rounded = true)
         setOnClickListener { action() }
     }
@@ -401,7 +403,7 @@ internal class FloatingLyricsOverlay(context: Context) {
             }
         }
         val mask = GradientDrawable().apply {
-            if (rounded) cornerRadius = dp(14).toFloat() else shape = GradientDrawable.OVAL
+            if (rounded) cornerRadius = dp(14).toFloat() else this.shape = GradientDrawable.OVAL
             setColor(Color.WHITE)
         }
         return RippleDrawable(ColorStateList.valueOf(0x26000000), shape, mask)
