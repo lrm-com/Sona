@@ -175,7 +175,7 @@ fun PlayerScreen(
                 settings = settings,
                 audioInfo = audioInfo,
                 controlsVisible = fullControlsVisible,
-                sourceRowInPage = false,
+                sourceRowInPage = true,
                 topInset = 0.dp,
                 bottomInset = 0.dp,
                 modifier = Modifier.weight(1f).fillMaxWidth().testTag("player-pager").nestedScroll(nestedDismiss),
@@ -203,18 +203,6 @@ fun PlayerScreen(
                     onOpenSongInfo = onOpenSongActions,
                     canSeek = canSeek,
                     radioModeLabel = radioModeLabel, modeEnabled = modeEnabled, canPrevious = canPrevious,
-                )
-            }
-            if (pagerState.currentPage == 2) {
-                LyricSourceRow(
-                    hasTranslation = lyrics.any { !it.translation.isNullOrBlank() },
-                    hasRomanization = lyrics.any { !it.romanization.isNullOrBlank() },
-                    showTranslation = settings.showTranslationLyrics,
-                    showRomanization = settings.showRomanizedLyrics,
-                    onToggleTranslation = { onUpdateSettings { it.copy(showTranslationLyrics = !settings.showTranslationLyrics) } },
-                    onToggleRomanization = { onUpdateSettings { it.copy(showRomanizedLyrics = !settings.showRomanizedLyrics) } },
-                    onOpenSettings = { showLyricSettings = true },
-                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
