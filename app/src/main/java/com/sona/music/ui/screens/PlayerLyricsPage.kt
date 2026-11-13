@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.animateItem
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.AnimatedVisibility
@@ -244,11 +243,6 @@ internal fun LyricsPage(
                 val highlightColor = MaterialTheme.colorScheme.onBackground
                 Column(
                     modifier = Modifier
-                        .animateItem(
-                            placementSpec = if (settings.lyricStaggeredScroll) {
-                                spring(dampingRatio = 0.82f, stiffness = 220f)
-                            } else null,
-                        )
                         .fillMaxWidth()
                         .clip(SonaUi.cardShape)
                         .background(tapBackground)
@@ -259,7 +253,11 @@ internal fun LyricsPage(
                         }
                         .heightIn(min = 48.dp)
                         .padding(horizontal = 10.dp, vertical = 3.dp)
-                        .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
+                        .animateContentSize(
+                            animationSpec = if (settings.lyricStaggeredScroll) {
+                                spring(dampingRatio = 0.82f, stiffness = 220f)
+                            } else spring(stiffness = Spring.StiffnessMediumLow),
+                        )
                         .graphicsLayer {
                             val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
                             val height = listState.layoutInfo.viewportSize.height.toFloat().coerceAtLeast(1f)
