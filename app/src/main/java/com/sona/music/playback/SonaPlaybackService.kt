@@ -277,7 +277,6 @@ class SonaPlaybackService : MediaSessionService() {
             NOTIFICATION_CHANNEL_ID,
         )
             .setChannelNameResourceId(R.string.playback_notification_channel_name)
-            .setSmallIcon(R.drawable.ic_stat_sona)
             .setMediaDescriptionAdapter(
                 object : PlayerNotificationManager.MediaDescriptionAdapter {
                     override fun getCurrentContentTitle(player: Player): CharSequence =
@@ -355,6 +354,7 @@ class SonaPlaybackService : MediaSessionService() {
             .setCustomActionReceiver(customLyricsActionReceiver)
             .build()
             .apply {
+                setSmallIcon(R.drawable.ic_stat_sona)
                 setMediaSessionToken(requireNotNull(mediaSession).platformToken)
                 setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 setUseRewindAction(false)
