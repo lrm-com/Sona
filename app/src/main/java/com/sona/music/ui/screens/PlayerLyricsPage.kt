@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.animateItemPlacement
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.AnimatedVisibility
@@ -213,11 +212,6 @@ internal fun LyricsPage(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .animateItemPlacement(
-                            animationSpec = if (settings.lyricStaggeredScroll) {
-                                spring(dampingRatio = 0.78f, stiffness = 220f)
-                            } else spring(dampingRatio = 0.92f, stiffness = 260f),
-                        )
                         .clickable(interactionSource = pressSource, indication = null) {
                             tappedIndex = index
                             state.followPlayback = true
