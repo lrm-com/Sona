@@ -3,6 +3,7 @@ package com.sona.music
 import android.app.Application
 import com.sona.music.data.PersonalRadio
 import com.sona.music.data.CacheMaintenance
+import com.sona.music.data.AudioCacheStorage
 import com.sona.music.data.EchoCompatibleKugouGateway
 import com.sona.music.data.KugouDirectClient
 import com.sona.music.data.OfflineContentRepository
@@ -30,6 +31,8 @@ class SonaApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        AudioCacheStorage.migrateLegacy(this)
+        offlineContentRepository // Migrate the old cacheDir snapshot before disposable-cache trimming.
         CacheMaintenance.trimToLimit(this, settingsRepository.settings.value.cacheLimitMb)
     }
 }

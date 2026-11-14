@@ -22,8 +22,8 @@ android {
         applicationId = "com.sona.music"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 18
+        versionName = "1.0.0-dev.18"
         buildConfigField(
             "String",
             "KUGOU_GATEWAY_URL",

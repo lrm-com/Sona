@@ -15,7 +15,21 @@ data class CachedUserLibrary(
 )
 
 class OfflineContentRepository(context: Context) {
-    private val directory = File(context.cacheDir, "sona_content")
+    private val appContext = context.applicationContext
+    private val directory = File(appContext.noBackupFilesDir, "sona_content")
+
+    init {
+        val legacy = File(appContext.cacheDir, "sona_content")
+        if (legacy.exists() && !directory.exists()) {
+            directory.parentFile?.mkdirs()
+            if (!legacy.renameTo(directory)) {
+                runCatching {
+                    legacy.copyRecursively(directory, overwrite = false)
+                    legacy.deleteRecursively()
+                }.onFailure { directory.deleteRecursively() }
+            }
+        }
+    }
 
     fun loadUserLibrary(userId: Long): CachedUserLibrary? =
         readObject(fileFor("library", userId.toString()))?.let { root ->

@@ -46,6 +46,7 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.sona.music.R
 import com.sona.music.data.CacheMaintenance
+import com.sona.music.data.AudioCacheStorage
 import com.sona.music.data.KugouDirectClient
 import com.sona.music.data.PlaybackMode
 import com.sona.music.data.ResolvedSongStream
@@ -107,7 +108,7 @@ class SonaPlaybackService : MediaSessionService() {
         super.onCreate()
         activeService = this
         audioCache = SimpleCache(
-            File(cacheDir, AUDIO_CACHE_DIRECTORY),
+            AudioCacheStorage.directory(this),
             LeastRecentlyUsedCacheEvictor(readCacheLimitBytes()),
             StandaloneDatabaseProvider(this),
         )
@@ -942,7 +943,6 @@ class SonaPlaybackService : MediaSessionService() {
         const val EXTRA_ARTWORK = "com.sona.music.extra.ARTWORK"
         const val EXTRA_CACHE_KEY = "com.sona.music.extra.CACHE_KEY"
         const val EXTRA_START_POSITION_MS = "com.sona.music.extra.START_POSITION_MS"
-        private const val AUDIO_CACHE_DIRECTORY = "sona_audio"
         private const val NOTIFICATION_ID = 1001
         private const val NOTIFICATION_CHANNEL_ID = "sona_playback"
         private const val ACTION_ENABLE_FLOATING_LYRICS = "com.sona.music.action.ENABLE_FLOATING_LYRICS"
@@ -1128,7 +1128,7 @@ class SonaPlaybackService : MediaSessionService() {
 
         fun clearAudioCache(context: Context) {
             activeService?.clearAudioCache() ?: runCatching {
-                File(context.cacheDir, AUDIO_CACHE_DIRECTORY).deleteRecursively()
+                AudioCacheStorage.directory(context).deleteRecursively()
             }
         }
 
@@ -1146,7 +1146,7 @@ class SonaPlaybackService : MediaSessionService() {
                     preferredEffect = preferredEffect,
                 )
             }
-            val directory = File(context.cacheDir, AUDIO_CACHE_DIRECTORY)
+            val directory = AudioCacheStorage.directory(context)
             if (!directory.isDirectory) return null
             val cache = runCatching {
                 SimpleCache(

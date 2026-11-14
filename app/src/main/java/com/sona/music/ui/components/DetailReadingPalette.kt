@@ -9,7 +9,7 @@ import com.sona.music.color.hct.Hct
 /** Neutral charcoal canvas lets the artwork and a restrained accent carry the page identity. */
 internal fun detailReadingBackground(seed: Int): Color {
     val source = Hct.fromInt(seed)
-    return Color(Hct.from(source.hue, source.chroma.coerceAtMost(5.0), 11.0).toInt())
+    return Color(Hct.from(source.hue, source.chroma.coerceAtMost(5.0), 18.0).toInt())
 }
 
 internal fun detailReadingScheme(background: Color, highlight: Color): ColorScheme {
@@ -49,14 +49,14 @@ internal fun detailReadingScheme(background: Color, highlight: Color): ColorSche
         surface = background,
         onSurface = Color(0xFFF7F5F2),
         onSurfaceVariant = Color(0xFFC4C0C2),
-        surfaceVariant = neutralSurface(20.0),
-        surfaceDim = neutralSurface(9.0),
-        surfaceBright = neutralSurface(25.0),
-        surfaceContainerLowest = neutralSurface(9.0),
-        surfaceContainerLow = neutralSurface(15.0),
-        surfaceContainer = neutralSurface(18.0),
-        surfaceContainerHigh = neutralSurface(21.0),
-        surfaceContainerHighest = neutralSurface(24.0),
+        surfaceVariant = neutralSurface(22.0),
+        surfaceDim = neutralSurface(14.0),
+        surfaceBright = neutralSurface(28.0),
+        surfaceContainerLowest = neutralSurface(15.0),
+        surfaceContainerLow = neutralSurface(20.0),
+        surfaceContainer = neutralSurface(22.0),
+        surfaceContainerHigh = neutralSurface(24.0),
+        surfaceContainerHighest = neutralSurface(27.0),
         surfaceTint = background,
         outline = Color.White.copy(alpha = 0.26f),
         outlineVariant = Color.White.copy(alpha = 0.12f),

@@ -250,7 +250,9 @@ internal fun LyricsPage(
                         // Keep the same row index and scroll anchor as the following lyric.
                         LyricGapIndicator(
                             position = { framePosition.value },
-                            modifier = Modifier.padding(bottom = 4.dp).testTag("lyric-gap-indicator"),
+                            modifier = Modifier
+                                .padding(start = if (lineCentered) 0.dp else 10.dp, bottom = 4.dp)
+                                .testTag("lyric-gap-indicator"),
                         )
                     }
                     Box(
