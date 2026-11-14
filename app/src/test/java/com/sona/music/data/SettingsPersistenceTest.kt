@@ -16,7 +16,7 @@ class SettingsPersistenceTest {
 
     @Before fun reset() { context.getSharedPreferences("sona_settings", Context.MODE_PRIVATE).edit().clear().commit() }
 
-    @Test fun newPreferencesAreOffAndPersistWithoutResettingLyricChoices() {
+    @Test fun newPreferencesUseDefaultsAndPersistWithoutResettingLyricChoices() {
         val repository = SettingsRepository(context)
         assertFalse(repository.settings.value.amoledBackground)
         assertFalse(repository.settings.value.keepScreenOn)
@@ -28,6 +28,8 @@ class SettingsPersistenceTest {
         assertTrue(repository.settings.value.floatingLyricsCentered)
         assertFalse(repository.settings.value.lyricInterleaved)
         assertFalse(repository.settings.value.lyricStaggeredScroll)
+        assertTrue(repository.settings.value.lyricFade)
+        assertTrue(repository.settings.value.lyricDistant)
         repository.update {
             it.copy(
                 amoledBackground = true,
@@ -60,5 +62,15 @@ class SettingsPersistenceTest {
         repository.update { it.copy(keepScreenOn = false, amoledBackground = false) }
         assertFalse(SettingsRepository(context).settings.value.keepScreenOn)
         assertFalse(SettingsRepository(context).settings.value.amoledBackground)
+    }
+
+    @Test fun explicitSavedLyricFadeChoicesAreNotOverwrittenByTheNewDefault() {
+        context.getSharedPreferences("sona_settings", Context.MODE_PRIVATE).edit()
+            .putBoolean("lyric_fade", false)
+            .putBoolean("lyric_distant", false)
+            .commit()
+        val repository = SettingsRepository(context)
+        assertFalse(repository.settings.value.lyricFade)
+        assertFalse(repository.settings.value.lyricDistant)
     }
 }

@@ -46,10 +46,12 @@ internal class FloatingLyricsOverlay(context: Context) {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
         setPadding(dp(12), dp(10), dp(12), dp(10))
-        background = GradientDrawable().apply {
-            setColor(0xEF20242D.toInt())
+        background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xF52A303B.toInt(), 0xF2161920.toInt()),
+        ).apply {
             cornerRadius = dp(24).toFloat()
-            setStroke(dp(1), 0x30FFFFFF)
+            setStroke(dp(1), 0x36FFFFFF)
         }
         elevation = dp(12).toFloat()
     }
@@ -71,8 +73,11 @@ internal class FloatingLyricsOverlay(context: Context) {
         contentDescription = "桌面歌词；轻触显示或收起控制面板，拖动可移动"
     }
     private val translationText = lyricView(15f, Typeface.create("sans-serif", Typeface.NORMAL)).apply {
-        setTextColor(0xE6FFFFFF.toInt())
         contentDescription = "桌面歌词译文"
+        visibility = View.GONE
+    }
+    private val romanizationText = lyricView(14f, Typeface.create("sans-serif", Typeface.NORMAL)).apply {
+        contentDescription = "桌面歌词音译"
         visibility = View.GONE
     }
 
@@ -113,6 +118,9 @@ internal class FloatingLyricsOverlay(context: Context) {
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
         ))
         lyricsRoot.addView(translationText, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+        ))
+        lyricsRoot.addView(romanizationText, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
         ))
         lyricText.setOnClickListener { toggleToolbar() }
@@ -185,8 +193,15 @@ internal class FloatingLyricsOverlay(context: Context) {
             setBackgroundColor(0x24FFFFFF)
         }, LinearLayout.LayoutParams(contentWidth, dp(1)).apply {
             topMargin = dp(4)
-            bottomMargin = dp(4)
+            bottomMargin = dp(6)
         })
+        toolbar.addView(TextView(appContext).apply {
+            text = "歌词样式"
+            textSize = 11f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(0xFFADB4C2.toInt())
+            gravity = Gravity.CENTER_VERTICAL
+        }, LinearLayout.LayoutParams(contentWidth, dp(18)))
         val options = LinearLayout(appContext).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -210,6 +225,7 @@ internal class FloatingLyricsOverlay(context: Context) {
     fun show(
         text: String,
         translation: String?,
+        romanization: String?,
         hasTranslation: Boolean,
         title: String,
         isPlaying: Boolean,
@@ -245,8 +261,11 @@ internal class FloatingLyricsOverlay(context: Context) {
         playbackButton.setImageResource(if (isPlaying) R.drawable.ic_lyrics_pause else R.drawable.ic_lyrics_play)
         playbackButton.contentDescription = if (isPlaying) "暂停播放" else "继续播放"
         val translated = translation?.trim().orEmpty()
+        val romanized = romanization?.trim().orEmpty()
         translationText.text = translated
+        romanizationText.text = romanized
         translationText.visibility = if (settings.showTranslationLyrics && translated.isNotBlank()) View.VISIBLE else View.GONE
+        romanizationText.visibility = if (settings.showRomanizedLyrics && romanized.isNotBlank()) View.VISIBLE else View.GONE
         translationButton.visibility = if (hasTranslation) View.VISIBLE else View.GONE
         translationButton.contentDescription = if (settings.showTranslationLyrics) "隐藏桌面歌词翻译" else "显示桌面歌词翻译"
         translationButton.background = rippleBackground(rounded = true, selected = settings.showTranslationLyrics)
@@ -278,10 +297,14 @@ internal class FloatingLyricsOverlay(context: Context) {
         if (style == lastStyle) return
         lyricText.textSize = style.fontSize.toFloat()
         lyricText.setTextColor(style.color.argb)
+        translationText.setTextColor(withAlpha(style.color.argb, 0xD8))
+        romanizationText.setTextColor(withAlpha(style.color.argb, 0xBC))
         lyricText.gravity = if (style.centered) Gravity.CENTER else Gravity.START or Gravity.CENTER_VERTICAL
         translationText.gravity = lyricText.gravity
+        romanizationText.gravity = lyricText.gravity
         lyricText.maxWidth = maxWidth
         translationText.maxWidth = maxWidth
+        romanizationText.maxWidth = maxWidth
         swatchDots.forEach { (color, dot) ->
             dot.background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
@@ -456,6 +479,9 @@ internal class FloatingLyricsOverlay(context: Context) {
         }
         return RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), background, mask)
     }
+
+    private fun withAlpha(color: Int, alpha: Int): Int =
+        Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
 
     private fun lyricView(size: Float, face: Typeface) = TextView(appContext).apply {
         textSize = size

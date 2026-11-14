@@ -166,6 +166,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.withContext
 import kotlin.random.Random
 import java.time.LocalDate
@@ -204,6 +207,7 @@ fun SonaApp(
     val playerUiState = rememberPlayerUiState()
     var miniCoverBounds by remember { mutableStateOf<Rect?>(null) }
     var playerCoverBounds by remember { mutableStateOf<Rect?>(null) }
+    var coverTransitionWait by remember { mutableStateOf<Job?>(null) }
     val seekState = remember { PlaybackSeekState() }
     var playbackResolveJob by remember { mutableStateOf<Job?>(null) }
     var playbackRequestGeneration by remember { mutableIntStateOf(0) }
@@ -378,11 +382,34 @@ fun SonaApp(
         if (!SonaPlaybackService.radioPlayback.value) playbackQueueRepository.save(queue, currentSong?.id)
     }
 
-    fun openPlayer() { if (currentSong != null) playerSheet.open() }
-    fun beginPlayerDragOpen() { if (currentSong != null) playerSheet.beginOpenDrag() }
+    fun openPlayer() {
+        if (currentSong == null) return
+        coverTransitionWait?.cancel()
+        playerCoverBounds = null
+        playerSheet.prepareOpen()
+        if (playerUiState.pager.currentPage == 1 && miniCoverBounds != null) {
+            coverTransitionWait = scope.launch {
+                withTimeoutOrNull(400) {
+                    snapshotFlow { playerCoverBounds }.first { it != null }
+                }
+                if (playerSheet.visible && !playerSheet.closing) playerSheet.animateOpen()
+            }
+        } else {
+            playerSheet.animateOpen()
+        }
+    }
+    fun beginPlayerDragOpen() {
+        coverTransitionWait?.cancel()
+        coverTransitionWait = null
+        if (currentSong != null) playerSheet.beginOpenDrag()
+    }
     fun dragPlayerSheet(deltaY: Float) { if (currentSong != null) playerSheet.dragBy(deltaY) }
     fun settlePlayerDragOpen(velocity: Float) { playerSheet.finishOpening(velocity) }
-    fun closePlayerSheet() { playerSheet.close() }
+    fun closePlayerSheet() {
+        coverTransitionWait?.cancel()
+        coverTransitionWait = null
+        playerSheet.close()
+    }
 
     BackHandler(enabled = showPlayerSheet || visibleOverlay != OverlayScreen.NONE) {
         if (showPlayerSheet) closePlayerSheet() else navigateBack()
@@ -1370,12 +1397,19 @@ fun SonaApp(
                 LaunchedEffect(Unit) { playerSheet.hideImmediately() }
             }
         }
-        // During dismissal the full-screen shield is still mounted. Put a real mini player
-        // above it so a new touch can interrupt the close instead of being swallowed.
-        // Keep it mounted throughout a drag, even after closing becomes false.
-        if (showMini && (playerSheet.closing || playerSheet.openingDrag)) {
+        // Keep the mini player in front while the full page expands from it (and while it
+        // collapses back). This makes the visible player grow upward instead of replacing
+        // the mini controls with the full-page footer on the first frame.
+        if (showMini && showPlayerSheet && playerSheet.offsetPx > 0f) {
             currentSong?.let { song ->
-                Box(Modifier.align(Alignment.BottomCenter).background(MaterialTheme.colorScheme.surfaceContainer)) {
+                Box(
+                    Modifier.align(Alignment.BottomCenter)
+                        .graphicsLayer {
+                            alpha = (playerSheet.offsetPx /
+                                (playerContainerHeightPx * 0.18f).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        }
+                        .background(MaterialTheme.colorScheme.surfaceContainer),
+                ) {
                     MiniPlayer(song, isPlaying, shownPositionMs(), shownDurationMs,
                         ::openPlayer, ::beginPlayerDragOpen, ::dragPlayerSheet, ::settlePlayerDragOpen,
                         ::togglePlayback, { showQueue = true }, controlsEnabled = !radioPlayback || !radioState.busy,
@@ -1490,11 +1524,6 @@ fun SonaApp(
                             actionTarget = null
                             openAddSongs(listOf(target.song))
                         },
-                        onSelectMultiple = if (page.screen in setOf(OverlayScreen.NONE, OverlayScreen.SEARCH, OverlayScreen.ARTIST,
-                            OverlayScreen.ALBUM, OverlayScreen.PLAYLIST, OverlayScreen.HISTORY, OverlayScreen.RECOMMEND) && !showPlayerSheet) ({
-                            actionTarget = null
-                            page.selection.start(target.song)
-                        }) else null,
                         onArtist = { openArtist(target.song) },
                         onAlbum = { openCollection(target.song, OverlayScreen.ALBUM) },
                         onProperties = {

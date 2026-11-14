@@ -74,7 +74,7 @@ fun DetailArtworkTheme(artworkUrl: String?, content: @Composable () -> Unit) {
                 val raw = palette.getMutedColor(palette.getDominantColor(0xFF403B3D.toInt()))
                 val hct = Hct.fromInt(raw)
                 val background = Color(Hct.from(hct.hue, hct.chroma.coerceAtMost(32.0), hct.tone.coerceIn(22.0, 30.0)).toInt())
-                val highlight = Color(Hct.from(hct.hue, hct.chroma.coerceAtMost(24.0), 88.0).toInt())
+                val highlight = Color(Hct.from(hct.hue, hct.chroma.coerceAtMost(40.0), 76.0).toInt())
                 val readingSeed = Palette.from(small)
                     .setRegion(small.width / 6, small.height * 2 / 3, small.width * 5 / 6, small.height)
                     .clearFilters().generate().getDominantColor(raw)

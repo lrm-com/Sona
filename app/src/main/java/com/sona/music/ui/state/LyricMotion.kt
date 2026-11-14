@@ -33,19 +33,6 @@ internal class LyricPlaybackClock {
 
 internal data class LyricDepth(val alpha: Float, val scale: Float, val blurStep: Int)
 
-internal data class LyricStagger(val delayMs: Long, val offsetDp: Float)
-
-/** A small vertical spring wave: nearby rows react first; distant rows follow in sequence. */
-internal fun lyricStagger(lineIndex: Int, activeIndex: Int): LyricStagger {
-    val signedDistance = lineIndex - activeIndex
-    val distance = kotlin.math.abs(signedDistance).coerceAtMost(8)
-    if (distance == 0) return LyricStagger(delayMs = 0L, offsetDp = 0f)
-    val offset = (3.5f + distance * 0.75f).coerceAtMost(9.5f)
-    return LyricStagger(
-        delayMs = distance * 18L,
-        offsetDp = if (signedDistance > 0) offset else -offset,
-    )
-}
 internal fun lyricDepth(distance: Float, active: Boolean, browsing: Boolean, fade: Boolean, distant: Boolean, blur: Boolean): LyricDepth {
     if (active) return LyricDepth(1f, 1f, 0)
     val d = distance.coerceIn(0f, 1f)

@@ -45,12 +45,22 @@ internal class PlayerSheetState(private val scope: CoroutineScope, height: Float
         densityScale = density
     }
 
-    fun open() {
+    fun prepareOpen() {
         openingDrag = false
         dragging = false
+        animation?.cancel()
         if (!visible) offsetPx = heightPx
+        closing = false
         visible = true
-        settle(dismiss = false)
+    }
+
+    fun animateOpen() {
+        if (visible && !closing) settle(dismiss = false)
+    }
+
+    fun open() {
+        prepareOpen()
+        animateOpen()
     }
 
     fun beginOpenDrag() {

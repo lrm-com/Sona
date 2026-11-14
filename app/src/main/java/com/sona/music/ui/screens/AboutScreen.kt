@@ -54,7 +54,7 @@ internal fun AboutScreen(onBack: () -> Unit) {
                         modifier = Modifier.size(104.dp).clip(RoundedCornerShape(24.dp)),
                     )
                     Text("Sona", style = MaterialTheme.typography.headlineMedium)
-                    Text("把喜欢的音乐，留在身边。", style = MaterialTheme.typography.bodyMedium,
+                    Text("听见热爱", style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Surface(
                         color = MaterialTheme.colorScheme.secondaryContainer,
@@ -86,7 +86,12 @@ internal fun AboutScreen(onBack: () -> Unit) {
 
             Text("关于应用", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Sona 是一款基于 Kotlin、Jetpack Compose、Material 3 与 AndroidX Media3 构建的音乐播放器。专注于轻盈的播放体验、歌词阅读和个人音乐收藏。",
+                "Sona 是一款专注音乐聆听体验的 Android 音乐播放器。你可以发现每日推荐与私人电台、管理喜欢和收藏的歌单，并在播放时查看逐字歌词、译文与音译。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                "支持播放队列、播放历史、歌单导入与批量整理；桌面歌词和通知歌词让音乐在切换应用时也能继续陪伴。部分在线内容与服务依赖酷狗音乐接口及网络连接。",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

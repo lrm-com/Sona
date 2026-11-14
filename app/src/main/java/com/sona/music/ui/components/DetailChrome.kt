@@ -164,12 +164,9 @@ internal fun DetailOverflowMenu(
     onExtra: (() -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val selection = LocalSongSelection.current
     Box {
         IconButton(onClick = { expanded = true }) { Icon(Icons.Rounded.MoreVert, "更多详情操作") }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-            if (selection != null && selection.available.isNotEmpty()) DropdownMenuItem(text = { Text("选择歌曲") },
-                onClick = { expanded = false; selection.state.start() })
             onSort?.let { action -> DropdownMenuItem(text = { Text(sortLabel) }, onClick = { expanded = false; action() }) }
             if (extraLabel != null && onExtra != null) DropdownMenuItem(
                 text = { Text(extraLabel) }, enabled = extraEnabled, onClick = { expanded = false; onExtra() })

@@ -50,7 +50,6 @@ fun SongActionSheet(
     onAlbum: () -> Unit,
     onProperties: () -> Unit,
     onShare: () -> Unit,
-    onSelectMultiple: (() -> Unit)? = null,
 ) {
     Column(
         Modifier
@@ -92,7 +91,6 @@ fun SongActionSheet(
         SongAction(Icons.Rounded.QueuePlayNext, "下一首播放", onPlayNext)
         SongAction(Icons.Rounded.PlaylistAdd, "加入播放列表", onAddToQueue)
         SongAction(Icons.Rounded.LibraryAdd, "添加到歌单", onAddToPlaylist)
-        onSelectMultiple?.let { SongAction(Icons.Rounded.PlaylistAdd, "选择多首歌曲", it) }
         SongAction(Icons.Rounded.Person, "查看艺术家", onArtist)
         SongAction(Icons.Rounded.Album, "查看专辑", onAlbum)
         SongAction(Icons.Rounded.Info, "歌曲属性", onProperties)

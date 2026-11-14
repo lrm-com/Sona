@@ -3,7 +3,6 @@ package com.sona.music.ui.components
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material3.*
@@ -28,12 +27,4 @@ internal fun SongSelectionToolbar() {
             }) { Text(if (context.available.isNotEmpty() && context.available.all(state::contains)) "清空" else "全选已加载") }
             IconButton(onClick = { context.onAdd(state.songs) }, enabled = state.count > 0) { Icon(Icons.Rounded.PlaylistAdd, "批量添加到歌单") }
         })
-}
-
-@Composable
-internal fun SongSelectionEntry() {
-    val context = LocalSongSelection.current ?: return
-    if (context.available.isNotEmpty() && !context.state.active) IconButton(onClick = { context.state.start() }) {
-        Icon(Icons.Rounded.Checklist, "选择歌曲")
-    }
 }

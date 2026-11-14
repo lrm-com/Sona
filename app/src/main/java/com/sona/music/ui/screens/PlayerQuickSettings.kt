@@ -243,18 +243,11 @@ internal fun LyricQuickSettings(
         SwitchSetting(
             title = "居中显示",
             checked = settings.lyricCentered,
-            enabled = !settings.lyricInterleaved,
             onCheckedChange = { enabled -> onUpdate { it.copy(lyricCentered = enabled) } },
         )
         SwitchSetting(
-            title = "歌词行左右交替排布",
-            subtitle = "相邻原文左右交替，译文跟随对应原文",
-            checked = settings.lyricInterleaved,
-            onCheckedChange = { enabled -> onUpdate { it.copy(lyricInterleaved = enabled) } },
-        )
-        SwitchSetting(
-            title = "交错滚动效果",
-            subtitle = "歌词换行时启用弹簧过渡，相邻歌词逐行依次跟随滚动",
+            title = "交错滚动＋弹簧",
+            subtitle = "相邻歌词行依次跟随滚动，结束时以弹簧自然收敛",
             checked = settings.lyricStaggeredScroll,
             onCheckedChange = { enabled -> onUpdate { it.copy(lyricStaggeredScroll = enabled) } },
         )

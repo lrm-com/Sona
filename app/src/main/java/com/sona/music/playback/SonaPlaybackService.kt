@@ -491,6 +491,7 @@ class SonaPlaybackService : MediaSessionService() {
             floatingLyricsOverlay.show(
                 text = text,
                 translation = line?.translation,
+                romanization = line?.romanization,
                 hasTranslation = lines.any { !it.translation.isNullOrBlank() },
                 title = basePlaybackMetadata?.title?.toString().orEmpty(),
                 isPlaying = player.isPlaying,
