@@ -15,6 +15,8 @@ data class Song(
     val albumId: Long = 0,
     val albumArtist: String = "",
     val releaseDate: String = "",
+    val genre: String = "",
+    val trackNumber: String = "",
     val albumDescription: String = "",
     val mixSongId: Long = 0,
     val streamUrl: String? = null,

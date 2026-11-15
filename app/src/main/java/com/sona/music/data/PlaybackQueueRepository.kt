@@ -40,6 +40,8 @@ class PlaybackQueueRepository(context: Context) {
                             albumId = item.optLong("albumId"),
                             albumArtist = item.optString("albumArtist"),
                             releaseDate = item.optString("releaseDate"),
+                            genre = item.optString("genre"),
+                            trackNumber = item.optString("trackNumber"),
                             albumDescription = item.optString("albumDescription"),
                             mixSongId = item.optLong("mixSongId"),
                             artworkUrl = item.optString("artworkUrl").takeIf(String::isNotBlank),
@@ -77,6 +79,8 @@ class PlaybackQueueRepository(context: Context) {
                     .put("albumId", song.albumId)
                     .put("albumArtist", song.albumArtist)
                     .put("releaseDate", song.releaseDate)
+                    .put("genre", song.genre)
+                    .put("trackNumber", song.trackNumber)
                     .put("albumDescription", song.albumDescription)
                     .put("mixSongId", song.mixSongId)
                     .put("artworkUrl", song.artworkUrl.orEmpty())

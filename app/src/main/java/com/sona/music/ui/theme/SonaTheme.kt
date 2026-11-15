@@ -8,6 +8,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -32,6 +34,7 @@ import com.sona.music.color.palettes.TonalPalette
 
 internal val LocalCoverThemeSeed = androidx.compose.runtime.staticCompositionLocalOf<Int?> { null }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SonaTheme(settings: SonaSettings, coverSeedColor: Int? = null, artworkSystemBars: Boolean = false, content: @Composable () -> Unit) {
     val dark = isSonaDarkTheme(settings)
@@ -61,7 +64,7 @@ fun SonaTheme(settings: SonaSettings, coverSeedColor: Int? = null, artworkSystem
         window.statusBarColor = Color.Transparent.toArgb()
         window.navigationBarColor = Color.Transparent.toArgb()
     }
-    MaterialTheme(colorScheme = animateColorScheme(colors), typography = SonaTypography) {
+    MaterialExpressiveTheme(colorScheme = animateColorScheme(colors), typography = SonaTypography) {
         CompositionLocalProvider(
             LocalContentColor provides MaterialTheme.colorScheme.onBackground,
             LocalCoverThemeSeed provides if (settings.themeColorSource == ThemeColorSource.COVER) coverSeedColor else null,

@@ -19,9 +19,12 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.KeyEvent
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.ContentMetadata
+import androidx.media3.datasource.cache.ContentMetadataMutations
+import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.core.graphics.drawable.toBitmap
 import androidx.media3.common.C
@@ -79,6 +82,16 @@ data class CachedAudioSource(
     val effect: String,
 )
 
+private fun contiguousCachedEnd(cache: Cache, key: String): Long {
+    val spans = runCatching { cache.getCachedSpans(key).toList().sortedBy { it.position } }.getOrDefault(emptyList())
+    var end = 0L
+    for (span in spans) {
+        if (span.position > end) break
+        end = maxOf(end, span.position + span.length)
+    }
+    return end
+}
+
 class SonaPlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
     private var playerNotificationManager: PlayerNotificationManager? = null
@@ -103,6 +116,8 @@ class SonaPlaybackService : MediaSessionService() {
     private var lastNotificationLyricsEnabled: Boolean? = null
     private var stopAfterCurrent = false
     private lateinit var audioCache: SimpleCache
+    private lateinit var cachedDataSourceFactory: CacheDataSource.Factory
+    private var completionCacheJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -112,12 +127,12 @@ class SonaPlaybackService : MediaSessionService() {
             LeastRecentlyUsedCacheEvictor(readCacheLimitBytes()),
             StandaloneDatabaseProvider(this),
         )
-        val cachedDataSource = CacheDataSource.Factory()
+        cachedDataSourceFactory = CacheDataSource.Factory()
             .setCache(audioCache)
             .setUpstreamDataSourceFactory(DefaultDataSource.Factory(this))
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         val player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(cachedDataSource))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(cachedDataSourceFactory))
             .build()
         player.addListener(
             object : Player.Listener {
@@ -149,6 +164,7 @@ class SonaPlaybackService : MediaSessionService() {
                     }
                     updateTimeline(player)
                     if (playbackState == Player.STATE_ENDED) {
+                        cacheCompletedTrack(player.currentMediaItem)
                         pendingRadio?.let {
                             radio.fail(it, "候选音源没有可播放内容，请重试或选择其他歌曲")
                             pendingRadio = null
@@ -1185,7 +1201,16 @@ class SonaPlaybackService : MediaSessionService() {
                 )
             for (key in candidates) {
                 val contentLength = ContentMetadata.getContentLength(cache.getContentMetadata(key))
-                if (contentLength <= 0L || !cache.isCached(key, 0L, contentLength)) continue
+                val spans = runCatching { cache.getCachedSpans(key).toList().sortedBy { it.position } }.getOrDefault(emptyList())
+                val cachedBytes = spans.sumOf { it.length }
+                var contiguousBytes = 0L
+                for (span in spans) {
+                    if (span.position > contiguousBytes) break
+                    contiguousBytes = maxOf(contiguousBytes, span.position + span.length)
+                }
+                val complete = contentLength > 0L && cache.isCached(key, 0L, contentLength)
+                Log.i("SonaPlayback", "offline probe key=$key length=$contentLength cached=$cachedBytes contiguous=$contiguousBytes complete=$complete")
+                if (!complete) continue
                 val parts = key.removePrefix(prefix).split(':', limit = 2)
                 return CachedAudioSource(
                     cacheKey = key,
@@ -1194,6 +1219,46 @@ class SonaPlaybackService : MediaSessionService() {
                 )
             }
             return null
+        }
+    }
+
+    /** Complete any gaps left by streaming, then persist a trustworthy EOF length for offline lookup. */
+    private fun cacheCompletedTrack(item: MediaItem?) {
+        val local = item?.localConfiguration ?: return
+        val key = local.customCacheKey ?: item.mediaId.takeIf(String::isNotBlank) ?: return
+        if (local.uri.host == "offline.sona.invalid") return
+        val knownLength = ContentMetadata.getContentLength(audioCache.getContentMetadata(key))
+        if (knownLength > 0L && audioCache.isCached(key, 0L, knownLength)) return
+
+        completionCacheJob?.cancel()
+        completionCacheJob = serviceScope.launch {
+            val writer = CacheWriter(
+                cachedDataSourceFactory.createDataSource(),
+                DataSpec.Builder().setUri(local.uri).setKey(key).setLength(C.LENGTH_UNSET).build(),
+                null,
+                null,
+            )
+            try {
+                withContext(Dispatchers.IO) { writer.cache() }
+                val contentLength = ContentMetadata.getContentLength(audioCache.getContentMetadata(key))
+                // CacheWriter reaching EOF is the completion signal; only trust the contiguous
+                // prefix from byte zero, never its aggregate progress counter as a file length.
+                val verifiedEnd = contiguousCachedEnd(audioCache, key)
+                if (contentLength <= 0L && verifiedEnd > 0L) {
+                    val mutations = ContentMetadataMutations()
+                    ContentMetadataMutations.setContentLength(mutations, verifiedEnd)
+                    audioCache.applyContentMetadataMutations(key, mutations)
+                }
+                val finalLength = ContentMetadata.getContentLength(audioCache.getContentMetadata(key))
+                val complete = finalLength > 0L && audioCache.isCached(key, 0L, finalLength)
+                Log.i("SonaPlayback", "completed cache key=$key length=$finalLength complete=$complete")
+            } catch (cancelled: CancellationException) {
+                writer.cancel()
+                throw cancelled
+            } catch (error: Exception) {
+                writer.cancel()
+                Log.w("SonaPlayback", "Unable to complete offline cache for $key", error)
+            }
         }
     }
 

@@ -3,13 +3,13 @@ package com.sona.music.ui.components
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -24,17 +24,14 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sona.music.model.Song
 
@@ -117,68 +114,40 @@ private fun SongAction(icon: ImageVector, title: String, onClick: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SongPropertiesDialog(song: Song, onDismiss: () -> Unit) {
+    val year = Regex("(?:19|20)\\d{2}").find(song.releaseDate)?.value.orEmpty().ifBlank { "未知" }
     AlertDialog(
         onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text("好的") } },
-        title = { Text(song.title, maxLines = 1, modifier = Modifier.fillMaxWidth().basicMarquee()) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("确定") } },
+        title = { Text("歌曲属性") },
         text = {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 560.dp)
+                    .heightIn(max = 600.dp)
                     .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AlbumArtwork(song.accent, Modifier.size(112.dp), artworkUrl = song.artworkUrl)
-                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                        Text(
-                            song.title,
-                            style = MaterialTheme.typography.titleLarge,
-                            maxLines = 1,
-                            modifier = Modifier.fillMaxWidth().basicMarquee(),
-                        )
-                        Text(
-                            song.artist,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            modifier = Modifier.fillMaxWidth().basicMarquee(),
-                        )
-                        Text(
-                            song.album.ifBlank { "未知专辑" },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            modifier = Modifier.fillMaxWidth().basicMarquee(),
-                        )
-                    }
-                }
-                PropertyLine("艺术家", song.artist)
-                PropertyLine("专辑", song.album.ifBlank { "未知专辑" })
-                PropertyLine("时长", song.duration)
-                PropertyLine("歌曲 ID", song.mixSongId.takeIf { it > 0 }?.toString() ?: song.id)
-                if (song.hash.isNotBlank()) PropertyLine("文件 Hash", song.hash.uppercase())
+                SongPropertyField("名称", song.title)
+                SongPropertyField("专辑", song.album.ifBlank { "未知专辑" })
+                SongPropertyField("艺术家", song.artist.ifBlank { "未知艺术家" })
+                SongPropertyField("流派", song.genre.ifBlank { "未知流派" })
+                SongPropertyField("年份", year)
+                SongPropertyField("音轨", song.trackNumber.ifBlank { "未知" })
             }
         },
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PropertyLine(label: String, value: String) {
-    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 1,
-            modifier = Modifier.fillMaxWidth().basicMarquee(),
-        )
-    }
+private fun SongPropertyField(label: String, value: String) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = {},
+        label = { Text(label) },
+        readOnly = true,
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }

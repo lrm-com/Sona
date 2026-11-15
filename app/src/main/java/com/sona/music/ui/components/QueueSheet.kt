@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -80,13 +81,19 @@ fun QueueSheet(
             // full occurrence-aware playback selection is managed separately from this list.
             itemsIndexed(songs) { index, song ->
                 var dragDistance by remember(index, song.id) { mutableFloatStateOf(0f) }
+                var showProperties by remember(index, song.id) { mutableStateOf(false) }
                 val active = index == currentIndex
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
                         .alpha(if (index < currentIndex && !active) 0.58f else 1f)
-                        .nameActions("${song.title}\n${song.artist}") { onSelect(song) }
+                        .nameActions(
+                            "${song.title}\n${song.artist}",
+                            onClick = { onSelect(song) },
+                            onLongClick = { showProperties = true },
+                            longClickLabel = "歌曲属性",
+                        )
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -131,6 +138,7 @@ fun QueueSheet(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                if (showProperties) SongPropertiesDialog(song, onDismiss = { showProperties = false })
             }
             item { Spacer(Modifier.height(16.dp)) }
         }

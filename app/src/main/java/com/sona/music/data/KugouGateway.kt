@@ -1767,6 +1767,10 @@ class KugouDirectClient(
                 ?: firstLong(audio, "album_id", "albumid"),
             albumArtist = cleanupSongText(albumArtist),
             releaseDate = releaseDate,
+            genre = cleanupSongText(firstString(source, "genre", "genre_name", "genreName", "style", "style_name")
+                .ifBlank { firstString(album, "genre", "genre_name", "genreName", "style") }),
+            trackNumber = firstString(source, "track_number", "tracknumber", "track_no", "trackno", "track", "track_index")
+                .ifBlank { firstString(audio, "track_number", "tracknumber", "track_no", "trackno", "track") },
             albumDescription = albumDescription,
             mixSongId = mixId ?: 0,
             artworkUrl = normalizeCover(cover),

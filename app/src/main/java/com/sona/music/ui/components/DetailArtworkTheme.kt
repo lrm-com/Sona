@@ -2,9 +2,11 @@ package com.sona.music.ui.components
 
 import android.graphics.Bitmap
 import android.util.LruCache
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -12,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import com.sona.music.ui.theme.animateColorScheme
 import com.sona.music.ui.theme.coverSeedFromBitmap
@@ -43,7 +46,39 @@ private val detailArtworkCache = object : LruCache<String, DetailArtwork>(16 * 1
 
 internal val LocalDetailArtwork = staticCompositionLocalOf { DetailArtwork() }
 
+/** Keep large surfaces from fighting the cover; use artwork only for contrast-safe accent roles. */
+internal fun detailExpressiveScheme(base: ColorScheme, highlight: Color): ColorScheme {
+    val image = Hct.fromInt(highlight.toArgb())
+    val basePrimary = Hct.fromInt(base.primary.toArgb())
+    val hue = if (image.chroma < 5.0) basePrimary.hue else image.hue
+    val chroma = if (image.chroma < 5.0) basePrimary.chroma.coerceIn(28.0, 54.0)
+        else image.chroma.coerceIn(28.0, 54.0)
+    val dark = Hct.fromInt(base.background.toArgb()).tone < 50.0
+    fun role(h: Double, c: Double, tone: Double) = Color(Hct.from(h, c, tone).toInt())
+    val primary = role(hue, chroma, if (dark) 80.0 else 40.0)
+    val primaryContainer = role(hue, chroma.coerceAtMost(36.0), if (dark) 30.0 else 90.0)
+    val secondaryHue = hue + 35.0
+    val secondary = role(secondaryHue, chroma.coerceAtMost(38.0), if (dark) 78.0 else 42.0)
+    val tertiaryHue = hue + 65.0
+    val tertiary = role(tertiaryHue, chroma.coerceAtMost(38.0), if (dark) 78.0 else 42.0)
+    return base.copy(
+        primary = primary,
+        onPrimary = role(hue, 5.0, if (dark) 18.0 else 100.0),
+        primaryContainer = primaryContainer,
+        onPrimaryContainer = role(hue, chroma.coerceAtMost(18.0), if (dark) 94.0 else 10.0),
+        secondary = secondary,
+        onSecondary = role(secondaryHue, 5.0, if (dark) 18.0 else 100.0),
+        secondaryContainer = role(secondaryHue, chroma.coerceAtMost(30.0), if (dark) 30.0 else 90.0),
+        onSecondaryContainer = role(secondaryHue, chroma.coerceAtMost(18.0), if (dark) 94.0 else 10.0),
+        tertiary = tertiary,
+        onTertiary = role(tertiaryHue, 5.0, if (dark) 18.0 else 100.0),
+        tertiaryContainer = role(tertiaryHue, chroma.coerceAtMost(30.0), if (dark) 30.0 else 90.0),
+        onTertiaryContainer = role(tertiaryHue, chroma.coerceAtMost(18.0), if (dark) 94.0 else 10.0),
+    )
+}
+
 /** One load per page cover. Coil caches the source; image processing never runs while scrolling. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DetailArtworkTheme(artworkUrl: String?, content: @Composable () -> Unit) {
     val context = LocalContext.current
@@ -86,12 +121,13 @@ fun DetailArtworkTheme(artworkUrl: String?, content: @Composable () -> Unit) {
     }
     // produceState retains its old value until the new effect runs; never flash the previous cover.
     val artwork = if (loaded.first == artworkUrl) loaded.second else initial
-    val target = remember(artwork.readingBackground, artwork.highlight) {
-        detailReadingScheme(artwork.readingBackground, artwork.highlight)
+    val baseScheme = MaterialTheme.colorScheme
+    val target = remember(baseScheme, artwork.highlight) {
+        detailExpressiveScheme(baseScheme, artwork.highlight)
     }
     val colors = animateColorScheme(target, durationMillis = 180)
-    CompositionLocalProvider(LocalDetailArtwork provides artwork, LocalContentColor provides Color.White) {
-        MaterialTheme(colorScheme = colors, content = content)
+    CompositionLocalProvider(LocalDetailArtwork provides artwork, LocalContentColor provides colors.onBackground) {
+        MaterialExpressiveTheme(colorScheme = colors, content = content)
     }
 }
 
