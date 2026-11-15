@@ -52,14 +52,27 @@ internal fun rememberFullNameAction(value: String, label: String = "完整名称
 internal fun Modifier.nameActions(value: String, onClick: () -> Unit): Modifier =
     nameActions(value, true, onClick)
 
+@Composable
+internal fun Modifier.nameActions(
+    value: String,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    longClickLabel: String = "歌曲属性",
+): Modifier = nameActions(value, true, onClick, onLongClick, longClickLabel)
+
 /**
  * The press wave is clipped to the card path, not the content layer. Clipping the clickable
  * Row/Column itself also clips descenders and subtitle text at the rounded bottom corners.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun Modifier.nameActions(value: String, enabled: Boolean, onClick: () -> Unit): Modifier {
-    val reveal = rememberFullNameAction(value)
+internal fun Modifier.nameActions(
+    value: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit = rememberFullNameAction(value),
+    longClickLabel: String = "显示完整名称",
+): Modifier {
     val interactions = remember { MutableInteractionSource() }
     val progress = remember { Animatable(0f) }
     var pressPosition by remember { mutableStateOf(Offset.Zero) }
@@ -117,7 +130,7 @@ internal fun Modifier.nameActions(value: String, enabled: Boolean, onClick: () -
         interactionSource = interactions,
         indication = null,
         onClick = onClick,
-        onLongClick = reveal,
-        onLongClickLabel = "显示完整名称",
+        onLongClick = onLongClick,
+        onLongClickLabel = longClickLabel,
     )
 }

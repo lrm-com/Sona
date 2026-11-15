@@ -137,6 +137,7 @@ import com.sona.music.ui.components.QueueSheet
 import com.sona.music.ui.components.SonaLinearProgressIndicator
 import com.sona.music.ui.components.SongActionSheet
 import com.sona.music.ui.components.SongPropertiesDialog
+import com.sona.music.ui.components.SongSelectionToolsFab
 import com.sona.music.ui.screens.AboutScreen
 import com.sona.music.ui.screens.AlbumView
 import com.sona.music.ui.screens.CacheScreen
@@ -991,7 +992,10 @@ fun SonaApp(
         ) { targetPage ->
         pageStateHolder.SaveableStateProvider(targetPage.id) {
         DisposableEffect(targetPage) {
-            onDispose { if (!navigation.contains(targetPage)) pageStateHolder.removeState(targetPage.id) }
+            onDispose {
+                targetPage.selection.finish()
+                if (!navigation.contains(targetPage)) pageStateHolder.removeState(targetPage.id)
+            }
         }
         val targetOverlay = targetPage.screen
         val selectedPlaylist = targetPage.playlistDetails.snapshot.data ?: targetPage.playlist
@@ -1042,9 +1046,16 @@ fun SonaApp(
             OverlayScreen.NONE -> (homeSongs.take(4) + homeSongs.drop(4).take(2).ifEmpty { homeSongs.takeLast(2) }).distinctBy { it.id }
             else -> emptyList()
         }
-        CompositionLocalProvider(LocalSongSelection provides SongSelectionContext(targetPage.selection, selectable) {
+        val selectionAllowed = targetOverlay in setOf(
+            OverlayScreen.NONE, OverlayScreen.PLAYLIST, OverlayScreen.ALBUM, OverlayScreen.ARTIST,
+            OverlayScreen.SEARCH, OverlayScreen.HISTORY, OverlayScreen.RECOMMEND,
+        ) && (targetOverlay != OverlayScreen.ARTIST || collectionTab == CollectionTab.SONGS) &&
+            (targetOverlay != OverlayScreen.SEARCH || targetPage.search.category == SearchCategory.SONGS)
+        val selectionContext = if (selectionAllowed) SongSelectionContext(targetPage.selection, selectable) {
             if (targetPage === page) openAddSongs(it, targetPage.selection)
-        }) {
+        } else null
+        Box(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalSongSelection provides selectionContext) {
         when (targetOverlay) {
             OverlayScreen.MINE -> PlaybackInset {
                 MineScreen(
@@ -1308,7 +1319,11 @@ fun SonaApp(
                 )
             }
         }
+        if (selectionAllowed && selectable.isNotEmpty()) {
+            SongSelectionToolsFab(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp))
+        }
         } // Song selection belongs to this page instance.
+        } // Page content and its contextual actions.
         } // SaveableStateProvider: scroll/expanded UI belongs to this navigation instance.
         } // AnimatedContent: only page content transitions; one persistent mini player.
         } // LocalPlaybackPadding

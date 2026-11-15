@@ -1234,7 +1234,7 @@ class SonaPlaybackService : MediaSessionService() {
         completionCacheJob = serviceScope.launch {
             val writer = CacheWriter(
                 cachedDataSourceFactory.createDataSource(),
-                DataSpec.Builder().setUri(local.uri).setKey(key).setLength(C.LENGTH_UNSET).build(),
+                DataSpec.Builder().setUri(local.uri).setKey(key).setLength(C.LENGTH_UNSET.toLong()).build(),
                 null,
                 null,
             )

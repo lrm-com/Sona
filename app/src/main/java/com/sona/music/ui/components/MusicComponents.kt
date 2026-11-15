@@ -7,10 +7,6 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -281,31 +277,23 @@ fun SongRow(
 ) {
     val selection = LocalSongSelection.current?.state
     val selecting = selection?.active == true
-    val haptic = LocalHapticFeedback.current
-    val swipeSelection = if (selection == null) Modifier else Modifier.pointerInput(song, selection) {
-        var distance = 0f
-        var selectedFromSwipe = false
-        detectHorizontalDragGestures(onHorizontalDrag = { change, dragAmount ->
-            if (dragAmount > 0f) distance += dragAmount
-            if (!selectedFromSwipe && distance >= 48.dp.toPx()) {
-                selectedFromSwipe = true
-                if (selection.active) selection.toggle(song) else selection.start(song)
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            }
-        })
-    }
-    val selectionAction = selection?.let { state ->
-        CustomAccessibilityAction(if (selecting) "切换${song.title}的选择状态" else "开始选择歌曲") {
-            if (state.active) state.toggle(song) else state.start(song)
+    var showProperties by remember(song.id) { mutableStateOf(false) }
+    val selectionAction = selection?.takeIf { it.active }?.let { state ->
+        CustomAccessibilityAction("切换${song.title}的选择状态") {
+            state.toggle(song)
             true
         }
     }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .nameActions(listOfNotNull(song.title, song.artist, song.album.takeIf { showAlbumColumn || showAlbumSubtitle })
-                .filter { it.isNotBlank() }.joinToString("\n")) { if (selecting) selection?.toggle(song) else onClick() }
-            .then(swipeSelection)
+            .nameActions(
+                listOfNotNull(song.title, song.artist, song.album.takeIf { showAlbumColumn || showAlbumSubtitle })
+                    .filter { it.isNotBlank() }.joinToString("\n"),
+                onClick = { if (selecting) selection?.toggle(song) else onClick() },
+                onLongClick = { showProperties = true },
+                longClickLabel = "歌曲属性",
+            )
             .semantics { if (selectionAction != null) customActions = listOf(selectionAction) }
             .padding(horizontal = 16.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -359,6 +347,7 @@ fun SongRow(
             Icon(Icons.Rounded.MoreVert, contentDescription = "更多")
         }
     }
+    if (showProperties) SongPropertiesDialog(song, onDismiss = { showProperties = false })
 }
 
 /** 详情页歌曲列表的粘性列头，列宽与 [SongRow] 保持一致。 */
