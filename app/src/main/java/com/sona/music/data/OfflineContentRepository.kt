@@ -14,6 +14,9 @@ data class CachedUserLibrary(
     val historySongs: List<Song>,
 )
 
+data class CachedHomeFeed(val songs: List<Song>, val playlists: List<Playlist>, val usedFallback: Boolean)
+data class CachedSearchContent(val songs: List<Song>, val playlists: List<Playlist>)
+
 class OfflineContentRepository(context: Context) {
     private val appContext = context.applicationContext
     private val directory = File(appContext.noBackupFilesDir, "sona_content")
@@ -53,6 +56,38 @@ class OfflineContentRepository(context: Context) {
                 .put("playlists", playlists.toJsonArray(::playlistToJson))
                 .put("historySongs", historySongs.toJsonArray(::songToJson)),
         )
+    }
+
+    fun loadHomeFeed(): CachedHomeFeed? = readObject(fileFor("home", "feed"))?.let { root ->
+        CachedHomeFeed(
+            songs = root.optJSONArray("songs").toSongs(),
+            playlists = root.optJSONArray("playlists").toPlaylists(),
+            usedFallback = root.optBoolean("usedFallback"),
+        )
+    }
+
+    fun saveHomeFeed(songs: List<Song>, playlists: List<Playlist>, usedFallback: Boolean) {
+        writeObject(fileFor("home", "feed"), JSONObject()
+            .put("songs", songs.toJsonArray(::songToJson))
+            .put("playlists", playlists.toJsonArray(::playlistToJson))
+            .put("usedFallback", usedFallback))
+    }
+
+    fun loadPageSongs(identity: String): List<Song>? =
+        readObject(fileFor("page_songs", identity))?.optJSONArray("songs").toSongs()
+
+    fun savePageSongs(identity: String, songs: List<Song>) {
+        writeObject(fileFor("page_songs", identity), JSONObject().put("songs", songs.toJsonArray(::songToJson)))
+    }
+
+    fun loadSearchContent(identity: String): CachedSearchContent? = readObject(fileFor("search", identity))?.let { root ->
+        CachedSearchContent(root.optJSONArray("songs").toSongs(), root.optJSONArray("playlists").toPlaylists())
+    }
+
+    fun saveSearchContent(identity: String, songs: List<Song>, playlists: List<Playlist>) {
+        writeObject(fileFor("search", identity), JSONObject()
+            .put("songs", songs.toJsonArray(::songToJson))
+            .put("playlists", playlists.toJsonArray(::playlistToJson)))
     }
 
     fun loadPlaylistSongs(userId: Long?, playlist: Playlist): List<Song>? =
@@ -115,6 +150,8 @@ class OfflineContentRepository(context: Context) {
         .put("albumId", song.albumId)
         .put("albumArtist", song.albumArtist)
         .put("releaseDate", song.releaseDate)
+        .put("genre", song.genre)
+        .put("trackNumber", song.trackNumber)
         .put("albumDescription", song.albumDescription)
         .put("mixSongId", song.mixSongId)
         .put("artworkUrl", song.artworkUrl.orEmpty())
@@ -140,6 +177,8 @@ class OfflineContentRepository(context: Context) {
             albumId = item.optLong("albumId"),
             albumArtist = item.optString("albumArtist"),
             releaseDate = item.optString("releaseDate"),
+            genre = item.optString("genre"),
+            trackNumber = item.optString("trackNumber"),
             albumDescription = item.optString("albumDescription"),
             mixSongId = item.optLong("mixSongId"),
             artworkUrl = item.optString("artworkUrl").takeIf(String::isNotBlank),

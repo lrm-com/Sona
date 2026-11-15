@@ -518,19 +518,25 @@ fun SonaApp(
     }
 
     LaunchedEffect(accountEpoch, loggedIn, homeReloadKey, networkOnline) {
+        val cachedHome = withContext(Dispatchers.IO) { offlineContentRepository.loadHomeFeed() }
+        if (homeSongs.isEmpty() && cachedHome != null) {
+            homeSongs = cachedHome.songs.shuffled(Random(startupShuffleSeed + homeReloadKey))
+            homePlaylists = cachedHome.playlists.shuffled(Random(startupShuffleSeed + homeReloadKey * 31))
+            homeUsingFallback = cachedHome.usedFallback
+        }
         if (!networkOnline) {
             homeLoading = false
-            homeUsingFallback = homeSongs.isNotEmpty() || homePlaylists.isNotEmpty()
             return@LaunchedEffect
         }
-        homeLoading = true
-        cancellableResult { kugouClient.loadHomeFeed() }
-            .onSuccess { feed ->
-                homeSongs = feed.songs.shuffled(Random(startupShuffleSeed + homeReloadKey))
-                homePlaylists = feed.playlists.shuffled(Random(startupShuffleSeed + homeReloadKey * 31))
-                homeUsingFallback = feed.usedFallback
-            }
-            .onFailure { homeUsingFallback = true }
+        homeLoading = homeSongs.isEmpty() && homePlaylists.isEmpty()
+        val homeResult = cancellableResult { kugouClient.loadHomeFeed() }
+        val feed = homeResult.getOrNull()
+        if (feed != null) {
+            homeSongs = feed.songs.shuffled(Random(startupShuffleSeed + homeReloadKey))
+            homePlaylists = feed.playlists.shuffled(Random(startupShuffleSeed + homeReloadKey * 31))
+            homeUsingFallback = feed.usedFallback
+            withContext(Dispatchers.IO) { offlineContentRepository.saveHomeFeed(feed.songs, feed.playlists, feed.usedFallback) }
+        } else homeUsingFallback = true
         homeLoading = false
     }
 

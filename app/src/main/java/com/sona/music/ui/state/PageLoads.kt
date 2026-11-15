@@ -68,19 +68,39 @@ internal fun PageLoadEffects(
                 }
             }
             OverlayScreen.ARTIST, OverlayScreen.ALBUM -> {
-                val seed = if (page.screen == OverlayScreen.ARTIST) artist else page.seedSong
+                val identitySong = page.seedSong
                 val sort = page.artistSort
-                if (seed != null && networkOnline) page.songs.load { publish ->
-                    loadPagedSongs(if (page.screen == OverlayScreen.ARTIST) 100 else 30, publish) { number, size ->
-                        if (page.screen == OverlayScreen.ARTIST) client.loadArtistSongPage(seed, number, size, sort)
-                        else client.loadAlbumSongPage(seed, number, size)
+                if (identitySong != null) {
+                    val identity = if (page.screen == OverlayScreen.ARTIST)
+                        "artist:${identitySong.artistId.takeIf { it > 0 } ?: identitySong.id}:$sort"
+                    else "album:${identitySong.albumId.takeIf { it > 0 } ?: identitySong.id}"
+                    page.songs.load { publish ->
+                        val cached = withContext(Dispatchers.IO) { offline.loadPageSongs(identity) }
+                        cached?.let(publish)
+                        if (!networkOnline) return@load cached ?: error("设备离线，此列表尚未缓存")
+                        val songs = if (page.screen == OverlayScreen.ARTIST) {
+                            val artistSeed = artist ?: error("艺术家信息尚未解析")
+                            loadPagedSongs(100, publish) { number, size -> client.loadArtistSongPage(artistSeed, number, size, sort) }
+                        } else {
+                            loadPagedSongs(30, publish) { number, size -> client.loadAlbumSongPage(identitySong, number, size) }
+                        }
+                        withContext(Dispatchers.IO) { offline.savePageSongs(identity, songs) }
+                        songs
                     }
                 }
             }
-            OverlayScreen.RECOMMEND -> if (userId != null && networkOnline) page.songs.load {
-                when (page.recommendKind) {
-                    RecommendKind.DAILY -> client.recommendSongs()
-                    RecommendKind.PERSONAL_FM -> client.personalFmSongs()
+            OverlayScreen.RECOMMEND -> if (userId != null) {
+                val identity = "recommend:$userId:${page.recommendKind}"
+                page.songs.load { publish ->
+                    val cached = withContext(Dispatchers.IO) { offline.loadPageSongs(identity) }
+                    cached?.let(publish)
+                    if (!networkOnline) return@load cached ?: error("设备离线，推荐内容尚未缓存")
+                    val songs = when (page.recommendKind) {
+                        RecommendKind.DAILY -> client.recommendSongs()
+                        RecommendKind.PERSONAL_FM -> client.personalFmSongs()
+                    }
+                    withContext(Dispatchers.IO) { offline.savePageSongs(identity, songs) }
+                    songs
                 }
             }
             else -> Unit
@@ -90,21 +110,26 @@ internal fun PageLoadEffects(
         onDispose { page.albums.cancelActive() }
     }
     LaunchedEffect(page.id, accountEpoch, artist, page.collectionTab, page.albums.revision, networkOnline) {
-        if (page.screen != OverlayScreen.ARTIST || page.collectionTab != CollectionTab.ALBUMS || artist == null || !networkOnline) {
-            return@LaunchedEffect
-        }
+        if (page.screen != OverlayScreen.ARTIST || page.collectionTab != CollectionTab.ALBUMS) return@LaunchedEffect
+        val seedSong = page.seedSong ?: return@LaunchedEffect
+        val artistCacheKey = "artist_albums:${seedSong.artistId.takeIf { it > 0 } ?: seedSong.id}"
         page.albums.load { publish ->
+            val cached = withContext(Dispatchers.IO) { offline.loadPageSongs(artistCacheKey) }
+            cached?.let(publish)
+            if (!networkOnline) return@load cached ?: error("设备离线，艺术家专辑尚未缓存")
+            val resolvedArtist = artist ?: error("艺术家信息尚未解析")
             val all = mutableListOf<Song>()
             val seen = mutableSetOf<String>()
             var number = 1
             do {
-                val result = client.loadArtistAlbumPage(artist, number++)
+                val result = client.loadArtistAlbumPage(resolvedArtist, number++)
                 currentCoroutineContext().ensureActive()
                 val added = result.songs.filter { seen.add(it.albumId.takeIf { id -> id > 0 }?.toString() ?: it.id) }
                 all += added
                 publish(all.toList())
                 check(!result.hasMore || added.isNotEmpty()) { "专辑分页没有返回新增内容，列表尚未加载完整" }
             } while (result.hasMore)
+            withContext(Dispatchers.IO) { offline.savePageSongs(artistCacheKey, all) }
             all.toList()
         }
     }
@@ -114,16 +139,22 @@ internal fun PageLoadEffects(
         onDispose { bucket?.result?.cancelActive() }
     }
     LaunchedEffect(page.id, accountEpoch, search.key, bucket?.result?.revision, networkOnline) {
-        if (bucket == null || search.submitted.isBlank() || !networkOnline) return@LaunchedEffect
+        if (bucket == null || search.submitted.isBlank()) return@LaunchedEffect
         // Capture the submitted key, never read changing draft/category after a suspension.
         val key = search.key
+        val cacheKey = "${key.category}:${key.submittedQuery.trim().lowercase()}"
         bucket.result.load {
-            when (key.category) {
+            val cached = withContext(Dispatchers.IO) { offline.loadSearchContent(cacheKey) }
+            if (!networkOnline) return@load cached?.let { SearchResults(it.songs, it.playlists) }
+                ?: error("设备离线，搜索结果尚未缓存")
+            val result = when (key.category) {
                 SearchCategory.SONGS -> SearchResults(songs = client.searchSongs(key.submittedQuery))
                 SearchCategory.ALBUMS -> SearchResults(songs = client.searchAlbumResults(key.submittedQuery))
                 SearchCategory.ARTISTS -> SearchResults(songs = client.searchArtistResults(key.submittedQuery))
                 SearchCategory.PLAYLISTS -> SearchResults(playlists = client.searchPlaylistResults(key.submittedQuery))
             }
+            withContext(Dispatchers.IO) { offline.saveSearchContent(cacheKey, result.songs, result.playlists) }
+            result
         }
     }
 }

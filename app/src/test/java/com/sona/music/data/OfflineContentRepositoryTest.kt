@@ -39,6 +39,22 @@ class OfflineContentRepositoryTest {
         assertEquals(listOf(song), OfflineContentRepository(context).loadPlaylistSongs(7L, playlist))
     }
 
+    @Test fun homeAndSearchSnapshotsPreserveSongPropertiesAcrossRepositoryRecreation() {
+        val repository = OfflineContentRepository(context)
+        val song = Song("song-2", "A song", "An artist", "An album", "3:00", 0L,
+            releaseDate = "2025-06-01", genre = "Jazz", trackNumber = "04")
+        val playlist = Playlist("list-2", "Saved", "", 1, PlaylistKind.CREATED, 0L)
+        repository.saveHomeFeed(listOf(song), listOf(playlist), usedFallback = true)
+        repository.saveSearchContent("SONGS:hello", listOf(song), emptyList())
+
+        val restored = OfflineContentRepository(context)
+        assertEquals(listOf(song), restored.loadHomeFeed()?.songs)
+        assertEquals(listOf(playlist), restored.loadHomeFeed()?.playlists)
+        assertTrue(restored.loadHomeFeed()?.usedFallback == true)
+        assertEquals("Jazz", restored.loadSearchContent("SONGS:hello")?.songs?.single()?.genre)
+        assertEquals("04", restored.loadSearchContent("SONGS:hello")?.songs?.single()?.trackNumber)
+    }
+
     @Test fun legacyAudioCacheIsMovedAsAnIntactIndexAndSpanDirectory() {
         val legacy = File(context.cacheDir, AudioCacheStorage.DIRECTORY_NAME).apply { mkdirs() }
         File(legacy, "cached_content_index.exi").writeText("index")

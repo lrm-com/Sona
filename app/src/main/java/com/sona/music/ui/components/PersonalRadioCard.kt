@@ -168,15 +168,17 @@ private fun RadioRecordTrain(state: RadioState, spec: RadioLayout, motion: Boole
                 Box(placement.width(spec.discSize + extraGap).height(spec.discSize)) {
                     val identity = if (current) Modifier.testTag("radio-current-disc") else Modifier
                         .testTag("radio-candidate-${track?.key}")
-                    val action = if (!current && track != null) Modifier
+                    val action = if (track != null) Modifier
                         .nameActions(
                             "${track.song.title}\n${track.song.artist}",
-                            enabled = !state.busy,
-                            onClick = { onSelect(track) },
+                            enabled = current || !state.busy,
+                            onClick = { if (current) onPlay() else onSelect(track) },
                             onLongClick = { showProperties = true },
                             longClickLabel = "歌曲属性",
                         )
-                        .semantics { contentDescription = "播放待播歌曲：${track.song.title}" } else Modifier
+                        .semantics {
+                            contentDescription = if (current) "当前歌曲：${track.song.title}" else "播放待播歌曲：${track.song.title}"
+                        } else Modifier
                     // One call site preserves the loaded painter when a candidate becomes current.
                     RadioDisc(track, Modifier.size(spec.discSize).then(identity).then(action))
                     if (showProperties && track != null) {
