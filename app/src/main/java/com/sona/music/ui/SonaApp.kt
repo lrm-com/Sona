@@ -207,9 +207,12 @@ fun SonaApp(
     val loadedSong by SonaPlaybackService.loadedSong.collectAsStateWithLifecycle()
     val density = LocalDensity.current
     val screenHeightPx = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
-    val restoredQueue = remember { playbackQueueRepository.load() }
-    val restoredSongs = remember(restoredQueue) { restoredQueue.songs.map(::sanitizeSongMetadata) }
-    val queue = remember { mutableStateListOf<Song>().apply { addAll(restoredSongs) } }
+    var restoredQueue by remember { mutableStateOf<com.sona.music.data.PlaybackQueueSnapshot?>(null) }
+    LaunchedEffect(playbackQueueRepository) {
+        restoredQueue = withContext(Dispatchers.IO) { playbackQueueRepository.load() }
+    }
+    val restoredSongs = remember(restoredQueue) { restoredQueue?.songs.orEmpty().map(::sanitizeSongMetadata) }
+    val queue = remember { mutableStateListOf<Song>() }
     var playerContainerHeightPx by remember { mutableFloatStateOf(screenHeightPx) }
     val playerSheet = rememberPlayerSheetState(playerContainerHeightPx, density.density)
     val playerUiState = rememberPlayerUiState()
@@ -220,9 +223,7 @@ fun SonaApp(
     var playbackResolveJob by remember { mutableStateOf<Job?>(null) }
     var playbackRequestGeneration by remember { mutableIntStateOf(0) }
     val showPlayerSheet = playerSheet.visible
-    var currentSong by remember {
-        mutableStateOf(restoredSongs.firstOrNull { it.id == restoredQueue.currentSongId })
-    }
+    var currentSong by remember { mutableStateOf<Song?>(null) }
     val isPlaying by SonaPlaybackService.isPlaying.collectAsStateWithLifecycle()
     val playbackPositionState = SonaPlaybackService.positionMs.collectAsStateWithLifecycle()
     val playbackPositionMs by playbackPositionState
@@ -246,7 +247,15 @@ fun SonaApp(
     val snackHostState = remember { SnackbarHostState() }
     val bottomBarHeightPx = remember { mutableIntStateOf(0) }
     var coverSeedColor by remember(currentSong?.artworkUrl) { mutableStateOf<Int?>(null) }
-    var playbackSourceLabel by rememberSaveable { mutableStateOf(if (restoredSongs.isNotEmpty()) "上次播放" else "当前播放队列") }
+    var playbackSourceLabel by rememberSaveable { mutableStateOf("当前播放队列") }
+    LaunchedEffect(restoredQueue) {
+        val saved = restoredQueue ?: return@LaunchedEffect
+        if (queue.isEmpty() && currentSong == null) {
+            queue.addAll(restoredSongs)
+            currentSong = restoredSongs.firstOrNull { it.id == saved.currentSongId }
+            playbackSourceLabel = if (restoredSongs.isNotEmpty()) "上次播放" else "当前播放队列"
+        }
+    }
     var loggedIn by rememberSaveable { mutableStateOf(sessionRepository.session() != null) }
     var account by remember { mutableStateOf(sessionRepository.account()) }
     var userPlaylists by remember { mutableStateOf(emptyList<com.sona.music.model.Playlist>()) }
