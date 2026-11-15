@@ -12,14 +12,18 @@ import org.robolectric.annotation.Config
 @Config(sdk = [30, 31, 36])
 class NetworkMonitorTest {
     @Test fun unvalidatedInternetNetworkStillAllowsRequests() {
-        val capabilities = NetworkCapabilities().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        val capabilities = NetworkCapabilities.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
 
         assertFalse(capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
         assertTrue(capabilities.hasConfiguredInternet())
     }
 
     @Test fun networkWithoutInternetCapabilityIsUnavailable() {
-        val capabilities = NetworkCapabilities().addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED)
+        val capabilities = NetworkCapabilities.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED)
+            .build()
 
         assertFalse(capabilities.hasConfiguredInternet())
     }
