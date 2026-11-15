@@ -172,7 +172,7 @@ private fun RadioRecordTrain(state: RadioState, spec: RadioLayout, motion: Boole
                         .nameActions(
                             "${track.song.title}\n${track.song.artist}",
                             enabled = current || !state.busy,
-                            onClick = { if (current) onPlay() else onSelect(track) },
+                            onClick = { onSelect(track) },
                             onLongClick = { showProperties = true },
                             longClickLabel = "歌曲属性",
                         )
