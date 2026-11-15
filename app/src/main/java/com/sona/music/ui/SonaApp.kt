@@ -18,6 +18,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -108,6 +110,7 @@ import com.sona.music.data.KugouArtistDetail
 import com.sona.music.data.ArtistSongSort
 import com.sona.music.data.PagedSongLoader
 import com.sona.music.data.OfflineContentRepository
+import com.sona.music.data.NetworkMonitor
 import com.sona.music.data.AudioEffectMode
 import com.sona.music.data.AudioQuality
 import com.sona.music.data.canGenerateFromOriginal
@@ -133,6 +136,7 @@ import com.sona.music.ui.components.AlbumArtwork
 import com.sona.music.ui.components.AddToPlaylistSheet
 import com.sona.music.ui.components.LocalWavyProgress
 import com.sona.music.ui.components.MiniPlaybackProgress
+import com.sona.music.ui.components.OfflineStatusBanner
 import com.sona.music.ui.components.QueueSheet
 import com.sona.music.ui.components.SonaLinearProgressIndicator
 import com.sona.music.ui.components.SongActionSheet
@@ -191,6 +195,9 @@ fun SonaApp(
 ) {
     val settings by settingsRepository.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val networkMonitor = remember(context) { NetworkMonitor(context) }
+    val networkOnline by networkMonitor.online.collectAsStateWithLifecycle()
+    DisposableEffect(networkMonitor) { onDispose { networkMonitor.close() } }
     val scope = rememberCoroutineScope()
     val radioController = remember(radio, kugouClient, sessionRepository) { radio ?: PersonalRadio(kugouClient::personalRadio,
         { sessionRepository.session()?.userId }, sessionRepository::radioMode, sessionRepository::saveRadioMode) }
@@ -268,6 +275,7 @@ fun SonaApp(
     var propertiesSong by remember { mutableStateOf<Song?>(null) }
     var artistChoiceSong by remember { mutableStateOf<Song?>(null) }
     var lyrics by remember { mutableStateOf(emptyList<LyricLine>()) }
+    var lyricsSongId by remember { mutableStateOf<String?>(null) }
     var lyricsLoading by remember { mutableStateOf(false) }
     var lyricsError by remember { mutableStateOf<String?>(null) }
     var handledNextRequestCount by remember { mutableStateOf(systemNextRequestCount) }
@@ -342,8 +350,8 @@ fun SonaApp(
     }
 
     LaunchedEffect(accountEpoch, loggedIn) { radioController.setAccount(sessionRepository.session()?.userId) }
-    LaunchedEffect(accountEpoch, loggedIn, overlay) {
-        if (loggedIn && overlay == OverlayScreen.NONE && !radioState.active && radioState.preview == null && !radioState.loading) {
+    LaunchedEffect(accountEpoch, loggedIn, overlay, networkOnline) {
+        if (networkOnline && loggedIn && overlay == OverlayScreen.NONE && !radioState.active && radioState.preview == null && !radioState.loading) {
             radioController.preview()
         }
     }
@@ -357,6 +365,7 @@ fun SonaApp(
         userId = sessionRepository.session()?.userId,
         client = kugouClient,
         offline = offlineContentRepository,
+        networkOnline = networkOnline,
     )
 
     fun snack(message: String) {
@@ -434,7 +443,7 @@ fun SonaApp(
         }
     }
 
-    LaunchedEffect(accountEpoch, loggedIn, userLibraryReloadKey) {
+    LaunchedEffect(accountEpoch, loggedIn, userLibraryReloadKey, networkOnline) {
         if (!loggedIn) {
             userPlaylists = emptyList()
             historyCount = 0
@@ -454,6 +463,11 @@ fun SonaApp(
         }
         userLibraryLoading = cachedLibrary == null
         userLibraryError = null
+        if (!networkOnline) {
+            userLibraryError = if (cachedLibrary != null) "设备离线，显示上次缓存" else "设备离线，用户内容尚未缓存，请联网后重试"
+            userLibraryLoading = false
+            return@LaunchedEffect
+        }
         val result = cancellableResult { kugouClient.loadUserLibrary() }
         val library = result.getOrNull()
         if (library != null) {
@@ -482,10 +496,10 @@ fun SonaApp(
         userLibraryLoading = false
     }
 
-    LaunchedEffect(accountEpoch, loggedIn, settings.autoClaimVip) {
+    LaunchedEffect(accountEpoch, loggedIn, settings.autoClaimVip, networkOnline) {
         val today = LocalDate.now().toString()
         val userId = sessionRepository.session()?.userId
-        if (!loggedIn || !settings.autoClaimVip) return@LaunchedEffect
+        if (!networkOnline || !loggedIn || !settings.autoClaimVip) return@LaunchedEffect
         if (settingsRepository.lastVipClaimDate(userId) == today) return@LaunchedEffect
         val attemptsToday = if (settingsRepository.vipClaimAttemptDate(userId) == today) {
             settingsRepository.vipClaimAttemptCount(userId)
@@ -503,7 +517,12 @@ fun SonaApp(
             .onFailure { Log.e("SonaVip", "daily VIP claim failed: ${it.message}") }
     }
 
-    LaunchedEffect(accountEpoch, loggedIn, homeReloadKey) {
+    LaunchedEffect(accountEpoch, loggedIn, homeReloadKey, networkOnline) {
+        if (!networkOnline) {
+            homeLoading = false
+            homeUsingFallback = homeSongs.isNotEmpty() || homePlaylists.isNotEmpty()
+            return@LaunchedEffect
+        }
         homeLoading = true
         cancellableResult { kugouClient.loadHomeFeed() }
             .onSuccess { feed ->
@@ -515,9 +534,20 @@ fun SonaApp(
         homeLoading = false
     }
 
-    LaunchedEffect(currentSong?.id) {
+    LaunchedEffect(currentSong?.id, networkOnline) {
         seekState.select(currentSong?.id)
         val song = currentSong ?: return@LaunchedEffect
+        if (!networkOnline) {
+            if (lyricsSongId != song.id) {
+                lyrics = emptyList()
+                SonaPlaybackService.publishLyrics(song.id, emptyList())
+                lyricsSongId = song.id
+            }
+            lyricsLoading = false
+            lyricsError = if (lyrics.isEmpty()) "设备离线，歌词尚未缓存" else null
+            return@LaunchedEffect
+        }
+        lyricsSongId = song.id
         lyricsLoading = true
         lyricsError = null
         lyrics = emptyList()
@@ -531,7 +561,8 @@ fun SonaApp(
         lyricsLoading = false
     }
 
-    LaunchedEffect(currentSong?.id, currentSong?.artists) {
+    LaunchedEffect(currentSong?.id, currentSong?.artists, networkOnline) {
+        if (!networkOnline) return@LaunchedEffect
         val selected = currentSong ?: return@LaunchedEffect
         val artists = kugouClient.enrichArtistPortraits(selected)
         if (currentSong?.id == selected.id && artists != currentSong?.artists) {
@@ -543,7 +574,8 @@ fun SonaApp(
         }
     }
 
-    LaunchedEffect(artistChoiceSong?.id) {
+    LaunchedEffect(artistChoiceSong?.id, networkOnline) {
+        if (!networkOnline) return@LaunchedEffect
         val target = artistChoiceSong ?: return@LaunchedEffect
         val artists = kugouClient.enrichArtistPortraits(target)
         if (artistChoiceSong?.id == target.id && artists != artistChoiceSong?.artists) {
@@ -1054,7 +1086,33 @@ fun SonaApp(
         val selectionContext = if (selectionAllowed) SongSelectionContext(targetPage.selection, selectable) {
             if (targetPage === page) openAddSongs(it, targetPage.selection)
         } else null
-        Box(Modifier.fillMaxSize()) {
+        val offlineHasContent = when (targetOverlay) {
+            OverlayScreen.NONE -> homeSongs.isNotEmpty() || homePlaylists.isNotEmpty()
+            OverlayScreen.MINE -> userPlaylists.isNotEmpty() || historySongs.isNotEmpty()
+            OverlayScreen.SEARCH -> targetPage.search.active.result.snapshot.data?.songs?.isNotEmpty() == true
+            OverlayScreen.PLAYLIST -> playlistSongs.isNotEmpty()
+            OverlayScreen.ALBUM -> collectionSongs.isNotEmpty()
+            OverlayScreen.ARTIST -> collectionSongs.isNotEmpty() || collectionAlbums.isNotEmpty() || collectionArtistDetail != null
+            OverlayScreen.HISTORY -> historySongs.isNotEmpty()
+            OverlayScreen.RECOMMEND -> recommendSongs.isNotEmpty()
+            else -> false
+        }
+        val retryOfflinePage = {
+            when (targetOverlay) {
+                OverlayScreen.NONE -> homeReloadKey++
+                OverlayScreen.MINE, OverlayScreen.HISTORY -> userLibraryReloadKey++
+                OverlayScreen.SEARCH -> targetPage.search.active.result.invalidate()
+                OverlayScreen.PLAYLIST, OverlayScreen.ALBUM, OverlayScreen.ARTIST, OverlayScreen.RECOMMEND -> targetPage.refresh()
+                else -> Unit
+            }
+        }
+        Column(Modifier.fillMaxSize()) {
+            if (!networkOnline) OfflineStatusBanner(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                message = if (offlineHasContent) "离线 · 显示上次已加载的内容" else "离线 · 当前内容未缓存，联网后可重试",
+                onRetry = retryOfflinePage,
+            )
+            Box(Modifier.weight(1f).fillMaxWidth()) {
         CompositionLocalProvider(LocalSongSelection provides selectionContext) {
         when (targetOverlay) {
             OverlayScreen.MINE -> PlaybackInset {
@@ -1323,7 +1381,8 @@ fun SonaApp(
             SongSelectionToolsFab(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp))
         }
         } // Song selection belongs to this page instance.
-        } // Page content and its contextual actions.
+        } // Routed page content.
+        } // Connectivity notice and routed content.
         } // SaveableStateProvider: scroll/expanded UI belongs to this navigation instance.
         } // AnimatedContent: only page content transitions; one persistent mini player.
         } // LocalPlaybackPadding
@@ -1417,18 +1476,38 @@ fun SonaApp(
         // the mini controls with the full-page footer on the first frame.
         if (showMini && showPlayerSheet && playerSheet.offsetPx > 0f) {
             currentSong?.let { song ->
+                val progress = if (playerContainerHeightPx > 0f)
+                    (1f - playerSheet.offsetPx / playerContainerHeightPx).coerceIn(0f, 1f) else 0f
+                val miniHeightPx = bottomBarHeightPx.intValue.toFloat().coerceAtLeast(with(density) { 82.dp.toPx() })
+                val morphHeight = with(density) {
+                    (miniHeightPx + (playerContainerHeightPx - miniHeightPx) * progress).toDp()
+                }
+                val morphColor = androidx.compose.ui.graphics.lerp(
+                    MaterialTheme.colorScheme.surfaceContainer,
+                    MaterialTheme.colorScheme.background,
+                    progress,
+                )
                 Box(
                     Modifier.align(Alignment.BottomCenter)
-                        .graphicsLayer {
-                            alpha = (playerSheet.offsetPx /
-                                (playerContainerHeightPx * 0.18f).coerceAtLeast(1f)).coerceIn(0f, 1f)
-                        }
-                        .background(MaterialTheme.colorScheme.surfaceContainer),
+                        .fillMaxWidth()
+                        .height(morphHeight)
+                        .clip(RoundedCornerShape((24f * (1f - progress)).dp))
+                        .background(morphColor),
                 ) {
-                    MiniPlayer(song, isPlaying, shownPositionMs(), shownDurationMs,
-                        ::openPlayer, ::beginPlayerDragOpen, ::dragPlayerSheet, ::settlePlayerDragOpen,
-                        ::togglePlayback, { showQueue = true }, controlsEnabled = !radioPlayback || !radioState.busy,
-                        coverModifier = Modifier.graphicsLayer { alpha = if (sharedCover) 0f else 1f })
+                    Box(
+                        Modifier.align(Alignment.BottomCenter).graphicsLayer {
+                            alpha = (1f - progress * 1.08f).coerceIn(0f, 1f)
+                            val scale = 1f - progress * 0.06f
+                            scaleX = scale
+                            scaleY = scale
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                        },
+                    ) {
+                        MiniPlayer(song, isPlaying, shownPositionMs(), shownDurationMs,
+                            ::openPlayer, ::beginPlayerDragOpen, ::dragPlayerSheet, ::settlePlayerDragOpen,
+                            ::togglePlayback, { showQueue = true }, controlsEnabled = !radioPlayback || !radioState.busy,
+                            coverModifier = Modifier.graphicsLayer { alpha = if (sharedCover) 0f else 1f })
+                    }
                 }
             }
         }

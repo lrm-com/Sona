@@ -122,6 +122,7 @@ class SonaPlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         activeService = this
+        AudioCacheStorage.migrateLegacy(this)
         audioCache = SimpleCache(
             AudioCacheStorage.directory(this),
             LeastRecentlyUsedCacheEvictor(readCacheLimitBytes()),
@@ -1162,6 +1163,7 @@ class SonaPlaybackService : MediaSessionService() {
                     preferredEffect = preferredEffect,
                 )
             }
+            AudioCacheStorage.migrateLegacy(context)
             val directory = AudioCacheStorage.directory(context)
             if (!directory.isDirectory) return null
             val cache = runCatching {

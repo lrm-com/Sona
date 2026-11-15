@@ -18,16 +18,23 @@ class OfflineContentRepository(context: Context) {
     private val appContext = context.applicationContext
     private val directory = File(appContext.noBackupFilesDir, "sona_content")
 
-    init {
-        val legacy = File(appContext.cacheDir, "sona_content")
-        if (legacy.exists() && !directory.exists()) {
-            directory.parentFile?.mkdirs()
-            if (!legacy.renameTo(directory)) {
-                runCatching {
-                    legacy.copyRecursively(directory, overwrite = false)
-                    legacy.deleteRecursively()
-                }.onFailure { directory.deleteRecursively() }
+    @Volatile private var migrationChecked = false
+
+    private fun migrateLegacyIfNeeded() {
+        if (migrationChecked) return
+        synchronized(this) {
+            if (migrationChecked) return
+            val legacy = File(appContext.cacheDir, "sona_content")
+            if (legacy.exists() && !directory.exists()) {
+                directory.parentFile?.mkdirs()
+                if (!legacy.renameTo(directory)) {
+                    runCatching {
+                        legacy.copyRecursively(directory, overwrite = false)
+                        legacy.deleteRecursively()
+                    }.onFailure { directory.deleteRecursively() }
+                }
             }
+            migrationChecked = true
         }
     }
 
@@ -64,12 +71,14 @@ class OfflineContentRepository(context: Context) {
         File(directory, "${type}_${sha256(identity)}.json")
 
     private fun readObject(file: File): JSONObject? = runCatching {
+        migrateLegacyIfNeeded()
         if (!file.isFile) return null
         JSONObject(file.readText(Charsets.UTF_8))
     }.getOrNull()
 
     private fun writeObject(file: File, value: JSONObject) {
         runCatching {
+            migrateLegacyIfNeeded()
             directory.mkdirs()
             val temporary = File(file.parentFile, "${file.name}.tmp")
             temporary.writeText(value.toString(), Charsets.UTF_8)

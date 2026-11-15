@@ -10,6 +10,7 @@ object AudioCacheStorage {
     fun directory(context: Context): File = File(context.filesDir, DIRECTORY_NAME)
 
     /** Move the legacy Media3 cache as one unit so its index and span files remain consistent. */
+    @Synchronized
     fun migrateLegacy(context: Context) {
         val legacy = File(context.cacheDir, DIRECTORY_NAME)
         val durable = directory(context)

@@ -1,6 +1,8 @@
 package com.sona.music
 
 import android.app.Application
+import android.os.SystemClock
+import android.util.Log
 import com.sona.music.data.PersonalRadio
 import com.sona.music.data.CacheMaintenance
 import com.sona.music.data.AudioCacheStorage
@@ -10,6 +12,10 @@ import com.sona.music.data.OfflineContentRepository
 import com.sona.music.data.PlaybackQueueRepository
 import com.sona.music.data.SessionRepository
 import com.sona.music.data.SettingsRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class SonaApplication : Application() {
     val settingsRepository by lazy { SettingsRepository(this) }
@@ -31,8 +37,12 @@ class SonaApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        AudioCacheStorage.migrateLegacy(this)
-        offlineContentRepository // Migrate the old cacheDir snapshot before disposable-cache trimming.
-        CacheMaintenance.trimToLimit(this, settingsRepository.settings.value.cacheLimitMb)
+        val startedAt = SystemClock.elapsedRealtime()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            AudioCacheStorage.migrateLegacy(this@SonaApplication)
+            offlineContentRepository // Force creation off the UI thread; legacy files migrate on first read/write.
+            CacheMaintenance.trimToLimit(this@SonaApplication, settingsRepository.settings.value.cacheLimitMb)
+            Log.i("SonaStartup", "cache migration and trim finished in ${SystemClock.elapsedRealtime() - startedAt}ms on IO")
+        }
     }
 }
