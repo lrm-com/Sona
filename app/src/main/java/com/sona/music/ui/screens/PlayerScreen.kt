@@ -1,7 +1,6 @@
 package com.sona.music.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -45,16 +44,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sona.music.data.AudioEffectMode
@@ -73,6 +68,7 @@ import com.sona.music.ui.components.PlayerArtworkTheme
 import com.sona.music.ui.state.PlayerUiState
 import com.sona.music.ui.state.rememberPlayerUiState
 import com.sona.music.ui.components.LocalDetailArtwork
+import com.sona.music.ui.components.PlayerArtworkBackdrop
 import com.sona.music.ui.components.PlayerKeepScreenOn
 import com.sona.music.ui.components.rememberPlayerDismissConnection
 
@@ -110,6 +106,7 @@ fun PlayerScreen(
     onCancelSleepTimer: () -> Unit,
     onOpenSongActions: () -> Unit,
     foreground: Boolean = true,
+    colorTransitionProgress: Float = 1f,
     gesturesEnabled: Boolean = true,
     sheetOffset: () -> Float = { 0f },
     onSheetDrag: (Float) -> Float = { 0f },
@@ -143,7 +140,7 @@ fun PlayerScreen(
     LaunchedEffect(canDrag) { if (!canDrag && sheetOffset() > 0f) onSheetDragCancel() }
     BackHandler(onBack = onClose)
     val accentScheme = MaterialTheme.colorScheme
-    PlayerBackdrop(song = song) {
+    PlayerBackdrop(song = song, colorTransitionProgress = colorTransitionProgress) {
         val immersive = settings.immersivePlayer
         val fullControlsVisible = !(pagerState.currentPage == 2 && settings.hideLyricControls)
         // Measure real controls rather than guessing fixed 96/236dp overlay insets. Text scale,
@@ -341,20 +338,10 @@ private fun PlayerContentPager(
 }
 
 @Composable
-private fun PlayerBackdrop(song: Song, content: @Composable () -> Unit) {
-    PlayerArtworkTheme(song.artworkUrl) {
-        val artwork = LocalDetailArtwork.current
-        val background = MaterialTheme.colorScheme.background
-        Box(Modifier.fillMaxSize().background(background)) {
-            artwork.blurred?.let { bitmap ->
-                Image(bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().alpha(0.8f))
-            }
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-                0f to background.copy(alpha = 0.22f),
-                0.5f to background.copy(alpha = 0.38f),
-                1f to background.copy(alpha = 0.88f),
-            )))
+private fun PlayerBackdrop(song: Song, colorTransitionProgress: Float, content: @Composable () -> Unit) {
+    PlayerArtworkTheme(song.artworkUrl, transitionProgress = colorTransitionProgress) {
+        Box(Modifier.fillMaxSize()) {
+            PlayerArtworkBackdrop(LocalDetailArtwork.current)
             content()
         }
     }

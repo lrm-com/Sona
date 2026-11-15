@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.sona.music.ui.theme.LocalCoverThemeSeed
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.sona.music.ui.theme.globalSurfaceScheme
 import com.sona.music.ui.theme.m3ColorScheme
@@ -31,6 +32,27 @@ class PlayerArtworkThemeTest {
             }
         }
         compose.runOnIdle { assertEquals(m3ColorScheme(seed, true).primary, player.primary) }
+    }
+
+    @Test fun playerPaletteFollowsSheetProgressAndReachesArtworkEndpointExactly() {
+        val global = m3ColorScheme(Color(0xFF336699), false)
+        val progress = mutableStateOf(0f)
+        lateinit var playerColors: ColorScheme
+        compose.setContent {
+            MaterialTheme(colorScheme = global) {
+                PlayerArtworkTheme(null, transitionProgress = progress.value) {
+                    playerColors = MaterialTheme.colorScheme
+                }
+            }
+        }
+        val targetBackground = playerArtworkColorScheme(Color(0xFF242326)).background
+        compose.runOnIdle { assertEquals(global.background, playerColors.background) }
+        compose.runOnIdle { progress.value = 0.5f }
+        compose.runOnIdle {
+            assertEquals(lerp(global.background, targetBackground, 0.5f), playerColors.background)
+        }
+        compose.runOnIdle { progress.value = 1f }
+        compose.runOnIdle { assertEquals(targetBackground, playerColors.background) }
     }
 
     @Test fun rootHostedPlayerModalPaletteDoesNotInheritGlobalSeedOrAmoled() {

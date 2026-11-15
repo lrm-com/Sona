@@ -37,7 +37,13 @@ class NetworkMonitor(context: Context) {
     private fun readOnline(): Boolean {
         val network = manager.activeNetwork ?: return false
         val capabilities = manager.getNetworkCapabilities(network) ?: return false
-        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        // VALIDATED is only Android's latest probe result. Treating a pending/failed probe as
+        // offline blocks requests on captive portals, VPNs and some newly connected networks.
+        // INTERNET means the network is configured for internet access; actual API failures are
+        // handled by the request layer instead of being guessed from this capability.
+        return capabilities.hasConfiguredInternet()
     }
 }
+
+internal fun NetworkCapabilities.hasConfiguredInternet(): Boolean =
+    hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)

@@ -128,6 +128,8 @@ import com.sona.music.model.SongArtist
 import com.sona.music.playback.SonaPlaybackService
 import com.sona.music.ui.components.pageMotion
 import com.sona.music.ui.components.PlayerArtworkTheme
+import com.sona.music.ui.components.PlayerArtworkBackdrop
+import com.sona.music.ui.components.LocalDetailArtwork
 import com.sona.music.ui.components.DetailArtworkTheme
 import com.sona.music.ui.components.PlayerSheetOverlay
 import com.sona.music.ui.components.ArtistChoiceSheet
@@ -1101,17 +1103,6 @@ fun SonaApp(
         val selectionContext = if (selectionAllowed) SongSelectionContext(targetPage.selection, selectable) {
             if (targetPage === page) openAddSongs(it, targetPage.selection)
         } else null
-        val offlineHasContent = when (targetOverlay) {
-            OverlayScreen.NONE -> homeSongs.isNotEmpty() || homePlaylists.isNotEmpty()
-            OverlayScreen.MINE -> userPlaylists.isNotEmpty() || historySongs.isNotEmpty()
-            OverlayScreen.SEARCH -> targetPage.search.active.result.snapshot.data?.songs?.isNotEmpty() == true
-            OverlayScreen.PLAYLIST -> playlistSongs.isNotEmpty()
-            OverlayScreen.ALBUM -> collectionSongs.isNotEmpty()
-            OverlayScreen.ARTIST -> collectionSongs.isNotEmpty() || collectionAlbums.isNotEmpty() || collectionArtistDetail != null
-            OverlayScreen.HISTORY -> historySongs.isNotEmpty()
-            OverlayScreen.RECOMMEND -> recommendSongs.isNotEmpty()
-            else -> false
-        }
         val retryOfflinePage: () -> Unit = {
             when (targetOverlay) {
                 OverlayScreen.NONE -> homeReloadKey++
@@ -1124,7 +1115,7 @@ fun SonaApp(
         Column(Modifier.fillMaxSize()) {
             if (!networkOnline) OfflineStatusBanner(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                message = if (offlineHasContent) "离线 · 显示上次已加载的内容" else "离线 · 当前内容未缓存，联网后可重试",
+                message = "当前无可用互联网连接 · 在线内容暂不可用，恢复网络后可重试",
                 onRetry = retryOfflinePage,
             )
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -1439,6 +1430,8 @@ fun SonaApp(
                         onNext = { skip(1) },
                         onClose = { closePlayerSheet() },
                         foreground = !playerSheet.closing,
+                        colorTransitionProgress = if (playerContainerHeightPx > 0f)
+                            (1f - playerSheet.offsetPx / playerContainerHeightPx).coerceIn(0f, 1f) else 0f,
                         gesturesEnabled = !showQueue && actionTarget == null && propertiesSong == null &&
                             addPlaylistSongs == null && artistChoiceSong == null && !showAuthExpiredDialog,
                         sheetOffset = { playerSheet.offsetPx },
@@ -1497,18 +1490,19 @@ fun SonaApp(
                 val morphHeight = with(density) {
                     (miniHeightPx + (playerContainerHeightPx - miniHeightPx) * progress).toDp()
                 }
-                val morphColor = androidx.compose.ui.graphics.lerp(
-                    MaterialTheme.colorScheme.surfaceContainer,
-                    MaterialTheme.colorScheme.background,
-                    progress,
-                )
                 Box(
                     Modifier.align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .height(morphHeight)
                         .clip(RoundedCornerShape((24f * (1f - progress)).dp))
-                        .background(morphColor),
+                        .background(MaterialTheme.colorScheme.surfaceContainer),
                 ) {
+                    PlayerArtworkTheme(song.artworkUrl, transitionProgress = progress) {
+                        PlayerArtworkBackdrop(
+                            LocalDetailArtwork.current,
+                            Modifier.fillMaxSize().graphicsLayer { alpha = progress },
+                        )
+                    }
                     Box(
                         Modifier.align(Alignment.BottomCenter).graphicsLayer {
                             alpha = (1f - progress * 1.08f).coerceIn(0f, 1f)
@@ -1720,7 +1714,7 @@ fun SonaApp(
 @Composable
 private fun PageModalTheme(playerSong: Song?, page: PageEntry, content: @Composable () -> Unit) {
     when {
-        playerSong != null -> PlayerArtworkTheme(playerSong.artworkUrl, content)
+        playerSong != null -> PlayerArtworkTheme(playerSong.artworkUrl, content = content)
         page.screen == OverlayScreen.ARTIST -> {
             val artist = page.artist.snapshot.data
             val artwork = page.artistDetail.snapshot.data?.artworkUrl?.takeIf { it.isNotBlank() }
