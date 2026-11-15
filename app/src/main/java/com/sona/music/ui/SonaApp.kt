@@ -1097,7 +1097,7 @@ fun SonaApp(
             OverlayScreen.RECOMMEND -> recommendSongs.isNotEmpty()
             else -> false
         }
-        val retryOfflinePage = {
+        val retryOfflinePage: () -> Unit = {
             when (targetOverlay) {
                 OverlayScreen.NONE -> homeReloadKey++
                 OverlayScreen.MINE, OverlayScreen.HISTORY -> userLibraryReloadKey++
