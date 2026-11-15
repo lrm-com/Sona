@@ -70,9 +70,10 @@ internal fun Modifier.nameActions(
     value: String,
     enabled: Boolean,
     onClick: () -> Unit,
-    onLongClick: () -> Unit = rememberFullNameAction(value),
+    onLongClick: (() -> Unit)? = null,
     longClickLabel: String = "显示完整名称",
 ): Modifier {
+    val longAction = onLongClick ?: rememberFullNameAction(value)
     val interactions = remember { MutableInteractionSource() }
     val progress = remember { Animatable(0f) }
     var pressPosition by remember { mutableStateOf(Offset.Zero) }
@@ -130,7 +131,7 @@ internal fun Modifier.nameActions(
         interactionSource = interactions,
         indication = null,
         onClick = onClick,
-        onLongClick = onLongClick,
+        onLongClick = longAction,
         onLongClickLabel = longClickLabel,
     )
 }
