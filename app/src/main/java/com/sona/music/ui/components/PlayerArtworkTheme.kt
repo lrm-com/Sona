@@ -3,12 +3,14 @@ package com.sona.music.ui.components
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import com.sona.music.ui.theme.LocalCoverThemeSeed
+import com.sona.music.ui.theme.animateColorScheme
 import com.sona.music.ui.theme.m3ColorScheme
 import com.sona.music.color.hct.Hct
 
@@ -36,7 +38,9 @@ internal fun PlayerArtworkTheme(artworkUrl: String?, content: @Composable () -> 
             }
             playerArtworkColorScheme(background, seed?.let { Color(it) } ?: background)
         }
-        MaterialExpressiveTheme(colorScheme = colors) {
+        val animatedColors = animateColorScheme(colors, durationMillis = 320)
+        val typography = MaterialTheme.typography
+        MaterialExpressiveTheme(colorScheme = animatedColors, typography = typography) {
             CompositionLocalProvider(LocalContentColor provides Color.White, content = content)
         }
     }
