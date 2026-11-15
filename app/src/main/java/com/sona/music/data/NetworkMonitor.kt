@@ -41,9 +41,10 @@ class NetworkMonitor(context: Context) {
         // offline blocks requests on captive portals, VPNs and some newly connected networks.
         // INTERNET means the network is configured for internet access; actual API failures are
         // handled by the request layer instead of being guessed from this capability.
-        return capabilities.hasConfiguredInternet()
+        return networkSupportsInternetRequests(
+            hasInternetCapability = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
+        )
     }
 }
 
-internal fun NetworkCapabilities.hasConfiguredInternet(): Boolean =
-    hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+internal fun networkSupportsInternetRequests(hasInternetCapability: Boolean): Boolean = hasInternetCapability
