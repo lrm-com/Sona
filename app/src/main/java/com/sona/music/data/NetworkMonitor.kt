@@ -26,6 +26,10 @@ class NetworkMonitor(context: Context) {
         refresh()
     }
 
+    fun close() {
+        runCatching { manager.unregisterNetworkCallback(callback) }
+    }
+
     private fun refresh() {
         mutableOnline.value = readOnline()
     }

@@ -23,39 +23,42 @@ internal fun PageLoadEffects(
     userId: Long?,
     client: KugouDirectClient,
     offline: OfflineContentRepository,
+    networkOnline: Boolean,
 ) {
     // Dispose tokens synchronously. A blocking HTTP call can finish cancellation much later;
     // a quick Back must already be allowed to restart that request, not see LOADING forever.
     DisposableEffect(page.id, accountEpoch) {
         onDispose { page.cancelRequests() }
     }
-    LaunchedEffect(page.id, accountEpoch, page.playlistDetails.revision) {
-        if (page.screen == OverlayScreen.PLAYLIST) {
+    LaunchedEffect(page.id, accountEpoch, page.playlistDetails.revision, networkOnline) {
+        if (page.screen == OverlayScreen.PLAYLIST && networkOnline) {
             page.playlistDetails.load { client.playlistCollectionMetadata(requireNotNull(page.playlist)) }
         }
     }
-    LaunchedEffect(page.id, accountEpoch, page.artist.revision) {
-        if (page.screen == OverlayScreen.ARTIST) {
+    LaunchedEffect(page.id, accountEpoch, page.artist.revision, networkOnline) {
+        if (page.screen == OverlayScreen.ARTIST && networkOnline) {
             page.artist.load { client.resolveArtist(requireNotNull(page.seedSong)) }
         }
     }
     val artist = page.artist.snapshot.data
-    LaunchedEffect(page.id, accountEpoch, artist, page.artistDetail.revision) {
-        if (page.screen == OverlayScreen.ARTIST && artist != null) {
+    LaunchedEffect(page.id, accountEpoch, artist, page.artistDetail.revision, networkOnline) {
+        if (page.screen == OverlayScreen.ARTIST && artist != null && networkOnline) {
             page.artistDetail.load {
                 if (page.artistDetail.revision > 0) client.refreshArtistDetail(artist.artistId)
                 else client.loadArtistDetail(artist.artistId)
             }
         }
     }
-    LaunchedEffect(page.id, accountEpoch, artist, page.artistSort, page.songs.revision) {
+    LaunchedEffect(page.id, accountEpoch, artist, page.artistSort, page.songs.revision, networkOnline) {
         when (page.screen) {
             OverlayScreen.PLAYLIST -> {
                 val playlist = requireNotNull(page.playlist)
                 page.songs.load { publish ->
-                    if (page.songs.snapshot.data == null) {
-                        withContext(Dispatchers.IO) { offline.loadPlaylistSongs(userId, playlist) }?.let(publish)
-                    }
+                    val cached = if (page.songs.snapshot.data == null) {
+                        withContext(Dispatchers.IO) { offline.loadPlaylistSongs(userId, playlist) }
+                    } else page.songs.snapshot.data
+                    cached?.let(publish)
+                    if (!networkOnline) return@load cached ?: error("设备离线，歌单内容尚未缓存")
                     val songs = loadPagedSongs(200, publish) { number, size ->
                         client.loadPlaylistSongPage(playlist, number, size)
                     }
@@ -67,14 +70,14 @@ internal fun PageLoadEffects(
             OverlayScreen.ARTIST, OverlayScreen.ALBUM -> {
                 val seed = if (page.screen == OverlayScreen.ARTIST) artist else page.seedSong
                 val sort = page.artistSort
-                if (seed != null) page.songs.load { publish ->
+                if (seed != null && networkOnline) page.songs.load { publish ->
                     loadPagedSongs(if (page.screen == OverlayScreen.ARTIST) 100 else 30, publish) { number, size ->
                         if (page.screen == OverlayScreen.ARTIST) client.loadArtistSongPage(seed, number, size, sort)
                         else client.loadAlbumSongPage(seed, number, size)
                     }
                 }
             }
-            OverlayScreen.RECOMMEND -> if (userId != null) page.songs.load {
+            OverlayScreen.RECOMMEND -> if (userId != null && networkOnline) page.songs.load {
                 when (page.recommendKind) {
                     RecommendKind.DAILY -> client.recommendSongs()
                     RecommendKind.PERSONAL_FM -> client.personalFmSongs()
@@ -86,8 +89,8 @@ internal fun PageLoadEffects(
     DisposableEffect(page.id, page.collectionTab) {
         onDispose { page.albums.cancelActive() }
     }
-    LaunchedEffect(page.id, accountEpoch, artist, page.collectionTab, page.albums.revision) {
-        if (page.screen != OverlayScreen.ARTIST || page.collectionTab != CollectionTab.ALBUMS || artist == null) {
+    LaunchedEffect(page.id, accountEpoch, artist, page.collectionTab, page.albums.revision, networkOnline) {
+        if (page.screen != OverlayScreen.ARTIST || page.collectionTab != CollectionTab.ALBUMS || artist == null || !networkOnline) {
             return@LaunchedEffect
         }
         page.albums.load { publish ->
@@ -110,8 +113,8 @@ internal fun PageLoadEffects(
     DisposableEffect(page.id, bucket) {
         onDispose { bucket?.result?.cancelActive() }
     }
-    LaunchedEffect(page.id, accountEpoch, search.key, bucket?.result?.revision) {
-        if (bucket == null || search.submitted.isBlank()) return@LaunchedEffect
+    LaunchedEffect(page.id, accountEpoch, search.key, bucket?.result?.revision, networkOnline) {
+        if (bucket == null || search.submitted.isBlank() || !networkOnline) return@LaunchedEffect
         // Capture the submitted key, never read changing draft/category after a suspension.
         val key = search.key
         bucket.result.load {

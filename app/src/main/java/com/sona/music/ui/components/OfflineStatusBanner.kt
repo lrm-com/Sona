@@ -22,7 +22,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun OfflineStatusBanner(modifier: Modifier = Modifier) {
+internal fun OfflineStatusBanner(
+    modifier: Modifier = Modifier,
+    message: String = "无网络 · 仅可使用已缓存内容",
+    onRetry: (() -> Unit)? = null,
+) {
     val context = LocalContext.current
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -37,10 +41,11 @@ internal fun OfflineStatusBanner(modifier: Modifier = Modifier) {
         ) {
             Icon(Icons.Rounded.CloudOff, contentDescription = null, modifier = Modifier.size(20.dp))
             Text(
-                "无网络 · 仅可使用已缓存内容",
+                message,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
             )
+            if (onRetry != null) TextButton(onClick = onRetry) { Text("重试") }
             TextButton(onClick = {
                 val intent = Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 runCatching { context.startActivity(intent) }
