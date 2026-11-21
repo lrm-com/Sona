@@ -275,7 +275,7 @@ internal fun LyricsPage(
                     }
                     Column(
                         Modifier.fillMaxWidth().clip(SonaUi.cardShape).background(tapBackground)
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                            .padding(horizontal = 10.dp, vertical = 2.dp),
                     ) {
                     Box(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),

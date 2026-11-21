@@ -1,8 +1,13 @@
 package com.sona.music.ui.components
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -28,7 +33,9 @@ class SongSelectionToolsFabTest {
                 CompositionLocalProvider(
                     LocalSongSelection provides SongSelectionContext(selection, emptyList()) {},
                 ) {
-                    SongSelectionToolsFab()
+                    Box(Modifier.size(360.dp, 640.dp)) {
+                        SongSelectionToolsFab(Modifier.align(Alignment.BottomEnd))
+                    }
                 }
             }
         }
