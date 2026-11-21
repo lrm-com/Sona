@@ -1,7 +1,7 @@
 package com.sona.music.ui.components
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -52,7 +52,7 @@ internal fun SongSelectionToolsFab(modifier: Modifier = Modifier) {
     val context = LocalSongSelection.current ?: return
     var expanded by remember(context.state) { mutableStateOf(false) }
     BackHandler(expanded) { expanded = false }
-    Column(modifier) {
+    Box(modifier) {
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(
                 text = { Text(if (context.state.active) "退出多选" else "进入多选") },

@@ -28,11 +28,10 @@ class SongSelectionToolsFabTest {
 
     @Test fun entryRemainsDiscoverableBeforeSongsAreLoaded() {
         val selection = SongSelectionState()
+        val context = SongSelectionContext(selection, emptyList(), onAdd = {})
         compose.setContent {
             MaterialTheme {
-                CompositionLocalProvider(
-                    LocalSongSelection provides SongSelectionContext(selection, emptyList()) {},
-                ) {
+                CompositionLocalProvider(LocalSongSelection provides context) {
                     Box(Modifier.size(360.dp, 640.dp)) {
                         SongSelectionToolsFab(Modifier.align(Alignment.BottomEnd))
                     }
