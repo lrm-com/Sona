@@ -1,10 +1,17 @@
 package com.sona.music.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import com.sona.music.BuildConfig
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +34,8 @@ import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
@@ -47,6 +56,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -57,6 +67,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -66,6 +77,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.sona.music.data.SeedTheme
+import com.sona.music.data.FloatingLyricsColor
 import com.sona.music.data.AudioEffectMode
 import com.sona.music.data.AudioQuality
 import com.sona.music.data.SonaSettings
@@ -95,6 +107,12 @@ fun SettingsScreen(
         ThemeColorSource.entries.filterNot { it == ThemeColorSource.MONET }
     }
     val activeColorSource = settings.themeColorSource.takeIf { it in colorSources } ?: ThemeColorSource.MANUAL
+    val context = LocalContext.current
+    val overlayPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) {
+        onUpdate { it.copy(floatingLyricsEnabled = Settings.canDrawOverlays(context)) }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding().testTag("settings-list"),
@@ -291,6 +309,129 @@ fun SettingsScreen(
                         )
                     },
                 )
+            }
+        }
+        item { SectionHeader("歌词与媒体显示") }
+        item {
+            SettingsCard {
+                SettingRow(
+                    title = "通知栏歌词",
+                    subtitle = "标题显示当前歌词，副行显示艺术家 · 歌曲标题",
+                    leading = { Icon(Icons.Rounded.MusicNote, contentDescription = null) },
+                    trailing = {
+                        Switch(
+                            checked = settings.showNotificationLyrics,
+                            onCheckedChange = { enabled -> onUpdate { it.copy(showNotificationLyrics = enabled) } },
+                        )
+                    },
+                )
+                SettingsCardDivider()
+                SettingRow(
+                    title = "蓝牙歌词",
+                    subtitle = "通过媒体信息发送当前歌词；车机显示效果因设备而异",
+                    leading = { Icon(Icons.Rounded.Bluetooth, contentDescription = null) },
+                    trailing = {
+                        Switch(
+                            checked = settings.showBluetoothLyrics,
+                            onCheckedChange = { enabled -> onUpdate { it.copy(showBluetoothLyrics = enabled) } },
+                        )
+                    },
+                )
+                SettingsCardDivider()
+                SettingRow(
+                    title = "桌面歌词",
+                    subtitle = if (settings.floatingLyricsEnabled) "轻触歌词打开控制栏；右侧 × 或播放通知可关闭" else "显示在其他应用上层，需要授予悬浮窗权限",
+                    leading = { Icon(Icons.Rounded.MusicNote, contentDescription = null) },
+                    trailing = {
+                        Switch(
+                            checked = settings.floatingLyricsEnabled,
+                            onCheckedChange = { enabled ->
+                                if (enabled && !Settings.canDrawOverlays(context)) {
+                                    overlayPermissionLauncher.launch(
+                                        Intent(
+                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                            Uri.parse("package:${context.packageName}"),
+                                        ),
+                                    )
+                                } else {
+                                    onUpdate { it.copy(floatingLyricsEnabled = enabled) }
+                                }
+                            },
+                        )
+                    },
+                )
+                if (settings.floatingLyricsEnabled) {
+                    Column(Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("字号", style = MaterialTheme.typography.bodyMedium)
+                            Text("${settings.floatingLyricsFontSize} sp", style = MaterialTheme.typography.labelLarge)
+                        }
+                        Slider(
+                            value = settings.floatingLyricsFontSize.toFloat(),
+                            onValueChange = { value ->
+                                val size = value.toInt().coerceIn(14, 32)
+                                onUpdate { it.copy(floatingLyricsFontSize = size) }
+                            },
+                            valueRange = 14f..32f,
+                            steps = 17,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text("文字颜色", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            FloatingLyricsColor.themeOptions.forEach { color ->
+                                Column(
+                                    modifier = Modifier.clickable { onUpdate { it.copy(floatingLyricsColor = color) } }
+                                        .padding(vertical = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Box(
+                                        Modifier.size(34.dp).clip(CircleShape).background(Color(color.argb))
+                                            .border(
+                                                if (settings.floatingLyricsColor == color) 3.dp else 1.dp,
+                                                if (settings.floatingLyricsColor == color) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.outlineVariant,
+                                                CircleShape,
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (settings.floatingLyricsColor == color) Icon(
+                                            androidx.compose.material.icons.Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                    Text(color.label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("居中对齐", style = MaterialTheme.typography.bodyMedium)
+                            Switch(
+                                checked = settings.floatingLyricsCentered,
+                                onCheckedChange = { centered -> onUpdate { it.copy(floatingLyricsCentered = centered) } },
+                            )
+                        }
+                        Text(
+                            "轻触歌词打开控制栏；使用 × 关闭桌面歌词，也可通过播放通知关闭。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
             }
         }
         item { SectionHeader("关于") }

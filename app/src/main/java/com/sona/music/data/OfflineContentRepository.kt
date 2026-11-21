@@ -14,8 +14,32 @@ data class CachedUserLibrary(
     val historySongs: List<Song>,
 )
 
+data class CachedHomeFeed(val songs: List<Song>, val playlists: List<Playlist>, val usedFallback: Boolean)
+data class CachedSearchContent(val songs: List<Song>, val playlists: List<Playlist>)
+
 class OfflineContentRepository(context: Context) {
-    private val directory = File(context.cacheDir, "sona_content")
+    private val appContext = context.applicationContext
+    private val directory = File(appContext.noBackupFilesDir, "sona_content")
+
+    @Volatile private var migrationChecked = false
+
+    private fun migrateLegacyIfNeeded() {
+        if (migrationChecked) return
+        synchronized(this) {
+            if (migrationChecked) return
+            val legacy = File(appContext.cacheDir, "sona_content")
+            if (legacy.exists() && !directory.exists()) {
+                directory.parentFile?.mkdirs()
+                if (!legacy.renameTo(directory)) {
+                    runCatching {
+                        legacy.copyRecursively(directory, overwrite = false)
+                        legacy.deleteRecursively()
+                    }.onFailure { directory.deleteRecursively() }
+                }
+            }
+            migrationChecked = true
+        }
+    }
 
     fun loadUserLibrary(userId: Long): CachedUserLibrary? =
         readObject(fileFor("library", userId.toString()))?.let { root ->
@@ -34,6 +58,38 @@ class OfflineContentRepository(context: Context) {
         )
     }
 
+    fun loadHomeFeed(): CachedHomeFeed? = readObject(fileFor("home", "feed"))?.let { root ->
+        CachedHomeFeed(
+            songs = root.optJSONArray("songs").toSongs(),
+            playlists = root.optJSONArray("playlists").toPlaylists(),
+            usedFallback = root.optBoolean("usedFallback"),
+        )
+    }
+
+    fun saveHomeFeed(songs: List<Song>, playlists: List<Playlist>, usedFallback: Boolean) {
+        writeObject(fileFor("home", "feed"), JSONObject()
+            .put("songs", songs.toJsonArray(::songToJson))
+            .put("playlists", playlists.toJsonArray(::playlistToJson))
+            .put("usedFallback", usedFallback))
+    }
+
+    fun loadPageSongs(identity: String): List<Song>? =
+        readObject(fileFor("page_songs", identity))?.optJSONArray("songs").toSongs()
+
+    fun savePageSongs(identity: String, songs: List<Song>) {
+        writeObject(fileFor("page_songs", identity), JSONObject().put("songs", songs.toJsonArray(::songToJson)))
+    }
+
+    fun loadSearchContent(identity: String): CachedSearchContent? = readObject(fileFor("search", identity))?.let { root ->
+        CachedSearchContent(root.optJSONArray("songs").toSongs(), root.optJSONArray("playlists").toPlaylists())
+    }
+
+    fun saveSearchContent(identity: String, songs: List<Song>, playlists: List<Playlist>) {
+        writeObject(fileFor("search", identity), JSONObject()
+            .put("songs", songs.toJsonArray(::songToJson))
+            .put("playlists", playlists.toJsonArray(::playlistToJson)))
+    }
+
     fun loadPlaylistSongs(userId: Long?, playlist: Playlist): List<Song>? =
         readObject(fileFor("playlist", playlistCacheIdentity(userId, playlist)))
             ?.optJSONArray("songs")
@@ -50,12 +106,14 @@ class OfflineContentRepository(context: Context) {
         File(directory, "${type}_${sha256(identity)}.json")
 
     private fun readObject(file: File): JSONObject? = runCatching {
+        migrateLegacyIfNeeded()
         if (!file.isFile) return null
         JSONObject(file.readText(Charsets.UTF_8))
     }.getOrNull()
 
     private fun writeObject(file: File, value: JSONObject) {
         runCatching {
+            migrateLegacyIfNeeded()
             directory.mkdirs()
             val temporary = File(file.parentFile, "${file.name}.tmp")
             temporary.writeText(value.toString(), Charsets.UTF_8)
@@ -92,6 +150,8 @@ class OfflineContentRepository(context: Context) {
         .put("albumId", song.albumId)
         .put("albumArtist", song.albumArtist)
         .put("releaseDate", song.releaseDate)
+        .put("genre", song.genre)
+        .put("trackNumber", song.trackNumber)
         .put("albumDescription", song.albumDescription)
         .put("mixSongId", song.mixSongId)
         .put("artworkUrl", song.artworkUrl.orEmpty())
@@ -117,6 +177,8 @@ class OfflineContentRepository(context: Context) {
             albumId = item.optLong("albumId"),
             albumArtist = item.optString("albumArtist"),
             releaseDate = item.optString("releaseDate"),
+            genre = item.optString("genre"),
+            trackNumber = item.optString("trackNumber"),
             albumDescription = item.optString("albumDescription"),
             mixSongId = item.optLong("mixSongId"),
             artworkUrl = item.optString("artworkUrl").takeIf(String::isNotBlank),

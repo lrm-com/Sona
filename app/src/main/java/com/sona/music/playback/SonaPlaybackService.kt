@@ -16,11 +16,15 @@ import android.app.PendingIntent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.KeyEvent
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.ContentMetadata
+import androidx.media3.datasource.cache.ContentMetadataMutations
+import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.core.graphics.drawable.toBitmap
 import androidx.media3.common.C
@@ -45,10 +49,12 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.sona.music.R
 import com.sona.music.data.CacheMaintenance
+import com.sona.music.data.AudioCacheStorage
 import com.sona.music.data.KugouDirectClient
 import com.sona.music.data.PlaybackMode
 import com.sona.music.data.ResolvedSongStream
 import com.sona.music.model.Song
+import com.sona.music.model.LyricLine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import android.util.Log
@@ -76,6 +82,16 @@ data class CachedAudioSource(
     val effect: String,
 )
 
+private fun contiguousCachedEnd(cache: Cache, key: String): Long {
+    val spans = runCatching { cache.getCachedSpans(key).toList().sortedBy { it.position } }.getOrDefault(emptyList())
+    var end = 0L
+    for (span in spans) {
+        if (span.position > end) break
+        end = maxOf(end, span.position + span.length)
+    }
+    return end
+}
+
 class SonaPlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
     private var playerNotificationManager: PlayerNotificationManager? = null
@@ -93,23 +109,31 @@ class SonaPlaybackService : MediaSessionService() {
     private var pendingRadioGeneration = -1
     private var progressJob: Job? = null
     private var sleepTimerJob: Job? = null
+    private val floatingLyricsOverlay by lazy { FloatingLyricsOverlay(this) }
+    private var notificationLyricText: String = ""
+    private var basePlaybackMetadata: MediaMetadata? = null
+    private var appliedBluetoothMetadataKey: String? = null
+    private var lastNotificationLyricsEnabled: Boolean? = null
     private var stopAfterCurrent = false
     private lateinit var audioCache: SimpleCache
+    private lateinit var cachedDataSourceFactory: CacheDataSource.Factory
+    private var completionCacheJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
         activeService = this
+        AudioCacheStorage.migrateLegacy(this)
         audioCache = SimpleCache(
-            File(cacheDir, AUDIO_CACHE_DIRECTORY),
+            AudioCacheStorage.directory(this),
             LeastRecentlyUsedCacheEvictor(readCacheLimitBytes()),
             StandaloneDatabaseProvider(this),
         )
-        val cachedDataSource = CacheDataSource.Factory()
+        cachedDataSourceFactory = CacheDataSource.Factory()
             .setCache(audioCache)
             .setUpstreamDataSourceFactory(DefaultDataSource.Factory(this))
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         val player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(cachedDataSource))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(cachedDataSourceFactory))
             .build()
         player.addListener(
             object : Player.Listener {
@@ -141,6 +165,7 @@ class SonaPlaybackService : MediaSessionService() {
                     }
                     updateTimeline(player)
                     if (playbackState == Player.STATE_ENDED) {
+                        cacheCompletedTrack(player.currentMediaItem)
                         pendingRadio?.let {
                             radio.fail(it, "候选音源没有可播放内容，请重试或选择其他歌曲")
                             pendingRadio = null
@@ -228,6 +253,42 @@ class SonaPlaybackService : MediaSessionService() {
             NotificationChannel(NOTIFICATION_CHANNEL_ID, getString(R.string.playback_notification_channel_name),
                 NotificationManager.IMPORTANCE_LOW).apply { lockscreenVisibility = Notification.VISIBILITY_PUBLIC },
         )
+        val customLyricsActionReceiver = object : PlayerNotificationManager.CustomActionReceiver {
+            override fun createCustomActions(context: Context, instanceId: Int): Map<String, NotificationCompat.Action> {
+                        fun action(name: String, title: String, requestCode: Int, icon: Int) =
+                            NotificationCompat.Action.Builder(
+                                icon,
+                                title,
+                                PendingIntent.getBroadcast(
+                                    context,
+                                    instanceId + requestCode,
+                                    Intent(name).setPackage(context.packageName).putExtra(PlayerNotificationManager.EXTRA_INSTANCE_ID, instanceId),
+                                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                                ),
+                            ).build()
+                        return mapOf(
+                            ACTION_ENABLE_FLOATING_LYRICS to action(
+                                ACTION_ENABLE_FLOATING_LYRICS, "开启悬浮歌词", 71, R.drawable.ic_floating_lyrics_off,
+                            ),
+                            ACTION_DISABLE_FLOATING_LYRICS to action(
+                                ACTION_DISABLE_FLOATING_LYRICS, "关闭悬浮歌词", 72, R.drawable.ic_floating_lyrics,
+                            ),
+                        )
+                    }
+
+            override fun getCustomActions(player: Player): List<String> = listOf(
+                        if ((application as SonaApplication).settingsRepository.settings.value.floatingLyricsEnabled)
+                            ACTION_DISABLE_FLOATING_LYRICS else ACTION_ENABLE_FLOATING_LYRICS,
+                    )
+
+            override fun onCustomAction(player: Player, action: String, intent: Intent) {
+                        when (action) {
+                            ACTION_ENABLE_FLOATING_LYRICS -> setFloatingLyricsFromNotification(true)
+                            ACTION_DISABLE_FLOATING_LYRICS -> setFloatingLyricsFromNotification(false)
+                        }
+            }
+        }
+
         playerNotificationManager = PlayerNotificationManager.Builder(
             this,
             NOTIFICATION_ID,
@@ -237,7 +298,9 @@ class SonaPlaybackService : MediaSessionService() {
             .setMediaDescriptionAdapter(
                 object : PlayerNotificationManager.MediaDescriptionAdapter {
                     override fun getCurrentContentTitle(player: Player): CharSequence =
-                        player.mediaMetadata.title ?: getString(R.string.app_name)
+                        if ((application as SonaApplication).settingsRepository.settings.value.showNotificationLyrics &&
+                            notificationLyricText.isNotBlank()) notificationLyricText
+                        else basePlaybackMetadata?.title ?: player.mediaMetadata.title ?: getString(R.string.app_name)
 
                     override fun createCurrentContentIntent(player: Player): PendingIntent? {
                         val launchIntent = packageManager.getLaunchIntentForPackage(packageName) ?: return null
@@ -249,8 +312,18 @@ class SonaPlaybackService : MediaSessionService() {
                         )
                     }
 
-                    override fun getCurrentContentText(player: Player): CharSequence? =
-                        player.mediaMetadata.artist
+                    override fun getCurrentContentText(player: Player): CharSequence? {
+                        val base = basePlaybackMetadata ?: player.mediaMetadata
+                        val artist = base.artist?.toString().orEmpty()
+                        val title = base.title?.toString().orEmpty()
+                        val album = base.albumTitle?.toString().orEmpty()
+                        return if ((application as SonaApplication).settingsRepository.settings.value.showNotificationLyrics &&
+                            notificationLyricText.isNotBlank()) {
+                            listOf(artist, title).filter(String::isNotBlank).joinToString(" · ")
+                        } else {
+                            listOf(artist, album).filter(String::isNotBlank).joinToString(" · ")
+                        }
+                    }
 
                     override fun getCurrentLargeIcon(
                         player: Player,
@@ -296,8 +369,10 @@ class SonaPlaybackService : MediaSessionService() {
                     }
                 },
             )
+            .setCustomActionReceiver(customLyricsActionReceiver)
             .build()
             .apply {
+                setSmallIcon(R.drawable.ic_stat_sona)
                 setMediaSessionToken(requireNotNull(mediaSession).platformToken)
                 setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 setUseRewindAction(false)
@@ -313,7 +388,8 @@ class SonaPlaybackService : MediaSessionService() {
         progressJob = serviceScope.launch {
             while (isActive) {
                 updateTimeline(player)
-                delay(60)
+                updateLyricSurfaces(player)
+                delay(120)
             }
         }
     }
@@ -382,6 +458,9 @@ class SonaPlaybackService : MediaSessionService() {
                     .setDescription(album)
                     .apply { artworkUri?.let(::setArtworkUri) }
                     .build()
+                basePlaybackMetadata = metadata
+                notificationLyricText = ""
+                appliedBluetoothMetadataKey = null
                 mediaSession?.player?.apply {
                     trackSelectionParameters = trackSelectionParameters.buildUpon()
                         .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
@@ -410,6 +489,106 @@ class SonaPlaybackService : MediaSessionService() {
         return super.onStartCommand(intent, flags, startId)
     }
 
+    private fun updateLyricSurfaces(player: Player) {
+        val songId = _timelineSongId.value
+        val published = _publishedLyrics.value
+        val lines = published?.takeIf { it.songId == songId }?.lines.orEmpty()
+        val position = player.currentPosition.coerceAtLeast(0L)
+        val line = lines.lastOrNull { it.timeMs <= position }
+        val text = line?.text.orEmpty().trim()
+        if (text != notificationLyricText) {
+            notificationLyricText = text
+            playerNotificationManager?.invalidate()
+        }
+        val settings = (application as SonaApplication).settingsRepository.settings.value
+        if (lastNotificationLyricsEnabled != settings.showNotificationLyrics) {
+            lastNotificationLyricsEnabled = settings.showNotificationLyrics
+            playerNotificationManager?.invalidate()
+        }
+        if (settings.floatingLyricsEnabled && text.isNotBlank()) {
+            floatingLyricsOverlay.show(
+                text = text,
+                translation = line?.translation,
+                romanization = line?.romanization,
+                hasTranslation = lines.any { !it.translation.isNullOrBlank() },
+                title = basePlaybackMetadata?.title?.toString().orEmpty(),
+                isPlaying = player.isPlaying,
+                settings = settings,
+                onFontSizeDelta = { delta ->
+                    (application as SonaApplication).settingsRepository.update {
+                        it.copy(floatingLyricsFontSize = (it.floatingLyricsFontSize + delta).coerceIn(14, 32))
+                    }
+                },
+                onColorChange = { color ->
+                    (application as SonaApplication).settingsRepository.update {
+                        it.copy(floatingLyricsColor = color)
+                    }
+                },
+                onTranslationToggle = {
+                    (application as SonaApplication).settingsRepository.update {
+                        it.copy(showTranslationLyrics = !it.showTranslationLyrics)
+                    }
+                },
+                onTogglePlayback = { if (player.isPlaying) player.pause() else player.play() },
+                onPrevious = { player.seekToPreviousMediaItem() },
+                onNext = { player.seekToNextMediaItem() },
+                onClose = {
+                    (application as SonaApplication).settingsRepository.update { it.copy(floatingLyricsEnabled = false) }
+                    floatingLyricsOverlay.hide()
+                    playerNotificationManager?.invalidate()
+                },
+                onLockedChange = { locked ->
+                    (application as SonaApplication).settingsRepository.update {
+                        it.copy(floatingLyricsLocked = locked)
+                    }
+                },
+            )
+        } else {
+            floatingLyricsOverlay.hide()
+        }
+
+        val base = basePlaybackMetadata
+        val metadataKey = if (settings.showBluetoothLyrics && text.isNotBlank()) "lyric:$text" else "song"
+        if (base != null && metadataKey != appliedBluetoothMetadataKey && player.mediaItemCount > 0) {
+            val metadata = if (metadataKey.startsWith("lyric:")) {
+                val artist = base.artist?.toString().orEmpty()
+                val title = base.title?.toString().orEmpty()
+                val byline = listOf(artist, title).filter(String::isNotBlank).joinToString(" · ")
+                base.buildUpon().setTitle(text).setDisplayTitle(text)
+                    .setArtist(byline).setAlbumArtist(byline)
+                    .setAlbumTitle(base.albumTitle).setSubtitle(title).setDescription(title).build()
+            } else base
+            val current = player.currentMediaItem
+            if (current != null) {
+                runCatching {
+                    player.replaceMediaItem(
+                        player.currentMediaItemIndex,
+                        current.buildUpon().setMediaMetadata(metadata).build(),
+                    )
+                }.onFailure { Log.w("SonaPlayback", "Unable to update Bluetooth lyric metadata", it) }
+            }
+            appliedBluetoothMetadataKey = metadataKey
+        }
+    }
+
+    private fun setFloatingLyricsFromNotification(enabled: Boolean) {
+        val app = application as SonaApplication
+        if (enabled && !floatingLyricsOverlay.hasPermission()) {
+            // Keep the requested state. Once the user grants the special access, the service
+            // starts rendering on its next lyric tick without requiring a second toggle.
+            app.settingsRepository.update { it.copy(floatingLyricsEnabled = true) }
+            runCatching {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            playerNotificationManager?.invalidate()
+            return
+        }
+        app.settingsRepository.update { it.copy(floatingLyricsEnabled = enabled) }
+        playerNotificationManager?.invalidate()
+        activePlayer?.let(::updateLyricSurfaces)
+    }
+
     private fun ensureRadioForeground() {
         if (activePlayer?.mediaItemCount != 0) return
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -417,7 +596,7 @@ class SonaPlaybackService : MediaSessionService() {
             getString(R.string.playback_notification_channel_name), NotificationManager.IMPORTANCE_LOW))
         // Starting the foreground service must not wait for network/stream resolution.
         startForeground(NOTIFICATION_ID, Notification.Builder(this, NOTIFICATION_CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("私人 FM")
+            .setSmallIcon(R.drawable.ic_stat_sona).setContentTitle("私人 FM")
             .setContentText("正在准备电台…").setOngoing(true).setOnlyAlertOnce(true)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setStyle(Notification.MediaStyle().setMediaSession(requireNotNull(mediaSession).platformToken))
@@ -476,8 +655,13 @@ class SonaPlaybackService : MediaSessionService() {
                 pendingRadio = pending
                 pendingRadioGeneration = generation
                 val artwork = song.artworkUrl?.takeIf(String::isNotBlank)?.let(Uri::parse)
-                val metadata = MediaMetadata.Builder().setTitle(song.title).setArtist(song.artist).setAlbumTitle(song.album)
+                val metadata = MediaMetadata.Builder().setTitle(song.title).setDisplayTitle(song.title)
+                    .setArtist(song.artist).setAlbumArtist(song.artist).setAlbumTitle(song.album)
+                    .setSubtitle(song.album).setDescription(song.album)
                     .apply { artwork?.let(::setArtworkUri) }.build()
+                basePlaybackMetadata = metadata
+                notificationLyricText = ""
+                appliedBluetoothMetadataKey = null
                 activePlayer?.apply {
                     setMediaItem(MediaItem.Builder().setMediaId(key).setUri(resolved.url).setCustomCacheKey(key).setMediaMetadata(metadata).build())
                     if (reload && oldPosition > 0) seekTo(oldPosition)
@@ -553,6 +737,7 @@ class SonaPlaybackService : MediaSessionService() {
         _bufferedPositionMs.value = 0L
         mediaSession = null
         progressJob?.cancel()
+        floatingLyricsOverlay.hide()
         cancelSleepTimer()
         serviceScope.cancel()
         super.onDestroy()
@@ -622,6 +807,9 @@ class SonaPlaybackService : MediaSessionService() {
             .setDescription(nextSong.album)
             .apply { artworkUri?.let(::setArtworkUri) }
             .build()
+        basePlaybackMetadata = metadata
+        notificationLyricText = ""
+        appliedBluetoothMetadataKey = null
         val player = activePlayer ?: return
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
@@ -772,9 +960,17 @@ class SonaPlaybackService : MediaSessionService() {
         const val EXTRA_ARTWORK = "com.sona.music.extra.ARTWORK"
         const val EXTRA_CACHE_KEY = "com.sona.music.extra.CACHE_KEY"
         const val EXTRA_START_POSITION_MS = "com.sona.music.extra.START_POSITION_MS"
-        private const val AUDIO_CACHE_DIRECTORY = "sona_audio"
         private const val NOTIFICATION_ID = 1001
         private const val NOTIFICATION_CHANNEL_ID = "sona_playback"
+        private const val ACTION_ENABLE_FLOATING_LYRICS = "com.sona.music.action.ENABLE_FLOATING_LYRICS"
+        private const val ACTION_DISABLE_FLOATING_LYRICS = "com.sona.music.action.DISABLE_FLOATING_LYRICS"
+        private data class PublishedLyrics(val songId: String, val lines: List<LyricLine>)
+        private val _publishedLyrics = MutableStateFlow<PublishedLyrics?>(null)
+
+        fun publishLyrics(songId: String, lines: List<LyricLine>) {
+            _publishedLyrics.value = PublishedLyrics(songId, lines)
+            activeService?.let { service -> activePlayer?.let { service.updateLyricSurfaces(it) } }
+        }
 
         @Volatile
         private var activePlayer: ExoPlayer? = null
@@ -949,7 +1145,7 @@ class SonaPlaybackService : MediaSessionService() {
 
         fun clearAudioCache(context: Context) {
             activeService?.clearAudioCache() ?: runCatching {
-                File(context.cacheDir, AUDIO_CACHE_DIRECTORY).deleteRecursively()
+                AudioCacheStorage.directory(context).deleteRecursively()
             }
         }
 
@@ -967,7 +1163,8 @@ class SonaPlaybackService : MediaSessionService() {
                     preferredEffect = preferredEffect,
                 )
             }
-            val directory = File(context.cacheDir, AUDIO_CACHE_DIRECTORY)
+            AudioCacheStorage.migrateLegacy(context)
+            val directory = AudioCacheStorage.directory(context)
             if (!directory.isDirectory) return null
             val cache = runCatching {
                 SimpleCache(
@@ -1006,7 +1203,16 @@ class SonaPlaybackService : MediaSessionService() {
                 )
             for (key in candidates) {
                 val contentLength = ContentMetadata.getContentLength(cache.getContentMetadata(key))
-                if (contentLength <= 0L || !cache.isCached(key, 0L, contentLength)) continue
+                val spans = runCatching { cache.getCachedSpans(key).toList().sortedBy { it.position } }.getOrDefault(emptyList())
+                val cachedBytes = spans.sumOf { it.length }
+                var contiguousBytes = 0L
+                for (span in spans) {
+                    if (span.position > contiguousBytes) break
+                    contiguousBytes = maxOf(contiguousBytes, span.position + span.length)
+                }
+                val complete = contentLength > 0L && cache.isCached(key, 0L, contentLength)
+                Log.i("SonaPlayback", "offline probe key=$key length=$contentLength cached=$cachedBytes contiguous=$contiguousBytes complete=$complete")
+                if (!complete) continue
                 val parts = key.removePrefix(prefix).split(':', limit = 2)
                 return CachedAudioSource(
                     cacheKey = key,
@@ -1015,6 +1221,46 @@ class SonaPlaybackService : MediaSessionService() {
                 )
             }
             return null
+        }
+    }
+
+    /** Complete any gaps left by streaming, then persist a trustworthy EOF length for offline lookup. */
+    private fun cacheCompletedTrack(item: MediaItem?) {
+        val local = item?.localConfiguration ?: return
+        val key = local.customCacheKey ?: item.mediaId.takeIf(String::isNotBlank) ?: return
+        if (local.uri.host == "offline.sona.invalid") return
+        val knownLength = ContentMetadata.getContentLength(audioCache.getContentMetadata(key))
+        if (knownLength > 0L && audioCache.isCached(key, 0L, knownLength)) return
+
+        completionCacheJob?.cancel()
+        completionCacheJob = serviceScope.launch {
+            val writer = CacheWriter(
+                cachedDataSourceFactory.createDataSource(),
+                DataSpec.Builder().setUri(local.uri).setKey(key).setLength(C.LENGTH_UNSET.toLong()).build(),
+                null,
+                null,
+            )
+            try {
+                withContext(Dispatchers.IO) { writer.cache() }
+                val contentLength = ContentMetadata.getContentLength(audioCache.getContentMetadata(key))
+                // CacheWriter reaching EOF is the completion signal; only trust the contiguous
+                // prefix from byte zero, never its aggregate progress counter as a file length.
+                val verifiedEnd = contiguousCachedEnd(audioCache, key)
+                if (contentLength <= 0L && verifiedEnd > 0L) {
+                    val mutations = ContentMetadataMutations()
+                    ContentMetadataMutations.setContentLength(mutations, verifiedEnd)
+                    audioCache.applyContentMetadataMutations(key, mutations)
+                }
+                val finalLength = ContentMetadata.getContentLength(audioCache.getContentMetadata(key))
+                val complete = finalLength > 0L && audioCache.isCached(key, 0L, finalLength)
+                Log.i("SonaPlayback", "completed cache key=$key length=$finalLength complete=$complete")
+            } catch (cancelled: CancellationException) {
+                writer.cancel()
+                throw cancelled
+            } catch (error: Exception) {
+                writer.cancel()
+                Log.w("SonaPlayback", "Unable to complete offline cache for $key", error)
+            }
         }
     }
 

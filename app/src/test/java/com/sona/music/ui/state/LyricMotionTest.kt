@@ -35,7 +35,10 @@ class LyricMotionTest {
         assertTrue(near.scale > far.scale)
         assertTrue(far.blurStep > near.blurStep)
         assertEquals(LyricDepth(1f, 1f, 0), lyricDepth(1f, true, false, true, true, true))
-        assertEquals(LyricDepth(0.88f, 1f, far.blurStep), lyricDepth(1f, false, true, true, true, true))
+        val browsingFar = lyricDepth(1f, false, true, true, true, true)
+        assertTrue(browsingFar.alpha < 0.88f && browsingFar.alpha > far.alpha)
+        assertTrue(browsingFar.scale < 1f && browsingFar.scale > far.scale)
+        assertEquals(8, browsingFar.blurStep)
         assertEquals(0, lyricDepth(1f, false, true, true, true, false).blurStep)
         assertEquals(0, lyricDepth(0.1f, false, true, true, true, true).blurStep)
     }
@@ -57,6 +60,14 @@ class LyricMotionTest {
         assertTrue(clock.positionAt(1_080_000_000) >= 1080)
         clock.update(500, true, 1_090_000_000)
         assertEquals(500L, clock.positionAt(1_090_000_000))
+    }
+
+    @Test fun lyricStaggerDelaysNearbyRowsInOrderAndCapsDistantRows() {
+        assertEquals(0L, lyricStaggerDelayMs(5, 5))
+        assertEquals(28L, lyricStaggerDelayMs(4, 5))
+        assertEquals(84L, lyricStaggerDelayMs(2, 5))
+        assertEquals(168L, lyricStaggerDelayMs(0, 20))
+        assertEquals(168L, lyricStaggerDelayMs(100, 20))
     }
 
     @Test fun realUnequalDurationsAndActivationOffsetsAreNotRewritten() {

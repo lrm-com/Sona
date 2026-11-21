@@ -86,6 +86,17 @@ fun CacheScreen(
             },
         )
         CacheUsageRow(
+            icon = Icons.Rounded.Folder,
+            title = "我的页面资料",
+            bytes = usage.offline,
+            onClear = {
+                scope.launch {
+                    context.clearOfflineContentFiles()
+                    usage = context.cacheUsage()
+                }
+            },
+        )
+        CacheUsageRow(
             icon = Icons.Rounded.Image,
             title = "图片",
             bytes = usage.images,
@@ -98,7 +109,7 @@ fun CacheScreen(
         )
         CacheUsageRow(
             icon = Icons.Rounded.Folder,
-            title = "其他",
+            title = "临时文件",
             bytes = usage.other,
             onClear = {
                 scope.launch {
@@ -127,7 +138,7 @@ fun CacheScreen(
                 modifier = Modifier.padding(vertical = 8.dp),
             )
             Text(
-                "达到上限后优先清理较早的播放缓存",
+                "达到上限后由播放器回收较早的音频缓存；我的页面资料保存在本机，不会随临时缓存一起清理。",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -151,27 +162,32 @@ private fun CacheUsageRow(icon: ImageVector, title: String, bytes: Long, onClear
     }
 }
 
-private data class CacheUsage(val audio: Long = 0L, val images: Long = 0L, val other: Long = 0L) {
-    val total: Long get() = audio + images + other
+private data class CacheUsage(
+    val audio: Long = 0L,
+    val images: Long = 0L,
+    val offline: Long = 0L,
+    val other: Long = 0L,
+) {
+    val total: Long get() = audio + images + offline + other
 }
 
 private val imageCacheDirectoryNames = setOf("image_cache", "coil", "coil_cache")
 private val imageExtensions = setOf("jpg", "jpeg", "png", "webp", "gif", "avif")
 
 private suspend fun Context.cacheUsage(): CacheUsage = withContext(Dispatchers.IO) {
-    var audio = 0L
     var images = 0L
     var other = 0L
     cacheDir.walkTopDown().filter(File::isFile).forEach { file ->
         val relative = file.relativeTo(cacheDir).invariantSeparatorsPath
         val topDirectory = relative.substringBefore('/')
         when {
-            topDirectory == "sona_audio" -> audio += file.length()
             topDirectory in imageCacheDirectoryNames || file.extension.lowercase() in imageExtensions -> images += file.length()
             else -> other += file.length()
         }
     }
-    CacheUsage(audio, images, other)
+    val audio = File(filesDir, "sona_audio").walkTopDown().filter(File::isFile).sumOf(File::length)
+    val offline = File(noBackupFilesDir, "sona_content").walkTopDown().filter(File::isFile).sumOf(File::length)
+    CacheUsage(audio = audio, images = images, offline = offline, other = other)
 }
 
 private suspend fun Context.clearImageCacheFiles() = withContext(Dispatchers.IO) {
@@ -185,10 +201,14 @@ private suspend fun Context.clearImageCacheFiles() = withContext(Dispatchers.IO)
 
 private suspend fun Context.clearOtherCacheFiles() = withContext(Dispatchers.IO) {
     cacheDir.listFiles().orEmpty().forEach { file ->
-        if (file.name != "sona_audio" && file.name !in imageCacheDirectoryNames) {
+        if (file.name !in imageCacheDirectoryNames && file.name !in setOf("sona_audio", "sona_content")) {
             if (file.isDirectory || file.extension.lowercase() !in imageExtensions) file.deleteRecursively()
         }
     }
+}
+
+private suspend fun Context.clearOfflineContentFiles() = withContext(Dispatchers.IO) {
+    File(noBackupFilesDir, "sona_content").deleteRecursively()
 }
 
 private fun formatBytes(value: Long): String = when {

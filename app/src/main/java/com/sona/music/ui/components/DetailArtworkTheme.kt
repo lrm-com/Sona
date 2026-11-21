@@ -2,12 +2,15 @@ package com.sona.music.ui.components
 
 import android.graphics.Bitmap
 import android.util.LruCache
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -44,14 +47,16 @@ private val detailArtworkCache = object : LruCache<String, DetailArtwork>(16 * 1
 internal val LocalDetailArtwork = staticCompositionLocalOf { DetailArtwork() }
 
 /** One load per page cover. Coil caches the source; image processing never runs while scrolling. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DetailArtworkTheme(artworkUrl: String?, content: @Composable () -> Unit) {
     val context = LocalContext.current
-    val initial = remember(artworkUrl) { artworkUrl?.let(detailArtworkCache::get) ?: DetailArtwork() }
+    var previousArtwork by remember { mutableStateOf(DetailArtwork()) }
+    val initial = remember(artworkUrl, previousArtwork) { artworkUrl?.let(detailArtworkCache::get) ?: previousArtwork }
     val loaded by produceState(artworkUrl to initial, artworkUrl, context) {
         value = artworkUrl to initial
         if (!artworkUrl.isNullOrBlank()) {
-            value = artworkUrl to withContext(Dispatchers.IO) {
+            val nextArtwork = withContext(Dispatchers.IO) {
                 detailArtworkCache.get(artworkUrl)?.let { return@withContext it }
                 val result = context.imageLoader.execute(
                     ImageRequest.Builder(context)
@@ -74,7 +79,7 @@ fun DetailArtworkTheme(artworkUrl: String?, content: @Composable () -> Unit) {
                 val raw = palette.getMutedColor(palette.getDominantColor(0xFF403B3D.toInt()))
                 val hct = Hct.fromInt(raw)
                 val background = Color(Hct.from(hct.hue, hct.chroma.coerceAtMost(32.0), hct.tone.coerceIn(22.0, 30.0)).toInt())
-                val highlight = Color(Hct.from(hct.hue, hct.chroma.coerceAtMost(24.0), 88.0).toInt())
+                val highlight = Color(Hct.from(hct.hue, hct.chroma.coerceAtMost(40.0), 76.0).toInt())
                 val readingSeed = Palette.from(small)
                     .setRegion(small.width / 6, small.height * 2 / 3, small.width * 5 / 6, small.height)
                     .clearFilters().generate().getDominantColor(raw)
@@ -82,16 +87,18 @@ fun DetailArtworkTheme(artworkUrl: String?, content: @Composable () -> Unit) {
                     detailArtworkCache.put(artworkUrl, it)
                 }
             }
+            previousArtwork = nextArtwork
+            value = artworkUrl to nextArtwork
         }
     }
-    // produceState retains its old value until the new effect runs; never flash the previous cover.
+    // Keep the last cover palette while the next one resolves, then animate to its new scheme.
     val artwork = if (loaded.first == artworkUrl) loaded.second else initial
-    val target = remember(artwork.readingBackground, artwork.highlight) {
-        detailReadingScheme(artwork.readingBackground, artwork.highlight)
-    }
-    val colors = animateColorScheme(target, durationMillis = 180)
-    CompositionLocalProvider(LocalDetailArtwork provides artwork, LocalContentColor provides Color.White) {
-        MaterialTheme(colorScheme = colors, content = content)
+    // Detail pages use the app's normal scheme. Artwork stays in the hero/backdrop only;
+    // it must not recolor page controls or make light-theme surfaces unexpectedly dark.
+    val colors = animateColorScheme(MaterialTheme.colorScheme, durationMillis = 180)
+    val typography = MaterialTheme.typography
+    CompositionLocalProvider(LocalDetailArtwork provides artwork, LocalContentColor provides colors.onBackground) {
+        MaterialExpressiveTheme(colorScheme = colors, typography = typography, content = content)
     }
 }
 

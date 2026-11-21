@@ -161,17 +161,29 @@ private fun RadioRecordTrain(state: RadioState, spec: RadioLayout, motion: Boole
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spec.gap), contentPadding = PaddingValues(end = spec.discSize * 3)) {
             itemsIndexed(records, key = { index, track -> track?.key ?: "empty-record-$index" }) { index, track ->
+                var showProperties by remember(track?.key) { mutableStateOf(false) }
                 val placement = if (motion) Modifier.animateItem(fadeInSpec = tween(180), fadeOutSpec = tween(160)) else Modifier
                 val current = index == 0
                 val extraGap = if (current) spec.leadingGap - spec.gap else 0.dp
                 Box(placement.width(spec.discSize + extraGap).height(spec.discSize)) {
                     val identity = if (current) Modifier.testTag("radio-current-disc") else Modifier
                         .testTag("radio-candidate-${track?.key}")
-                    val action = if (!current && track != null) Modifier
-                        .nameActions("${track.song.title}\n${track.song.artist}", !state.busy) { onSelect(track) }
-                        .semantics { contentDescription = "播放待播歌曲：${track.song.title}" } else Modifier
+                    val action = if (track != null) Modifier
+                        .nameActions(
+                            "${track.song.title}\n${track.song.artist}",
+                            enabled = current || !state.busy,
+                            onClick = { onSelect(track) },
+                            onLongClick = { showProperties = true },
+                            longClickLabel = "歌曲属性",
+                        )
+                        .semantics {
+                            contentDescription = if (current) "当前歌曲：${track.song.title}" else "播放待播歌曲：${track.song.title}"
+                        } else Modifier
                     // One call site preserves the loaded painter when a candidate becomes current.
                     RadioDisc(track, Modifier.size(spec.discSize).then(identity).then(action))
+                    if (showProperties && track != null) {
+                        SongPropertiesDialog(track.song, onDismiss = { showProperties = false })
+                    }
                 }
             }
         }

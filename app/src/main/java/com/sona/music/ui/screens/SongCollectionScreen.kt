@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
@@ -26,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sona.music.data.ArtistSongSort
 import com.sona.music.model.Song
+import com.sona.music.ui.theme.SonaUi
 import com.sona.music.ui.components.*
 
 enum class SongCollectionKind { ARTIST, ALBUM }
@@ -284,8 +286,9 @@ private fun AlbumCard(album: Song, onClick: () -> Unit, modifier: Modifier = Mod
     Column(modifier.nameActions(album.title, onClick)) {
         AlbumArtwork(
             accent = album.accent,
-            modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+            modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(SonaUi.cardShape),
             artworkUrl = album.artworkUrl,
+            clipCorners = false,
         )
         Spacer(Modifier.height(6.dp))
         Text(

@@ -2,7 +2,6 @@ package com.sona.music.ui.screens
 
 import com.sona.music.ui.state.LocalSongSelection
 import com.sona.music.ui.components.SongSelectionToolbar
-import com.sona.music.ui.components.SongSelectionEntry
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -86,7 +85,6 @@ fun SearchScreen(
                     },
                     trailingIcon = {
                         Row {
-                            if (category == SearchCategory.SONGS) SongSelectionEntry()
                             if (query.isNotEmpty()) IconButton(onClick = { onQueryChange("") }) {
                                 Icon(Icons.Rounded.Close, contentDescription = "清空输入")
                             }

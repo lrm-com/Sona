@@ -16,6 +16,9 @@ object EchoKugouContract {
     const val PLAYLIST_DETAIL = "/playlist/detail"
     const val PLAYLIST_TRACKS = "/playlist/track/all"
     const val PLAYLIST_TRACKS_NEW = "/playlist/track/all/new"
+    const val PLAYLIST_IMPORT_ADD = "/assetservice/import/v1/add_task"
+    const val PLAYLIST_IMPORT_STATUS = "/assetservice/import/v1/query_task_status"
+    const val PLAYLIST_IMPORT_RESULT = "/pubsongs/v1/query_task"
     const val ALBUM_DETAIL = "/album/detail"
     const val ALBUM_SONGS = "/album/songs"
     const val SONG_URL = "/song/url"
@@ -81,3 +84,15 @@ data class KugouArtistDetail(
     val intro: String = "",
 )
 
+
+
+data class KugouPlaylistImportTask(
+    val id: String,
+    val status: Int,
+    val name: String = "",
+    val playlistId: String = "",
+    val totalSongs: Int = 0,
+    val importedSongs: Int = 0,
+    val missedSongs: Int = 0,
+    val message: String = "",
+)

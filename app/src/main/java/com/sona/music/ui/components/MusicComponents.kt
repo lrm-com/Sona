@@ -7,6 +7,9 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
@@ -107,11 +110,15 @@ fun AlbumArtwork(
 }
 
 @Composable
-fun PlaylistArtwork(playlist: Playlist, modifier: Modifier = Modifier) {
+fun PlaylistArtwork(
+    playlist: Playlist,
+    modifier: Modifier = Modifier,
+    clipCorners: Boolean = true,
+) {
     val isDefaultFavorite = playlist.title.contains("默认收藏")
     val isLiked = playlist.kind == PlaylistKind.LIKED || playlist.title == "我喜欢"
     if (!isDefaultFavorite && !isLiked) {
-        AlbumArtwork(playlist.accent, modifier, artworkUrl = playlist.artworkUrl)
+        AlbumArtwork(playlist.accent, modifier, artworkUrl = playlist.artworkUrl, clipCorners = clipCorners)
         return
     }
     val background = if (isDefaultFavorite) {
@@ -126,7 +133,7 @@ fun PlaylistArtwork(playlist: Playlist, modifier: Modifier = Modifier) {
     }
     Box(
         modifier = modifier
-            .clip(AlbumArtworkShape)
+            .then(if (clipCorners) Modifier.clip(AlbumArtworkShape) else Modifier)
             .background(background),
         contentAlignment = Alignment.Center,
     ) {
@@ -270,11 +277,24 @@ fun SongRow(
 ) {
     val selection = LocalSongSelection.current?.state
     val selecting = selection?.active == true
+    var showProperties by remember(song.id) { mutableStateOf(false) }
+    val selectionAction = selection?.takeIf { it.active }?.let { state ->
+        CustomAccessibilityAction("切换${song.title}的选择状态") {
+            state.toggle(song)
+            true
+        }
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .nameActions(listOfNotNull(song.title, song.artist, song.album.takeIf { showAlbumColumn || showAlbumSubtitle })
-                .filter { it.isNotBlank() }.joinToString("\n")) { if (selecting) selection?.toggle(song) else onClick() }
+            .nameActions(
+                listOfNotNull(song.title, song.artist, song.album.takeIf { showAlbumColumn || showAlbumSubtitle })
+                    .filter { it.isNotBlank() }.joinToString("\n"),
+                onClick = { if (selecting) selection?.toggle(song) else onClick() },
+                onLongClick = { showProperties = true },
+                longClickLabel = "歌曲属性",
+            )
+            .semantics { if (selectionAction != null) customActions = listOf(selectionAction) }
             .padding(horizontal = 16.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -327,6 +347,7 @@ fun SongRow(
             Icon(Icons.Rounded.MoreVert, contentDescription = "更多")
         }
     }
+    if (showProperties) SongPropertiesDialog(song, onDismiss = { showProperties = false })
 }
 
 /** 详情页歌曲列表的粘性列头，列宽与 [SongRow] 保持一致。 */
@@ -384,8 +405,9 @@ fun PlaylistTile(playlist: Playlist, onClick: () -> Unit, modifier: Modifier = M
         Box {
             AlbumArtwork(
                 playlist.accent,
-                Modifier.fillMaxWidth().aspectRatio(1f),
+                Modifier.fillMaxWidth().aspectRatio(1f).clip(SonaUi.cardShape),
                 artworkUrl = playlist.artworkUrl,
+                clipCorners = false,
             )
 
         }

@@ -28,7 +28,7 @@ class SelectionAndArtistSheetTest {
     @get:Rule val compose = createComposeRule()
     private val songs = List(3) { Song("$it", "很长的歌曲名称需要完整阅读而不是播放 $it", "艺人", "专辑", "3:00", 0, mixSongId = it + 1L) }
 
-    @Test fun longPressShowsFullNameWhileSelectionClicksNeverPlay() {
+    @Test fun songLongPressShowsPropertiesWhileSelectionClicksNeverPlay() {
         val selection = SongSelectionState()
         var plays = 0
         var submitted = emptyList<Song>()
@@ -41,9 +41,9 @@ class SelectionAndArtistSheetTest {
             }
         } }
         compose.onNodeWithText(songs[0].title).performTouchInput { longClick() }
-        compose.onNodeWithText("完整名称").assertIsDisplayed()
+        compose.onNodeWithText("歌曲属性").assertIsDisplayed()
         compose.runOnIdle { assertEquals(0, plays); assertFalse(selection.active) }
-        compose.onNodeWithText("关闭").performClick()
+        compose.onNodeWithText("确定").performClick()
         compose.onNodeWithText("选择歌曲").performClick()
         compose.onNodeWithText(songs[0].title).performClick()
         compose.runOnIdle { assertEquals(1, selection.count); assertEquals(0, plays) }

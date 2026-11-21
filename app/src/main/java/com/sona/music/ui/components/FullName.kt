@@ -1,20 +1,37 @@
 package com.sona.music.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import com.sona.music.ui.theme.SonaUi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlin.math.sqrt
 
 /** Lives in the caller's theme (including artwork dialogs). Long press never also plays a row. */
 @Composable
@@ -32,13 +49,89 @@ internal fun rememberFullNameAction(value: String, label: String = "完整名称
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun Modifier.nameActions(value: String, onClick: () -> Unit): Modifier {
-    return nameActions(value, true, onClick)
-}
+internal fun Modifier.nameActions(value: String, onClick: () -> Unit): Modifier =
+    nameActions(value, true, onClick)
 
+@Composable
+internal fun Modifier.nameActions(
+    value: String,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    longClickLabel: String = "歌曲属性",
+): Modifier = nameActions(value, true, onClick, onLongClick, longClickLabel)
+
+/**
+ * The press wave is clipped to the card path, not the content layer. Clipping the clickable
+ * Row/Column itself also clips descenders and subtitle text at the rounded bottom corners.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun Modifier.nameActions(value: String, enabled: Boolean, onClick: () -> Unit): Modifier {
-    val reveal = rememberFullNameAction(value)
-    return combinedClickable(enabled = enabled, onClick = onClick, onLongClick = reveal, onLongClickLabel = "显示完整名称")
+internal fun Modifier.nameActions(
+    value: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    longClickLabel: String = "显示完整名称",
+): Modifier {
+    val longAction = onLongClick ?: rememberFullNameAction(value)
+    val interactions = remember { MutableInteractionSource() }
+    val progress = remember { Animatable(0f) }
+    var pressPosition by remember { mutableStateOf(Offset.Zero) }
+    val waveColor = MaterialTheme.colorScheme.primary
+
+    LaunchedEffect(interactions) {
+        var animation: Job? = null
+        interactions.interactions.collect { interaction ->
+            when (interaction) {
+                is PressInteraction.Press -> {
+                    pressPosition = interaction.pressPosition
+                    animation?.cancel()
+                    animation = launch {
+                        progress.snapTo(0f)
+                        progress.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+                    }
+                }
+                is PressInteraction.Release, is PressInteraction.Cancel -> {
+                    animation?.cancel()
+                    animation = launch { progress.animateTo(0f, tween(240)) }
+                }
+            }
+        }
+    }
+
+    return drawWithCache {
+        val radius = minOf(SonaUi.cardRadius.toPx(), size.minDimension / 2f)
+        val shapePath = Path().apply {
+            addRoundRect(
+                RoundRect(
+                    left = 0f,
+                    top = 0f,
+                    right = size.width,
+                    bottom = size.height,
+                    cornerRadius = CornerRadius(radius, radius),
+                ),
+            )
+        }
+        val farthestCorner = sqrt(size.width * size.width + size.height * size.height)
+        onDrawWithContent {
+            drawContent()
+            val amount = progress.value
+            if (amount > 0f) {
+                clipPath(shapePath) {
+                    drawCircle(
+                        color = waveColor.copy(alpha = 0.17f * (1f - amount * 0.38f)),
+                        center = pressPosition,
+                        radius = farthestCorner * amount,
+                    )
+                }
+            }
+        }
+    }.combinedClickable(
+        enabled = enabled,
+        interactionSource = interactions,
+        indication = null,
+        onClick = onClick,
+        onLongClick = longAction,
+        onLongClickLabel = longClickLabel,
+    )
 }

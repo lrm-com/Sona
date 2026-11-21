@@ -16,18 +16,61 @@ class SettingsPersistenceTest {
 
     @Before fun reset() { context.getSharedPreferences("sona_settings", Context.MODE_PRIVATE).edit().clear().commit() }
 
-    @Test fun newPreferencesAreOffAndPersistWithoutResettingLyricChoices() {
+    @Test fun newPreferencesUseDefaultsAndPersistWithoutResettingLyricChoices() {
         val repository = SettingsRepository(context)
         assertFalse(repository.settings.value.amoledBackground)
         assertFalse(repository.settings.value.keepScreenOn)
-        repository.update { it.copy(amoledBackground = true, keepScreenOn = true, lyricFontSize = 34, lyricCentered = true) }
+        assertFalse(repository.settings.value.showNotificationLyrics)
+        assertFalse(repository.settings.value.showBluetoothLyrics)
+        assertFalse(repository.settings.value.floatingLyricsEnabled)
+        assertEquals(20, repository.settings.value.floatingLyricsFontSize)
+        assertEquals(FloatingLyricsColor.WHITE, repository.settings.value.floatingLyricsColor)
+        assertTrue(repository.settings.value.floatingLyricsCentered)
+        assertFalse(repository.settings.value.lyricInterleaved)
+        assertFalse(repository.settings.value.lyricStaggeredScroll)
+        assertTrue(repository.settings.value.lyricFade)
+        assertTrue(repository.settings.value.lyricDistant)
+        repository.update {
+            it.copy(
+                amoledBackground = true,
+                keepScreenOn = true,
+                lyricFontSize = 34,
+                lyricCentered = true,
+                lyricInterleaved = true,
+                lyricStaggeredScroll = true,
+                showNotificationLyrics = true,
+                showBluetoothLyrics = true,
+                floatingLyricsEnabled = true,
+                floatingLyricsFontSize = 28,
+                floatingLyricsColor = FloatingLyricsColor.CYAN,
+                floatingLyricsCentered = false,
+            )
+        }
         val restored = SettingsRepository(context).settings.value
         assertTrue(restored.amoledBackground)
         assertTrue(restored.keepScreenOn)
         assertEquals(34, restored.lyricFontSize)
         assertTrue(restored.lyricCentered)
+        assertTrue(restored.lyricInterleaved)
+        assertTrue(restored.lyricStaggeredScroll)
+        assertTrue(restored.showNotificationLyrics)
+        assertTrue(restored.showBluetoothLyrics)
+        assertTrue(restored.floatingLyricsEnabled)
+        assertEquals(28, restored.floatingLyricsFontSize)
+        assertEquals(FloatingLyricsColor.CYAN, restored.floatingLyricsColor)
+        assertFalse(restored.floatingLyricsCentered)
         repository.update { it.copy(keepScreenOn = false, amoledBackground = false) }
         assertFalse(SettingsRepository(context).settings.value.keepScreenOn)
         assertFalse(SettingsRepository(context).settings.value.amoledBackground)
+    }
+
+    @Test fun explicitSavedLyricFadeChoicesAreNotOverwrittenByTheNewDefault() {
+        context.getSharedPreferences("sona_settings", Context.MODE_PRIVATE).edit()
+            .putBoolean("lyric_fade", false)
+            .putBoolean("lyric_distant", false)
+            .commit()
+        val repository = SettingsRepository(context)
+        assertFalse(repository.settings.value.lyricFade)
+        assertFalse(repository.settings.value.lyricDistant)
     }
 }

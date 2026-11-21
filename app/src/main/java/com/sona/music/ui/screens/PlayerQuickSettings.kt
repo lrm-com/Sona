@@ -245,6 +245,12 @@ internal fun LyricQuickSettings(
             checked = settings.lyricCentered,
             onCheckedChange = { enabled -> onUpdate { it.copy(lyricCentered = enabled) } },
         )
+        SwitchSetting(
+            title = "交错滚动＋弹簧",
+            subtitle = "相邻歌词行依次跟随滚动，结束时以弹簧自然收敛",
+            checked = settings.lyricStaggeredScroll,
+            onCheckedChange = { enabled -> onUpdate { it.copy(lyricStaggeredScroll = enabled) } },
+        )
         SliderSetting(
             title = "字体粗细",
             valueLabel = settings.lyricFontWeight.toString(),

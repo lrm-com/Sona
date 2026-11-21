@@ -1,6 +1,7 @@
 package com.sona.music.ui.screens
 
 import android.os.Build
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -28,10 +29,12 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import kotlinx.coroutines.delay
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
@@ -75,12 +78,15 @@ import com.sona.music.ui.components.rememberPlayerMotionEnabled
 import com.sona.music.ui.state.hasRealWordTiming
 import com.sona.music.ui.state.lyricActivationTime
 import com.sona.music.ui.state.lyricDepth
+import com.sona.music.ui.state.lyricStaggerDelayMs
 import com.sona.music.ui.state.lyricGap
 import com.sona.music.ui.components.softEdges
+import com.sona.music.ui.theme.SonaUi
 import com.sona.music.ui.state.PlayerLyricsState
 import com.sona.music.ui.state.rememberPlayerLyricsState
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun LyricsPage(
     settings: SonaSettings,
@@ -96,6 +102,7 @@ internal fun LyricsPage(
     onSeek: (Long) -> Unit,
     state: PlayerLyricsState = rememberPlayerLyricsState(),
     isPlaying: Boolean = false,
+    sourceRowInPage: Boolean = true,
 ) {
     val activeIndex = lyrics.indexOfLast { lyricActivationTime(it) <= positionMs }.coerceAtLeast(0)
     // The indicator belongs immediately before this lyric, not at the viewport's bottom.
@@ -105,10 +112,10 @@ internal fun LyricsPage(
     val motion = rememberPlayerMotionEnabled() && settings.lyricAnimationMode == LyricAnimationMode.AUTO
     val density = LocalDensity.current
     val blurEffects: List<RenderEffect?> = remember(density.density) {
-        if (Build.VERSION.SDK_INT >= 31) listOf(null) + (1..4).map { step ->
-            val radius = with(density) { (step * 0.45f).dp.toPx() }
+        if (Build.VERSION.SDK_INT >= 31) listOf(null) + (1..8).map { step ->
+            val radius = with(density) { (step * 0.3f).dp.toPx() }
             BlurEffect(radius, radius, TileMode.Decal)
-        } else List(5) { null }
+        } else List(9) { null }
     }
     val viewportHeight by remember(listState) { derivedStateOf { listState.layoutInfo.viewportSize.height } }
     val activeHeight by remember(listState, activeIndex) { derivedStateOf {
@@ -140,14 +147,18 @@ internal fun LyricsPage(
     }
     LaunchedEffect(activeIndex, lyrics, state.followPlayback, viewportHeight) {
         if (state.followPlayback && !userDragging && lyrics.isNotEmpty() && activeIndex in lyrics.indices) {
-            val target = (viewportHeight * 0.38f - activeHeight / 2f).coerceAtLeast(0f)
+            val target = (viewportHeight * 0.5f - activeHeight / 2f).coerceAtLeast(0f)
             val centerOffset = -target.roundToInt()
             programmaticScroll = true
             try {
                 val visible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == activeIndex }
                 if (!motion) listState.scrollToItem(activeIndex, centerOffset)
-                else if (visible != null) listState.animateScrollBy(visible.offset - target,
-                    animationSpec = spring(dampingRatio = 0.95f, stiffness = 180f))
+                else if (visible != null) listState.animateScrollBy(
+                    visible.offset - target,
+                    animationSpec = if (settings.lyricStaggeredScroll) {
+                        spring(dampingRatio = 0.82f, stiffness = 220f)
+                    } else spring(dampingRatio = 0.95f, stiffness = 180f),
+                )
                 else listState.animateScrollToItem(activeIndex, centerOffset)
             } finally {
                 programmaticScroll = false
@@ -187,6 +198,9 @@ internal fun LyricsPage(
             }
             itemsIndexed(lyrics) { index, line ->
                 val active = index == activeIndex
+                val lineCentered = settings.lyricCentered
+                val lineAlignment = if (lineCentered) Alignment.CenterHorizontally else Alignment.Start
+                val lineTextAlign = if (lineCentered) TextAlign.Center else TextAlign.Start
                 val animatedColor = MaterialTheme.colorScheme.onBackground
                 val pressSource = remember(line) { MutableInteractionSource() }
                 val pressed by pressSource.collectIsPressedAsState()
@@ -198,23 +212,38 @@ internal fun LyricsPage(
                     label = "lyricTapBackground",
                 )
                 val highlightColor = MaterialTheme.colorScheme.onBackground
+                val staggerOffset = remember(index) { Animatable(0f) }
+                LaunchedEffect(activeIndex, settings.lyricStaggeredScroll, motion) {
+                    if (!settings.lyricStaggeredScroll || !motion) {
+                        staggerOffset.snapTo(0f)
+                    } else {
+                        val delayMs = lyricStaggerDelayMs(index, activeIndex)
+                        if (delayMs > 0L) {
+                            val direction = if (index < activeIndex) -1f else 1f
+                            staggerOffset.snapTo(direction * with(density) { 14.dp.toPx() })
+                            delay(delayMs)
+                        }
+                        staggerOffset.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 260f))
+                    }
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(tapBackground)
                         .clickable(interactionSource = pressSource, indication = null) {
                             tappedIndex = index
                             state.followPlayback = true
                             onSeek(lyricActivationTime(line))
                         }
                         .heightIn(min = 48.dp)
-                        .padding(horizontal = 10.dp, vertical = 3.dp)
-                        .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
+                        .animateContentSize(
+                            animationSpec = if (settings.lyricStaggeredScroll) {
+                                spring(dampingRatio = 0.82f, stiffness = 220f)
+                            } else spring(stiffness = Spring.StiffnessMediumLow),
+                        )
                         .graphicsLayer {
                             val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
                             val height = listState.layoutInfo.viewportSize.height.toFloat().coerceAtLeast(1f)
-                            val distance = item?.let { kotlin.math.abs(it.offset + it.size / 2f - height * 0.38f) / (height * 0.5f) } ?: 1f
+                            val distance = item?.let { kotlin.math.abs(it.offset + it.size / 2f - height * 0.5f) / (height * 0.5f) } ?: 1f
                             val depth = lyricDepth(distance, false, !state.followPlayback,
                                 settings.lyricFade, settings.lyricDistant, settings.lyricBlur && motion)
                             val inactiveAlpha = if (state.followPlayback) minOf(depth.alpha, 0.48f) else depth.alpha
@@ -222,13 +251,14 @@ internal fun LyricsPage(
                             val depthScale = depth.scale + (1f - depth.scale) * focusAmount
                             scaleX = if (motion) depthScale else 1f
                             scaleY = if (motion) depthScale else 1f
+                            translationY = staggerOffset.value
                             renderEffect = blurEffects[if (active) 0 else (depth.blurStep * (1f - focusAmount)).roundToInt()]
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(
-                                if (settings.lyricCentered) 0.5f else 0f,
+                                if (lineCentered) 0.5f else 0f,
                                 0.5f,
                             )
                         },
-                    horizontalAlignment = if (settings.lyricCentered) Alignment.CenterHorizontally else Alignment.Start,
+                    horizontalAlignment = lineAlignment,
                 ) {
                     AnimatedVisibility(
                         visible = index == gapBeforeIndex,
@@ -238,34 +268,45 @@ internal fun LyricsPage(
                         // Keep the same row index and scroll anchor as the following lyric.
                         LyricGapIndicator(
                             position = { framePosition.value },
-                            modifier = Modifier.padding(bottom = 4.dp).testTag("lyric-gap-indicator"),
+                            modifier = Modifier
+                                .padding(start = if (lineCentered) 0.dp else 10.dp, bottom = 4.dp)
+                                .testTag("lyric-gap-indicator"),
                         )
                     }
-                    if (
-                        active &&
-                        settings.lyricAnimationMode == LyricAnimationMode.AUTO &&
-                        hasRealWordTiming(line)
+                    Column(
+                        Modifier.fillMaxWidth().clip(SonaUi.cardShape).background(tapBackground)
+                            .padding(horizontal = 10.dp, vertical = 2.dp),
                     ) {
-                        TimedLyricParagraph(
-                            line = line,
-                            position = { framePosition.value },
-                            emphasize = motion && state.followPlayback,
-                            baseColor = animatedColor.copy(alpha = 0.42f),
-                            highlightColor = highlightColor,
-                            fontSize = settings.lyricFontSize,
-                            fontWeight = settings.lyricFontWeight,
-                            centered = settings.lyricCentered,
-                        )
-                    } else {
-                        Text(
-                            text = line.text,
-                            color = animatedColor,
-                            fontSize = settings.lyricFontSize.sp,
-                            lineHeight = (settings.lyricFontSize + 4).sp,
-                            fontWeight = FontWeight(settings.lyricFontWeight),
-                            textAlign = if (settings.lyricCentered) TextAlign.Center else TextAlign.Start,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                    Box(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        contentAlignment = if (lineCentered) Alignment.Center else Alignment.CenterStart,
+                    ) {
+                        if (
+                            active &&
+                            settings.lyricAnimationMode == LyricAnimationMode.AUTO &&
+                            hasRealWordTiming(line)
+                        ) {
+                            TimedLyricParagraph(
+                                line = line,
+                                position = { framePosition.value },
+                                emphasize = motion && state.followPlayback,
+                                baseColor = animatedColor.copy(alpha = 0.42f),
+                                highlightColor = highlightColor,
+                                fontSize = settings.lyricFontSize,
+                                fontWeight = settings.lyricFontWeight,
+                                centered = lineCentered,
+                            )
+                        } else {
+                            Text(
+                                text = line.text,
+                                color = animatedColor,
+                                fontSize = settings.lyricFontSize.sp,
+                                lineHeight = (settings.lyricFontSize + 4).sp,
+                                fontWeight = FontWeight(settings.lyricFontWeight),
+                                textAlign = lineTextAlign,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
                     AnimatedVisibility(
                         visible = showTranslation && !line.translation.isNullOrBlank(),
@@ -277,7 +318,7 @@ internal fun LyricsPage(
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (active) 0.82f else 0.52f),
                             fontSize = (settings.lyricFontSize - 5).coerceAtLeast(14).sp,
                             lineHeight = (settings.lyricFontSize - 2).coerceAtLeast(18).sp,
-                            textAlign = if (settings.lyricCentered) TextAlign.Center else TextAlign.Start,
+                            textAlign = lineTextAlign,
                             modifier = Modifier.fillMaxWidth().padding(top = 1.dp),
                         )
                     }
@@ -291,24 +332,27 @@ internal fun LyricsPage(
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (active) 0.76f else 0.48f),
                             fontSize = (settings.lyricFontSize - 6).coerceAtLeast(13).sp,
                             lineHeight = (settings.lyricFontSize - 2).coerceAtLeast(18).sp,
-                            textAlign = if (settings.lyricCentered) TextAlign.Center else TextAlign.Start,
+                            textAlign = lineTextAlign,
                             modifier = Modifier.fillMaxWidth().padding(top = 1.dp),
                         )
+                    }
                     }
                 }
             }
         }
         }
-        LyricSourceRow(
-            hasTranslation = hasTranslation,
-            hasRomanization = hasRomanization,
-            showTranslation = showTranslation,
-            showRomanization = showRomanization,
-            onToggleTranslation = { onUpdateSettings { it.copy(showTranslationLyrics = !showTranslation) } },
-            onToggleRomanization = { onUpdateSettings { it.copy(showRomanizedLyrics = !showRomanization) } },
-            onOpenSettings = onOpenSettings,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        if (sourceRowInPage) {
+            LyricSourceRow(
+                hasTranslation = hasTranslation,
+                hasRomanization = hasRomanization,
+                showTranslation = showTranslation,
+                showRomanization = showRomanization,
+                onToggleTranslation = { onUpdateSettings { it.copy(showTranslationLyrics = !showTranslation) } },
+                onToggleRomanization = { onUpdateSettings { it.copy(showRomanizedLyrics = !showRomanization) } },
+                onOpenSettings = onOpenSettings,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 

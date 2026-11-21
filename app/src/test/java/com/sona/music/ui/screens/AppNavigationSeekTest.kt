@@ -155,7 +155,7 @@ class AppNavigationSeekTest {
         compose.onNodeWithTag("settings-list").performScrollToNode(hasText("版本、项目与组件信息", substring = true))
         compose.onNodeWithText("版本、项目与组件信息", substring = true).performClick()
         compose.onNodeWithText("关于 Sona").assertIsDisplayed()
-        compose.onNodeWithText("查看项目").assertIsDisplayed()
+        compose.onNodeWithText("查看项目").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("返回").performClick()
         compose.onNodeWithTag("settings-list").assertIsDisplayed()
     }

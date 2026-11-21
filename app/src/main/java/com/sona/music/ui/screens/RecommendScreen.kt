@@ -2,7 +2,6 @@ package com.sona.music.ui.screens
 
 import com.sona.music.ui.state.LocalSongSelection
 import com.sona.music.ui.components.SongSelectionToolbar
-import com.sona.music.ui.components.SongSelectionEntry
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -77,7 +76,6 @@ fun RecommendScreen(
                     }
                 },
                 actions = {
-                    SongSelectionEntry()
                     if (isLoggedIn) {
                         IconButton(onClick = onRefresh, enabled = !isLoading) {
                             Icon(Icons.Rounded.Refresh, contentDescription = "刷新")
