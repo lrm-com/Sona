@@ -29,10 +29,12 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import kotlinx.coroutines.delay
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
@@ -76,6 +78,7 @@ import com.sona.music.ui.components.rememberPlayerMotionEnabled
 import com.sona.music.ui.state.hasRealWordTiming
 import com.sona.music.ui.state.lyricActivationTime
 import com.sona.music.ui.state.lyricDepth
+import com.sona.music.ui.state.lyricStaggerDelayMs
 import com.sona.music.ui.state.lyricGap
 import com.sona.music.ui.components.softEdges
 import com.sona.music.ui.theme.SonaUi
@@ -209,6 +212,20 @@ internal fun LyricsPage(
                     label = "lyricTapBackground",
                 )
                 val highlightColor = MaterialTheme.colorScheme.onBackground
+                val staggerOffset = remember(index) { Animatable(0f) }
+                LaunchedEffect(activeIndex, settings.lyricStaggeredScroll, motion) {
+                    if (!settings.lyricStaggeredScroll || !motion) {
+                        staggerOffset.snapTo(0f)
+                    } else {
+                        val delayMs = lyricStaggerDelayMs(index, activeIndex)
+                        if (delayMs > 0L) {
+                            val direction = if (index < activeIndex) -1f else 1f
+                            staggerOffset.snapTo(direction * with(density) { 14.dp.toPx() })
+                            delay(delayMs)
+                        }
+                        staggerOffset.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 260f))
+                    }
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -234,6 +251,7 @@ internal fun LyricsPage(
                             val depthScale = depth.scale + (1f - depth.scale) * focusAmount
                             scaleX = if (motion) depthScale else 1f
                             scaleY = if (motion) depthScale else 1f
+                            translationY = staggerOffset.value
                             renderEffect = blurEffects[if (active) 0 else (depth.blurStep * (1f - focusAmount)).roundToInt()]
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(
                                 if (lineCentered) 0.5f else 0f,
@@ -255,13 +273,12 @@ internal fun LyricsPage(
                                 .testTag("lyric-gap-indicator"),
                         )
                     }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .clip(SonaUi.cardShape)
-                            .background(tapBackground)
+                    Column(
+                        Modifier.fillMaxWidth().clip(SonaUi.cardShape).background(tapBackground)
                             .padding(horizontal = 10.dp, vertical = 8.dp),
+                    ) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         contentAlignment = if (lineCentered) Alignment.Center else Alignment.CenterStart,
                     ) {
                         if (
@@ -318,6 +335,7 @@ internal fun LyricsPage(
                             textAlign = lineTextAlign,
                             modifier = Modifier.fillMaxWidth().padding(top = 1.dp),
                         )
+                    }
                     }
                 }
             }

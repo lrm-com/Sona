@@ -1728,8 +1728,11 @@ class KugouDirectClient(
             .ifBlank { firstString(album, "author_name", "singername", "singer", "artist_name") }
             .ifBlank { artist }
         val releaseDate = normalizeDate(
-            firstString(source, "publish_time", "publish_date", "publishtime", "release_date", "releaseDate", "publish")
-                .ifBlank { firstString(album, "publish_time", "publish_date", "publishtime", "release_date", "time") },
+            firstString(source, "publish_time", "publish_date", "publishtime", "release_date", "releaseDate", "publish", "year", "publish_year")
+                .ifBlank { firstString(album, "publish_time", "publish_date", "publishtime", "release_date", "time", "year", "publish_year") }
+                .ifBlank { firstString(base, "publish_time", "publish_date", "release_date", "year") }
+                .ifBlank { firstString(audio, "publish_time", "publish_date", "release_date", "year") }
+                .ifBlank { firstString(record, "publish_time", "publish_date", "release_date", "year") },
         )
         val albumDescription = firstString(
             album,
@@ -1768,9 +1771,14 @@ class KugouDirectClient(
             albumArtist = cleanupSongText(albumArtist),
             releaseDate = releaseDate,
             genre = cleanupSongText(firstString(source, "genre", "genre_name", "genreName", "style", "style_name")
-                .ifBlank { firstString(album, "genre", "genre_name", "genreName", "style") }),
+                .ifBlank { firstString(album, "genre", "genre_name", "genreName", "style", "style_name") }
+                .ifBlank { firstString(audio, "genre", "genre_name", "genreName", "style", "style_name") }
+                .ifBlank { firstString(base, "genre", "genre_name", "genreName", "style") }
+                .ifBlank { firstString(record, "genre", "genre_name", "genreName", "style") }),
             trackNumber = firstString(source, "track_number", "tracknumber", "track_no", "trackno", "track", "track_index")
-                .ifBlank { firstString(audio, "track_number", "tracknumber", "track_no", "trackno", "track") },
+                .ifBlank { firstString(audio, "track_number", "tracknumber", "track_no", "trackno", "track", "track_index") }
+                .ifBlank { firstString(base, "track_number", "tracknumber", "track_no", "trackno", "track") }
+                .ifBlank { firstString(record, "track_number", "tracknumber", "track_no", "trackno", "track") },
             albumDescription = albumDescription,
             mixSongId = mixId ?: 0,
             artworkUrl = normalizeCover(cover),

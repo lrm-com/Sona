@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.semantics
@@ -106,7 +107,7 @@ fun PlayerScreen(
     onCancelSleepTimer: () -> Unit,
     onOpenSongActions: () -> Unit,
     foreground: Boolean = true,
-    colorTransitionProgress: Float = 1f,
+    transitionProgress: () -> Float = { 1f },
     gesturesEnabled: Boolean = true,
     sheetOffset: () -> Float = { 0f },
     onSheetDrag: (Float) -> Float = { 0f },
@@ -140,12 +141,19 @@ fun PlayerScreen(
     LaunchedEffect(canDrag) { if (!canDrag && sheetOffset() > 0f) onSheetDragCancel() }
     BackHandler(onBack = onClose)
     val accentScheme = MaterialTheme.colorScheme
-    PlayerBackdrop(song = song, colorTransitionProgress = colorTransitionProgress) {
+    val transitionOffsetPx = with(LocalDensity.current) { 18.dp.toPx() }
+    PlayerBackdrop(song = song, transitionProgress = transitionProgress()) {
         val immersive = settings.immersivePlayer
         val fullControlsVisible = !(pagerState.currentPage == 2 && settings.hideLyricControls)
         // Measure real controls rather than guessing fixed 96/236dp overlay insets. Text scale,
         // navigation gestures and landscape therefore cannot cover the lyrics/source row.
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        Column(
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().graphicsLayer {
+                val progress = transitionProgress().coerceIn(0f, 1f)
+                alpha = (progress / 0.32f).coerceIn(0f, 1f)
+                translationY = transitionOffsetPx * (1f - progress)
+            },
+        ) {
             Box(Modifier.fillMaxWidth().testTag("player-header").then(dragModifier)) {
                 if (!immersive) PlayerHeader(song, playbackSourceLabel, onClose)
                 else Spacer(Modifier.fillMaxWidth().height(64.dp))
@@ -338,8 +346,8 @@ private fun PlayerContentPager(
 }
 
 @Composable
-private fun PlayerBackdrop(song: Song, colorTransitionProgress: Float, content: @Composable () -> Unit) {
-    PlayerArtworkTheme(song.artworkUrl, transitionProgress = colorTransitionProgress) {
+private fun PlayerBackdrop(song: Song, transitionProgress: Float, content: @Composable () -> Unit) {
+    PlayerArtworkTheme(song.artworkUrl, transitionProgress) {
         Box(Modifier.fillMaxSize()) {
             PlayerArtworkBackdrop(LocalDetailArtwork.current)
             content()

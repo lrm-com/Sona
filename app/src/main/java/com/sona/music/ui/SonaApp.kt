@@ -1383,7 +1383,7 @@ fun SonaApp(
                 )
             }
         }
-        if (selectionAllowed && selectable.isNotEmpty()) {
+        CompositionLocalProvider(LocalSongSelection provides selectionContext) {
             SongSelectionToolsFab(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp))
         }
         } // Song selection belongs to this page instance.
@@ -1430,8 +1430,10 @@ fun SonaApp(
                         onNext = { skip(1) },
                         onClose = { closePlayerSheet() },
                         foreground = !playerSheet.closing,
-                        colorTransitionProgress = if (playerContainerHeightPx > 0f)
-                            (1f - playerSheet.offsetPx / playerContainerHeightPx).coerceIn(0f, 1f) else 0f,
+                        transitionProgress = {
+                            if (playerContainerHeightPx > 0f)
+                                (1f - playerSheet.offsetPx / playerContainerHeightPx).coerceIn(0f, 1f) else 0f
+                        },
                         gesturesEnabled = !showQueue && actionTarget == null && propertiesSong == null &&
                             addPlaylistSongs == null && artistChoiceSong == null && !showAuthExpiredDialog,
                         sheetOffset = { playerSheet.offsetPx },
@@ -1482,29 +1484,30 @@ fun SonaApp(
         // Keep the mini player in front while the full page expands from it (and while it
         // collapses back). This makes the visible player grow upward instead of replacing
         // the mini controls with the full-page footer on the first frame.
-        if (showMini && showPlayerSheet && playerSheet.offsetPx > 0f) {
+        if (showMini && showPlayerSheet) {
             currentSong?.let { song ->
-                val progress = if (playerContainerHeightPx > 0f)
-                    (1f - playerSheet.offsetPx / playerContainerHeightPx).coerceIn(0f, 1f) else 0f
-                val miniHeightPx = bottomBarHeightPx.intValue.toFloat().coerceAtLeast(with(density) { 82.dp.toPx() })
-                val morphHeight = with(density) {
-                    (miniHeightPx + (playerContainerHeightPx - miniHeightPx) * progress).toDp()
-                }
+                val containerHeight = playerContainerHeightPx.coerceAtLeast(1f)
+                val miniHeight = with(density) { 82.dp.toPx() }
+                val transitionProgress = (1f - playerSheet.offsetPx / containerHeight).coerceIn(0f, 1f)
                 Box(
-                    Modifier.align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height(morphHeight)
-                        .clip(RoundedCornerShape((24f * (1f - progress)).dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainer),
+                    Modifier.align(Alignment.BottomCenter).fillMaxSize().graphicsLayer {
+                        val progress = transitionProgress
+                        val miniFraction = (bottomBarHeightPx.intValue.toFloat().coerceAtLeast(miniHeight) / containerHeight).coerceIn(0f, 1f)
+                        scaleY = miniFraction + (1f - miniFraction) * progress
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                        shape = RoundedCornerShape((24f * (1f - progress)).dp)
+                        clip = true
+                    }.background(MaterialTheme.colorScheme.surfaceContainer),
                 ) {
-                    PlayerArtworkTheme(song.artworkUrl, transitionProgress = progress) {
+                    PlayerArtworkTheme(song.artworkUrl, transitionProgress) {
                         PlayerArtworkBackdrop(
                             LocalDetailArtwork.current,
-                            Modifier.fillMaxSize().graphicsLayer { alpha = progress },
+                            Modifier.fillMaxSize().graphicsLayer { alpha = transitionProgress },
                         )
                     }
                     Box(
                         Modifier.align(Alignment.BottomCenter).graphicsLayer {
+                            val progress = (1f - playerSheet.offsetPx / containerHeight).coerceIn(0f, 1f)
                             alpha = (1f - progress * 1.08f).coerceIn(0f, 1f)
                             val scale = 1f - progress * 0.06f
                             scaleX = scale

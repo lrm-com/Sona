@@ -62,6 +62,14 @@ class LyricMotionTest {
         assertEquals(500L, clock.positionAt(1_090_000_000))
     }
 
+    @Test fun lyricStaggerDelaysNearbyRowsInOrderAndCapsDistantRows() {
+        assertEquals(0L, lyricStaggerDelayMs(5, 5))
+        assertEquals(28L, lyricStaggerDelayMs(4, 5))
+        assertEquals(84L, lyricStaggerDelayMs(2, 5))
+        assertEquals(168L, lyricStaggerDelayMs(0, 20))
+        assertEquals(168L, lyricStaggerDelayMs(100, 20))
+    }
+
     @Test fun realUnequalDurationsAndActivationOffsetsAreNotRewritten() {
         val line = LyricLine(1000, "你好", words = listOf(LyricWord("你", 200, 300), LyricWord("好", 500, 900)))
         assertEquals(1200L, lyricActivationTime(line))

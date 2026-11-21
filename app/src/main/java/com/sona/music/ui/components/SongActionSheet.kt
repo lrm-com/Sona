@@ -132,9 +132,17 @@ fun SongPropertiesDialog(song: Song, onDismiss: () -> Unit) {
                 SongPropertyField("名称", song.title)
                 SongPropertyField("专辑", song.album.ifBlank { "未知专辑" })
                 SongPropertyField("艺术家", song.artist.ifBlank { "未知艺术家" })
-                SongPropertyField("流派", song.genre.ifBlank { "未知流派" })
+                SongPropertyField("专辑艺术家", song.albumArtist.ifBlank { "未知" })
+                SongPropertyField("流派", song.genre.ifBlank { "未知" })
                 SongPropertyField("年份", year)
+                SongPropertyField("发行日期", song.releaseDate.ifBlank { "未知" })
                 SongPropertyField("音轨", song.trackNumber.ifBlank { "未知" })
+                HorizontalDivider()
+                SongPropertyField("歌曲 ID", song.id.ifBlank { "未知" })
+                SongPropertyField("MixSongID", song.mixSongId.takeIf { it > 0 }?.toString() ?: "未提供")
+                SongPropertyField("艺术家 ID", song.artistId.takeIf { it > 0 }?.toString() ?: "未提供")
+                SongPropertyField("专辑 ID", song.albumId.takeIf { it > 0 }?.toString() ?: "未提供")
+                SongPropertyField("文件 Hash", song.hash.ifBlank { "未提供" })
             }
         },
     )

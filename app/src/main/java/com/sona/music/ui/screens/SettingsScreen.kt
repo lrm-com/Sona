@@ -10,6 +10,8 @@ import com.sona.music.BuildConfig
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -379,15 +381,36 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Text("文字颜色", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            FloatingLyricsColor.entries.forEachIndexed { index, color ->
-                                SegmentedButton(
-                                    selected = settings.floatingLyricsColor == color,
-                                    onClick = { onUpdate { it.copy(floatingLyricsColor = color) } },
-                                    shape = SegmentedButtonDefaults.itemShape(index, FloatingLyricsColor.entries.size),
-                                    icon = {},
-                                    label = { Text(color.label, maxLines = 1) },
-                                )
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            FloatingLyricsColor.themeOptions.forEach { color ->
+                                Column(
+                                    modifier = Modifier.clickable { onUpdate { it.copy(floatingLyricsColor = color) } }
+                                        .padding(vertical = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Box(
+                                        Modifier.size(34.dp).clip(CircleShape).background(Color(color.argb))
+                                            .border(
+                                                if (settings.floatingLyricsColor == color) 3.dp else 1.dp,
+                                                if (settings.floatingLyricsColor == color) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.outlineVariant,
+                                                CircleShape,
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (settings.floatingLyricsColor == color) Icon(
+                                            androidx.compose.material.icons.Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                    Text(color.label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                }
                             }
                         }
                         Row(

@@ -33,6 +33,10 @@ internal class LyricPlaybackClock {
 
 internal data class LyricDepth(val alpha: Float, val scale: Float, val blurStep: Int)
 
+/** Stagger only nearby rows; distant lazy items do not accumulate long-running delays. */
+internal fun lyricStaggerDelayMs(index: Int, activeIndex: Int): Long =
+    kotlin.math.abs(index - activeIndex).coerceAtMost(6) * 28L
+
 internal fun lyricDepth(distance: Float, active: Boolean, browsing: Boolean, fade: Boolean, distant: Boolean, blur: Boolean): LyricDepth {
     if (active) return LyricDepth(1f, 1f, 0)
     val d = distance.coerceIn(0f, 1f)

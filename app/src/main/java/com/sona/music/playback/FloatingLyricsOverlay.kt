@@ -15,6 +15,7 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -202,22 +203,30 @@ internal class FloatingLyricsOverlay(context: Context) {
             setTextColor(0xFFADB4C2.toInt())
             gravity = Gravity.CENTER_VERTICAL
         }, LinearLayout.LayoutParams(contentWidth, dp(18)))
-        val options = LinearLayout(appContext).apply {
+        val palette = LinearLayout(appContext).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        FloatingLyricsColor.entries.forEach { color ->
-            options.addView(colorSwatch(color), LinearLayout.LayoutParams(dp(36), dp(40)))
+        FloatingLyricsColor.themeOptions.forEach { color ->
+            palette.addView(colorSwatch(color), LinearLayout.LayoutParams(dp(38), dp(40)))
         }
-        options.addView(textButton("A−", "缩小歌词") {
+        toolbar.addView(HorizontalScrollView(appContext).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(palette, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)))
+        }, LinearLayout.LayoutParams(contentWidth, dp(42)))
+        val fontOptions = LinearLayout(appContext).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        fontOptions.addView(textButton("A−", "缩小歌词") {
             onFontSizeDelta(-2)
             scheduleToolbarHide()
         }, LinearLayout.LayoutParams(0, dp(40), 1f))
-        options.addView(textButton("A+", "放大歌词") {
+        fontOptions.addView(textButton("A+", "放大歌词") {
             onFontSizeDelta(2)
             scheduleToolbarHide()
         }, LinearLayout.LayoutParams(0, dp(40), 1f))
-        toolbar.addView(options, LinearLayout.LayoutParams(contentWidth, dp(42)))
+        toolbar.addView(fontOptions, LinearLayout.LayoutParams(contentWidth, dp(42)))
     }
 
     fun hasPermission(): Boolean = Settings.canDrawOverlays(appContext)

@@ -14,11 +14,29 @@ enum class ThemeColorSource(val label: String) {
 }
 enum class LyricAnimationMode { AUTO, OFF }
 enum class FloatingLyricsColor(val argb: Int, val label: String) {
-    BLUE(0xFF1677FF.toInt(), "蓝"),
-    CYAN(0xFF18A8C8.toInt(), "青"),
+    SKY(com.sona.music.data.SeedTheme.SKY.argb.toInt(), "海空蓝"),
+    MINT(com.sona.music.data.SeedTheme.MINT.argb.toInt(), "薄荷绿"),
+    ROSE(com.sona.music.data.SeedTheme.ROSE.argb.toInt(), "玫瑰红"),
+    VIOLET(com.sona.music.data.SeedTheme.VIOLET.argb.toInt(), "紫藤"),
+    JADE(com.sona.music.data.SeedTheme.JADE.argb.toInt(), "青玉"),
+    CYAN(com.sona.music.data.SeedTheme.CYAN.argb.toInt(), "湖青"),
+    BLUE(com.sona.music.data.SeedTheme.BLUE.argb.toInt(), "晴蓝"),
+    INDIGO(com.sona.music.data.SeedTheme.INDIGO.argb.toInt(), "靛蓝"),
+    GRAPE(com.sona.music.data.SeedTheme.GRAPE.argb.toInt(), "葡萄紫"),
+    MAGENTA(com.sona.music.data.SeedTheme.MAGENTA.argb.toInt(), "品红"),
+    CORAL(com.sona.music.data.SeedTheme.CORAL.argb.toInt(), "珊瑚"),
+    AMBER(com.sona.music.data.SeedTheme.AMBER.argb.toInt(), "琥珀"),
+    OLIVE(com.sona.music.data.SeedTheme.OLIVE.argb.toInt(), "橄榄"),
+    FOREST(com.sona.music.data.SeedTheme.FOREST.argb.toInt(), "森林"),
+    SLATE(com.sona.music.data.SeedTheme.SLATE.argb.toInt(), "石板"),
+    CLAY(com.sona.music.data.SeedTheme.CLAY.argb.toInt(), "陶土"),
+    WHITE(0xFFFFFFFF.toInt(), "白色"),
     GREEN(0xFF00B967.toInt(), "绿"),
-    RED(0xFFE53935.toInt(), "红"),
-    WHITE(0xFFFFFFFF.toInt(), "白"),
+    RED(0xFFE53935.toInt(), "红");
+
+    companion object {
+        val themeOptions = entries.filterNot { it == GREEN || it == RED }
+    }
 }
 enum class PlaybackMode { SEQUENCE, LIST_LOOP, SINGLE_LOOP, SHUFFLE }
 enum class AudioQuality(val apiValue: String, val label: String) {
@@ -235,9 +253,13 @@ class SettingsRepository(context: Context) {
         showBluetoothLyrics = preferences.getBoolean("show_bluetooth_lyrics", false),
         floatingLyricsEnabled = preferences.getBoolean("floating_lyrics_enabled", false),
         floatingLyricsFontSize = preferences.getInt("floating_lyrics_font_size", 20).coerceIn(14, 32),
-        floatingLyricsColor = enumValueOrDefault(
-            preferences.getString("floating_lyrics_color", null), FloatingLyricsColor.WHITE,
-        ),
+        floatingLyricsColor = when (preferences.getString("floating_lyrics_color", null)) {
+            "GREEN" -> FloatingLyricsColor.MINT
+            "RED" -> FloatingLyricsColor.ROSE
+            else -> enumValueOrDefault(
+                preferences.getString("floating_lyrics_color", null), FloatingLyricsColor.WHITE,
+            )
+        },
         floatingLyricsCentered = preferences.getBoolean("floating_lyrics_centered", true),
         floatingLyricsLocked = preferences.getBoolean("floating_lyrics_locked", false),
         wavyProgress = preferences.getBoolean("wavy_progress", true),

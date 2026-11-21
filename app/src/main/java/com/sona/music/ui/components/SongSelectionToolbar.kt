@@ -12,7 +12,7 @@ import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -71,7 +71,7 @@ internal fun SongSelectionToolsFab(modifier: Modifier = Modifier) {
                 },
             )
             DropdownMenuItem(
-                text = { Text(if (context.state.active) "批量添加所选到歌单" else "将当前歌曲加入歌单") },
+                text = { Text(if (context.state.active) "批量添加所选到歌单" else "将当前列表加入歌单") },
                 enabled = if (context.state.active) context.state.count > 0 else context.available.isNotEmpty(),
                 onClick = {
                     context.onAdd(if (context.state.active) context.state.songs else context.available)
@@ -79,8 +79,10 @@ internal fun SongSelectionToolsFab(modifier: Modifier = Modifier) {
                 },
             )
         }
-        FloatingActionButton(onClick = { expanded = true }) {
-            Icon(Icons.Rounded.MoreVert, contentDescription = "歌曲工具")
-        }
+        ExtendedFloatingActionButton(
+            onClick = { expanded = true },
+            icon = { Icon(Icons.Rounded.MoreVert, contentDescription = null) },
+            text = { Text(if (context.state.active) "歌曲工具" else "多选") },
+        )
     }
 }
