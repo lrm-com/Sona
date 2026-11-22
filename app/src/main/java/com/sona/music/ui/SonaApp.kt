@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Pause
@@ -140,7 +141,8 @@ import com.sona.music.ui.components.QueueSheet
 import com.sona.music.ui.components.SonaLinearProgressIndicator
 import com.sona.music.ui.components.SongActionSheet
 import com.sona.music.ui.components.SongPropertiesDialog
-import com.sona.music.ui.components.SongSelectionToolsFab
+import com.sona.music.ui.components.PageToolsFab
+import com.sona.music.ui.components.PageSortMenu
 import com.sona.music.ui.screens.AboutScreen
 import com.sona.music.ui.screens.AlbumView
 import com.sona.music.ui.screens.CacheScreen
@@ -1093,7 +1095,7 @@ fun SonaApp(
             else -> emptyList()
         }
         val selectionAllowed = targetOverlay in setOf(
-            OverlayScreen.NONE, OverlayScreen.PLAYLIST, OverlayScreen.ALBUM, OverlayScreen.ARTIST,
+            OverlayScreen.PLAYLIST, OverlayScreen.ALBUM, OverlayScreen.ARTIST,
             OverlayScreen.SEARCH, OverlayScreen.HISTORY, OverlayScreen.RECOMMEND,
         ) && (targetOverlay != OverlayScreen.ARTIST || collectionTab == CollectionTab.SONGS) &&
             (targetOverlay != OverlayScreen.SEARCH || targetPage.search.category == SearchCategory.SONGS)
@@ -1109,11 +1111,14 @@ fun SonaApp(
                 else -> Unit
             }
         }
+        var offlineBannerDismissed by remember { mutableStateOf(false) }
+        LaunchedEffect(networkOnline) { if (networkOnline) offlineBannerDismissed = false }
         Column(Modifier.fillMaxSize()) {
-            if (!networkOnline) OfflineStatusBanner(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                message = "当前无可用互联网连接 · 在线内容暂不可用，恢复网络后可重试",
+            if (!networkOnline && !offlineBannerDismissed) OfflineStatusBanner(
+                modifier = Modifier.statusBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp),
+                message = "无网络 · 在线内容暂不可用",
                 onRetry = retryOfflinePage,
+                onDismiss = { offlineBannerDismissed = true },
             )
             Box(Modifier.weight(1f).fillMaxWidth()) {
         CompositionLocalProvider(LocalSongSelection provides selectionContext) {
@@ -1381,7 +1386,32 @@ fun SonaApp(
             }
         }
         CompositionLocalProvider(LocalSongSelection provides selectionContext) {
-            SongSelectionToolsFab(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp))
+            PageToolsFab(
+                Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
+                onSort = when (targetOverlay) {
+                    OverlayScreen.PLAYLIST, OverlayScreen.HISTORY -> ({ showPlaylistSort = true })
+                    else -> null
+                },
+                sortMenu = if (targetOverlay == OverlayScreen.ARTIST && collectionTab == CollectionTab.SONGS) {
+                    PageSortMenu(
+                        // ArtistSongSort declaration order: HOT, NEW — same labels as the old chrome menu.
+                        options = ArtistSongSort.entries.map { if (it == ArtistSongSort.NEW) "最新" else "热门" },
+                        selectedIndex = targetPage.artistSort.ordinal,
+                        onSelect = { index ->
+                            val sort = ArtistSongSort.entries[index]
+                            if (sort != targetPage.artistSort) {
+                                targetPage.songs.invalidate(clear = true)
+                                targetPage.artistSort = sort
+                            }
+                        },
+                    )
+                } else null,
+                onRefresh = when (targetOverlay) {
+                    OverlayScreen.PLAYLIST, OverlayScreen.ALBUM, OverlayScreen.ARTIST,
+                    OverlayScreen.RECOMMEND, OverlayScreen.HISTORY -> retryOfflinePage
+                    else -> null
+                },
+            )
         }
         } // Song selection belongs to this page instance.
         } // Routed page content.

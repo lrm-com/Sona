@@ -8,7 +8,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 
-/** The same compact primary tabs on artist and search pages, under their respective themes. */
+/**
+ * The same compact category tabs on artist, search and collection pages, under their
+ * respective themes. Plain [TabRow] (not `PrimaryTabRow`) is deliberate: these are
+ * in-content category switches, not app-level destinations — M3 reserves the primary
+ * tab style for top-level navigation.
+ */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun SonaCategoryTabs(

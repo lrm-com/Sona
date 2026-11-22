@@ -1,6 +1,7 @@
 package com.sona.music.ui.theme
 
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.ui.unit.dp
@@ -87,6 +88,47 @@ class HctThemeTest {
             }
             assertTrue(contrast(colors.onSurface, colors.surfaceContainerHighest) > 7.0)
         }
+    }
+
+    @Test fun fixedRolesDeriveFromTheSeedAndNeverFlipBetweenModes() {
+        for (seed in listOf(Color(0xFF0B6BA8), Color(0xFFC2185B), Color(0xFF777777))) {
+            val light = m3ColorScheme(seed, false)
+            val dark = m3ColorScheme(seed, true)
+            for (scheme in listOf(light, dark)) {
+                // MaterialDynamicColors contract: fixed roles stay at tones 90/80/10/30.
+                assertEquals(90.0, Hct.fromInt(scheme.primaryFixed.toArgb()).tone, 0.6)
+                assertEquals(80.0, Hct.fromInt(scheme.primaryFixedDim.toArgb()).tone, 0.6)
+                assertEquals(10.0, Hct.fromInt(scheme.onPrimaryFixed.toArgb()).tone, 0.6)
+                assertEquals(30.0, Hct.fromInt(scheme.onPrimaryFixedVariant.toArgb()).tone, 0.6)
+                assertEquals(90.0, Hct.fromInt(scheme.secondaryFixed.toArgb()).tone, 0.6)
+                assertEquals(80.0, Hct.fromInt(scheme.secondaryFixedDim.toArgb()).tone, 0.6)
+                assertEquals(90.0, Hct.fromInt(scheme.tertiaryFixed.toArgb()).tone, 0.6)
+                assertEquals(10.0, Hct.fromInt(scheme.onTertiaryFixed.toArgb()).tone, 0.6)
+            }
+            // Fixed means fixed: identical values in light and dark, from the same seed.
+            assertEquals(light.primaryFixed, dark.primaryFixed)
+            assertEquals(light.primaryFixedDim, dark.primaryFixedDim)
+            assertEquals(light.onPrimaryFixed, dark.onPrimaryFixed)
+            assertEquals(light.secondaryFixed, dark.secondaryFixed)
+            assertEquals(light.tertiaryFixed, dark.tertiaryFixed)
+            // The seed actually reaches the fixed family (not the default blue tokens).
+            // Hue comparison only for chromatic seeds: near-gray hues are unstable.
+            if (Hct.fromInt(seed.toArgb()).chroma >= 5.0) {
+                assertEquals(
+                    Hct.fromInt(seed.toArgb()).hue,
+                    Hct.fromInt(light.primaryFixed.toArgb()).hue,
+                    8.0,
+                )
+            }
+        }
+    }
+
+    @Test fun errorFamilyStaysAtTheM3BaselineForRecognition() {
+        val seed = Color(0xFF0B6BA8)
+        assertEquals(lightColorScheme().error, m3ColorScheme(seed, false).error)
+        assertEquals(lightColorScheme().errorContainer, m3ColorScheme(seed, false).errorContainer)
+        assertEquals(darkColorScheme().error, m3ColorScheme(seed, true).error)
+        assertEquals(darkColorScheme().onError, m3ColorScheme(seed, true).onError)
     }
 
     private fun allSurfaces(c: ColorScheme) = listOf(c.background, c.surface, c.surfaceDim,

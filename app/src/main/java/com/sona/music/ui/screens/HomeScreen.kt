@@ -1,8 +1,5 @@
 package com.sona.music.ui.screens
 
-import com.sona.music.ui.state.LocalSongSelection
-import com.sona.music.ui.components.SongSelectionToolbar
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
@@ -105,7 +102,7 @@ fun HomeScreen(
                 contentPadding = PaddingValues(bottom = 16.dp),
             ) {
         item {
-            if (LocalSongSelection.current?.state?.active == true) SongSelectionToolbar() else Row(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()

@@ -1,21 +1,33 @@
 package com.sona.music.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -24,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.sona.music.ui.state.LocalSongSelection
@@ -46,43 +59,84 @@ internal fun SongSelectionToolbar() {
         })
 }
 
-/** Explicit, expandable entry point for page-scoped bulk actions; song rows have no swipe entry. */
+/** Sort choices rendered inside the tools pill (pages whose sort is a small dropdown,
+ * e.g. artist 最新/热门). Sheet-based sorts (playlist/history) pass `onSort` instead. */
+internal class PageSortMenu(
+    val options: List<String>,
+    val selectedIndex: Int,
+    val onSelect: (Int) -> Unit,
+)
+
+/**
+ * Bottom-end page tools (Auxio speed-dial style): a rounded-square FAB toggles a pill with
+ * 排序 / 多选 / 刷新 / 加入歌单. The cluster only renders when it has something to offer —
+ * a selection context and/or sort/refresh actions — so pages without tools (home, login,
+ * mine) never show it, and it steps aside entirely while selection is active (the selection
+ * top bar owns those actions then).
+ */
 @Composable
-internal fun SongSelectionToolsFab(modifier: Modifier = Modifier) {
-    val context = LocalSongSelection.current ?: return
-    var expanded by remember(context.state) { mutableStateOf(false) }
-    BackHandler(expanded) { expanded = false }
-    Box(modifier) {
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
-                text = { Text(if (context.state.active) "退出多选" else "进入多选") },
-                onClick = {
-                    if (context.state.active) context.state.finish() else context.state.start()
-                    expanded = false
-                },
-            )
-            DropdownMenuItem(
-                text = { Text("全选当前已加载歌曲") },
-                enabled = context.available.isNotEmpty(),
-                onClick = {
-                    if (!context.state.active) context.state.start()
-                    context.state.selectAll(context.available)
-                    expanded = false
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(if (context.state.active) "批量添加所选到歌单" else "将当前列表加入歌单") },
-                enabled = if (context.state.active) context.state.count > 0 else context.available.isNotEmpty(),
-                onClick = {
-                    context.onAdd(if (context.state.active) context.state.songs else context.available)
-                    expanded = false
-                },
-            )
+internal fun PageToolsFab(
+    modifier: Modifier = Modifier,
+    onSort: (() -> Unit)? = null,
+    sortMenu: PageSortMenu? = null,
+    onRefresh: (() -> Unit)? = null,
+) {
+    val context = LocalSongSelection.current
+    if (context == null && onSort == null && sortMenu == null && onRefresh == null) return
+    if (context?.state?.active == true) return
+    var expanded by remember { mutableStateOf(false) }
+    var sortMenuOpen by remember { mutableStateOf(false) }
+    BackHandler(expanded || sortMenuOpen) {
+        expanded = false
+        sortMenuOpen = false
+    }
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn() + slideInHorizontally(initialOffsetX = { it }),
+            exit = fadeOut() + slideOutHorizontally(targetOffsetX = { it }),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shadowElevation = 4.dp,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (onSort != null || sortMenu != null) Box {
+                        IconButton(onClick = {
+                            if (sortMenu != null) sortMenuOpen = true else onSort?.invoke()
+                        }) { Icon(Icons.Rounded.Sort, contentDescription = "排序") }
+                        if (sortMenu != null) DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
+                            sortMenu.options.forEachIndexed { index, label ->
+                                DropdownMenuItem(
+                                    text = { Text((if (index == sortMenu.selectedIndex) "✓ " else "") + label) },
+                                    onClick = { sortMenuOpen = false; sortMenu.onSelect(index) },
+                                )
+                            }
+                        }
+                    }
+                    if (context != null) IconButton(onClick = { context.state.start() }) {
+                        Icon(Icons.Rounded.Check, contentDescription = "多选")
+                    }
+                    if (onRefresh != null) IconButton(onClick = onRefresh) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "刷新")
+                    }
+                    if (context != null) IconButton(
+                        onClick = { context.onAdd(context.available) },
+                        enabled = context.available.isNotEmpty(),
+                    ) { Icon(Icons.Rounded.PlaylistAdd, contentDescription = "加入歌单") }
+                }
+            }
         }
-        ExtendedFloatingActionButton(
-            onClick = { expanded = true },
-            icon = { Icon(Icons.Rounded.MoreVert, contentDescription = null) },
-            text = { Text(if (context.state.active) "歌曲工具" else "多选") },
-        )
+        FloatingActionButton(onClick = { expanded = !expanded }) {
+            Icon(Icons.Rounded.Menu, contentDescription = "页面工具")
+        }
     }
 }

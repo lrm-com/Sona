@@ -13,8 +13,6 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -91,7 +89,6 @@ fun SongCollectionScreen(
     val density = androidx.compose.ui.platform.LocalDensity.current
     val albumWidthDp = with(density) { albumWidth.toDp().value }
     val albumColumns = albumGridColumnCount(albumWidthDp)
-    var showSort by remember { mutableStateOf(false) }
     DetailArtworkTheme(artwork) {
         val background = MaterialTheme.colorScheme.background
         val rows: @Composable () -> Unit = {
@@ -166,24 +163,13 @@ fun SongCollectionScreen(
                                 Icon(if (albumView == AlbumView.GRID) Icons.Rounded.ViewList else Icons.Rounded.GridView,
                                     contentDescription = if (albumView == AlbumView.GRID) "切换为专辑列表" else "切换为专辑网格")
                             }
-                        } else Box {
-                            IconButton(onClick = { showSort = true }) { Icon(Icons.Rounded.Sort, "歌曲排序") }
-                            DropdownMenu(expanded = showSort, onDismissRequest = { showSort = false }) {
-                                ArtistSongSort.entries.forEach { sort ->
-                                    DropdownMenuItem(
-                                        text = { Text((if (sort == artistSort) "✓ " else "") + if (sort == ArtistSongSort.NEW) "最新" else "热门") },
-                                        onClick = { showSort = false; if (sort != artistSort) onArtistSortChange(sort) },
-                                    )
-                                }
-                            }
                         }
                     }
                 },
                 topBar = { progress ->
                     DetailTopBar(activeList, title, onBack, collapseProgress = progress,
                         searchQuery = searchQuery, onSearchQueryChange = onSearchQueryChange,
-                        searchPlaceholder = if (showAlbums) "在专辑中搜索" else "在歌曲中搜索",
-                        actions = { DetailOverflowMenu(onRefresh) })
+                        searchPlaceholder = if (showAlbums) "在专辑中搜索" else "在歌曲中搜索")
                 },
                 content = rows,
             )
@@ -204,7 +190,7 @@ fun SongCollectionScreen(
                 topBar = { progress ->
                     DetailTopBar(songsState, title, onBack, collapseProgress = progress,
                         searchQuery = searchQuery, onSearchQueryChange = onSearchQueryChange,
-                        searchPlaceholder = "在专辑中搜索", actions = { DetailOverflowMenu(onRefresh) })
+                        searchPlaceholder = "在专辑中搜索")
                 },
             ) {
                 DetailListView(

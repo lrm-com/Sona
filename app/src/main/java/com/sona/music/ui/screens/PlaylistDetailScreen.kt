@@ -130,7 +130,9 @@ fun PlaylistDetailScreen(
                     searchQuery = searchQuery, onSearchQueryChange = onSearchQueryChange,
                     searchPlaceholder = "在歌单中搜索",
                     actions = {
-                        DetailOverflowMenu(onRetry, onOpenSort, "排序 · $sortLabel",
+                        // Tools (排序/刷新) live in the bottom tools pill; ⋮ keeps only this page's
+                        // own item and disappears when the playlist can't be collected.
+                        DetailOverflowMenu(
                             extraLabel = if (collectionVisible) { if (collected) "取消收藏歌单" else collectionLabel } else null,
                             extraEnabled = !collectionBusy, onExtra = onCollection)
                     })

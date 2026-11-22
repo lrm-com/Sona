@@ -107,6 +107,27 @@ internal fun animateColorScheme(target: ColorScheme, durationMillis: Int = 350):
         surfaceContainerHigh = color(target.surfaceContainerHigh),
         surfaceContainerHighest = color(target.surfaceContainerHighest),
         surfaceTint = color(target.surfaceTint),
+        // Roles that used to pop instantly on a theme switch: fixed families (expressive
+        // components), the error family and inverse surfaces (snackbars/tooltips).
+        primaryFixed = color(target.primaryFixed),
+        primaryFixedDim = color(target.primaryFixedDim),
+        onPrimaryFixed = color(target.onPrimaryFixed),
+        onPrimaryFixedVariant = color(target.onPrimaryFixedVariant),
+        secondaryFixed = color(target.secondaryFixed),
+        secondaryFixedDim = color(target.secondaryFixedDim),
+        onSecondaryFixed = color(target.onSecondaryFixed),
+        onSecondaryFixedVariant = color(target.onSecondaryFixedVariant),
+        tertiaryFixed = color(target.tertiaryFixed),
+        tertiaryFixedDim = color(target.tertiaryFixedDim),
+        onTertiaryFixed = color(target.onTertiaryFixed),
+        onTertiaryFixedVariant = color(target.onTertiaryFixedVariant),
+        error = color(target.error),
+        onError = color(target.onError),
+        errorContainer = color(target.errorContainer),
+        onErrorContainer = color(target.onErrorContainer),
+        inverseSurface = color(target.inverseSurface),
+        inverseOnSurface = color(target.inverseOnSurface),
+        inversePrimary = color(target.inversePrimary),
     )
 }
 
@@ -180,7 +201,26 @@ internal fun globalSurfaceScheme(palette: ColorScheme, dark: Boolean, amoled: Bo
     )
 }
 
-/** Real CAM16/HCT tones, using Google's Apache-2.0 Material Color Utilities solver. */
+/** Real CAM16/HCT tones, using Google's Apache-2.0 Material Color Utilities solver.
+ *
+ * Color-role policy for the whole app:
+ * - **Full-theme roles** — primary/secondary/tertiary (+ containers) and the fixed
+ *   families (`…Fixed`, `…FixedDim`, `on…Fixed`, `on…FixedVariant`) drive every control
+ *   that expresses selection/playback/emphasis: buttons, the tools FAB/pill, checkboxes,
+ *   progress, chips. Fixed families are derived from the seed's own palettes at tones
+ *   90/80/10/30 and stay identical in light and dark — the same contract as
+ *   `MaterialDynamicColors` — so expressive components follow a user seed/cover color
+ *   instead of silently keeping the default-blue token values.
+ * - **Tonal roles** — [globalSurfaceScheme]/[coverSurfaceScheme] rebuild all large
+ *   surfaces from a low-chroma neutral family (chroma capped at 3/8/16) so cards, sheets
+ *   and lists read as one layer family no matter how saturated the seed is.
+ * - **Plain white/black** — anything drawn directly on artwork (immersive cover headers,
+ *   the top bar's white→onSurface lerp, player artwork themes, the reading palette)
+ *   prioritises contrast against imagery over theme tinting.
+ * - **Error family stays at the M3 baseline and is never seeded** — error must remain
+ *   recognisably red across every theme, the same choice Material You makes for dynamic
+ *   color; only the error container's tonal role participates in surface rebuilding.
+ */
 internal fun m3ColorScheme(seed: Color, dark: Boolean): ColorScheme {
     val hct = Hct.fromInt(seed.toArgb())
     // An achromatic/missing cover must not invent a saturated blue (or the user's manual color).
@@ -209,6 +249,13 @@ internal fun m3ColorScheme(seed: Color, dark: Boolean): ColorScheme {
             surfaceContainerHighest = neutral.color(26), surfaceTint = primary.color(80),
             inverseSurface = neutral.color(90), inverseOnSurface = neutral.color(20),
             inversePrimary = primary.color(40),
+            // Fixed roles are mode-invariant by contract (MaterialDynamicColors: 90/80/10/30).
+            primaryFixed = primary.color(90), primaryFixedDim = primary.color(80),
+            onPrimaryFixed = primary.color(10), onPrimaryFixedVariant = primary.color(30),
+            secondaryFixed = secondary.color(90), secondaryFixedDim = secondary.color(80),
+            onSecondaryFixed = secondary.color(10), onSecondaryFixedVariant = secondary.color(30),
+            tertiaryFixed = tertiary.color(90), tertiaryFixedDim = tertiary.color(80),
+            onTertiaryFixed = tertiary.color(10), onTertiaryFixedVariant = tertiary.color(30),
         )
     } else {
         lightColorScheme(
@@ -228,6 +275,13 @@ internal fun m3ColorScheme(seed: Color, dark: Boolean): ColorScheme {
             surfaceContainerHighest = neutral.color(86), surfaceTint = primary.color(40),
             inverseSurface = neutral.color(20), inverseOnSurface = neutral.color(95),
             inversePrimary = primary.color(80),
+            // Same fixed tones as the dark branch — the "fixed" contract is mode-invariant.
+            primaryFixed = primary.color(90), primaryFixedDim = primary.color(80),
+            onPrimaryFixed = primary.color(10), onPrimaryFixedVariant = primary.color(30),
+            secondaryFixed = secondary.color(90), secondaryFixedDim = secondary.color(80),
+            onSecondaryFixed = secondary.color(10), onSecondaryFixedVariant = secondary.color(30),
+            tertiaryFixed = tertiary.color(90), tertiaryFixedDim = tertiary.color(80),
+            onTertiaryFixed = tertiary.color(10), onTertiaryFixedVariant = tertiary.color(30),
         )
     }
 }

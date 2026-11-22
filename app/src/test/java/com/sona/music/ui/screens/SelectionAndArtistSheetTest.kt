@@ -76,7 +76,6 @@ class SelectionAndArtistSheetTest {
                 artistIntro = "<p>这是真实艺人简介</p>", onBack = {}, onPlaySong = {}, onMoreSong = {}, onPlayAll = {})
         } } }
         compose.onNodeWithText("这是真实艺人简介").assertIsDisplayed()
-        compose.onNodeWithContentDescription("歌曲排序").performClick()
-        compose.onNodeWithText("✓ 热门").assertIsDisplayed()
+        // The sort entry moved to the bottom tools pill (PageToolsFab), covered by SongSelectionToolsFabTest.
     }
 }

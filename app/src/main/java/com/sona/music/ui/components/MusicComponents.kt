@@ -176,7 +176,15 @@ fun ImmersiveCoverHeader(
     val outRatio = (collapse * 2f).coerceIn(0f, 1f)
     Box(
         modifier.fillMaxWidth().height(headerHeight).clip(RectangleShape)
-            .background(background),
+            .background(background)
+            // Auxio-style whole-header fade: the cover, scrims and info row recede together
+            // while SharedDetailHeaderLayout pushes the list up underneath. Fading only the
+            // info column (previous behavior) left the artwork pinned behind the chrome.
+            .graphicsLayer {
+                alpha = 1f - outRatio
+                scaleX = 1f - 0.08f * outRatio
+                scaleY = 1f - 0.08f * outRatio
+            },
     ) {
         artwork.blurred?.let { bitmap ->
             Image(
@@ -224,12 +232,7 @@ fun ImmersiveCoverHeader(
         )))
         Column(
             modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter)
-                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
-                .graphicsLayer {
-                    alpha = 1f - outRatio
-                    scaleX = 1f - 0.08f * outRatio
-                    scaleY = 1f - 0.08f * outRatio
-                },
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             content = content,
