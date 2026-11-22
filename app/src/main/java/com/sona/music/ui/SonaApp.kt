@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -128,8 +127,6 @@ import com.sona.music.model.SongArtist
 import com.sona.music.playback.SonaPlaybackService
 import com.sona.music.ui.components.pageMotion
 import com.sona.music.ui.components.PlayerArtworkTheme
-import com.sona.music.ui.components.PlayerArtworkBackdrop
-import com.sona.music.ui.components.LocalDetailArtwork
 import com.sona.music.ui.components.DetailArtworkTheme
 import com.sona.music.ui.components.PlayerSheetOverlay
 import com.sona.music.ui.components.ArtistChoiceSheet
@@ -1481,45 +1478,16 @@ fun SonaApp(
                 LaunchedEffect(Unit) { playerSheet.hideImmediately() }
             }
         }
-        // Keep the mini player in front while the full page expands from it (and while it
-        // collapses back). This makes the visible player grow upward instead of replacing
-        // the mini controls with the full-page footer on the first frame.
-        if (showMini && showPlayerSheet) {
+        // During dismissal the full-screen shield is still mounted. Put a real mini player
+        // above it so a new touch can interrupt the close instead of being swallowed.
+        // Keep it mounted throughout a drag, even after closing becomes false.
+        if (showMini && (playerSheet.closing || playerSheet.openingDrag)) {
             currentSong?.let { song ->
-                val containerHeight = playerContainerHeightPx.coerceAtLeast(1f)
-                val miniHeight = with(density) { 82.dp.toPx() }
-                val transitionProgress = (1f - playerSheet.offsetPx / containerHeight).coerceIn(0f, 1f)
-                Box(
-                    Modifier.align(Alignment.BottomCenter).fillMaxSize().graphicsLayer {
-                        val progress = transitionProgress
-                        val miniFraction = (bottomBarHeightPx.intValue.toFloat().coerceAtLeast(miniHeight) / containerHeight).coerceIn(0f, 1f)
-                        scaleY = miniFraction + (1f - miniFraction) * progress
-                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
-                        shape = RoundedCornerShape((24f * (1f - progress)).dp)
-                        clip = true
-                    }.background(MaterialTheme.colorScheme.surfaceContainer),
-                ) {
-                    PlayerArtworkTheme(song.artworkUrl, transitionProgress) {
-                        PlayerArtworkBackdrop(
-                            LocalDetailArtwork.current,
-                            Modifier.fillMaxSize().graphicsLayer { alpha = transitionProgress },
-                        )
-                    }
-                    Box(
-                        Modifier.align(Alignment.BottomCenter).graphicsLayer {
-                            val progress = (1f - playerSheet.offsetPx / containerHeight).coerceIn(0f, 1f)
-                            alpha = (1f - progress * 1.08f).coerceIn(0f, 1f)
-                            val scale = 1f - progress * 0.06f
-                            scaleX = scale
-                            scaleY = scale
-                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
-                        },
-                    ) {
-                        MiniPlayer(song, isPlaying, shownPositionMs(), shownDurationMs,
-                            ::openPlayer, ::beginPlayerDragOpen, ::dragPlayerSheet, ::settlePlayerDragOpen,
-                            ::togglePlayback, { showQueue = true }, controlsEnabled = !radioPlayback || !radioState.busy,
-                            coverModifier = Modifier.graphicsLayer { alpha = if (sharedCover) 0f else 1f })
-                    }
+                Box(Modifier.align(Alignment.BottomCenter).background(MaterialTheme.colorScheme.surfaceContainer)) {
+                    MiniPlayer(song, isPlaying, shownPositionMs(), shownDurationMs,
+                        ::openPlayer, ::beginPlayerDragOpen, ::dragPlayerSheet, ::settlePlayerDragOpen,
+                        ::togglePlayback, { showQueue = true }, controlsEnabled = !radioPlayback || !radioState.busy,
+                        coverModifier = Modifier.graphicsLayer { alpha = if (sharedCover) 0f else 1f })
                 }
             }
         }
