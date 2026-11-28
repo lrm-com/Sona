@@ -145,6 +145,11 @@ internal fun LyricsPage(
             state.followPlayback = true
         }
     }
+    // AMLL only staggers the line wave on a natural playback advance; seeks and list jumps
+    // move by more than one line and snap the wave away instead (its disableStagger rules).
+    var previousActiveIndex by remember { mutableStateOf(activeIndex) }
+    val naturalAdvance = activeIndex == previousActiveIndex + 1
+    LaunchedEffect(activeIndex) { previousActiveIndex = activeIndex }
     LaunchedEffect(activeIndex, lyrics, state.followPlayback, viewportHeight) {
         if (state.followPlayback && !userDragging && lyrics.isNotEmpty() && activeIndex in lyrics.indices) {
             val target = (viewportHeight * 0.5f - activeHeight / 2f).coerceAtLeast(0f)
@@ -155,8 +160,11 @@ internal fun LyricsPage(
                 if (!motion) listState.scrollToItem(activeIndex, centerOffset)
                 else if (visible != null) listState.animateScrollBy(
                     visible.offset - target,
+                    // Staggered mode follows AMLL's position spring band (stiffness
+                    // 170–220, damping = √k × 2.2 ⇒ ratio ≈ 1.1): no overshoot, one
+                    // continuous glide to the next line.
                     animationSpec = if (settings.lyricStaggeredScroll) {
-                        spring(dampingRatio = 0.82f, stiffness = 220f)
+                        spring(dampingRatio = 1.1f, stiffness = 200f)
                     } else spring(dampingRatio = 0.95f, stiffness = 180f),
                 )
                 else listState.animateScrollToItem(activeIndex, centerOffset)
@@ -214,7 +222,7 @@ internal fun LyricsPage(
                 val highlightColor = MaterialTheme.colorScheme.onBackground
                 val staggerOffset = remember(index) { Animatable(0f) }
                 LaunchedEffect(activeIndex, settings.lyricStaggeredScroll, motion) {
-                    if (!settings.lyricStaggeredScroll || !motion) {
+                    if (!settings.lyricStaggeredScroll || !motion || !naturalAdvance) {
                         staggerOffset.snapTo(0f)
                     } else {
                         val delayMs = lyricStaggerDelayMs(index, activeIndex)
@@ -223,7 +231,10 @@ internal fun LyricsPage(
                             staggerOffset.snapTo(direction * with(density) { 14.dp.toPx() })
                             delay(delayMs)
                         }
-                        staggerOffset.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 260f))
+                        // AMLL line-Y spring (getPosYSpringPolicy): stiffness 170–220 with
+                        // damping = √k × 2.2 — slightly overdamped, so the wave settles
+                        // cleanly instead of bouncing back through its own start point.
+                        staggerOffset.animateTo(0f, spring(dampingRatio = 1.1f, stiffness = 220f))
                     }
                 }
                 Column(
@@ -237,7 +248,7 @@ internal fun LyricsPage(
                         .heightIn(min = 48.dp)
                         .animateContentSize(
                             animationSpec = if (settings.lyricStaggeredScroll) {
-                                spring(dampingRatio = 0.82f, stiffness = 220f)
+                                spring(dampingRatio = 1.1f, stiffness = 200f)
                             } else spring(stiffness = Spring.StiffnessMediumLow),
                         )
                         .graphicsLayer {

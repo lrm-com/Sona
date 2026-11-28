@@ -202,7 +202,9 @@ private fun DetailFloatButtons(
         }
     }
     Column(
-        modifier = modifier.padding(end = 16.dp, bottom = 28.dp),
+        // Stack above the tools FAB (16dp inset + 56dp FAB + 10dp gap = 82dp) so the two
+        // float buttons never overlap it; both float above the mini player.
+        modifier = modifier.padding(end = 16.dp, bottom = 82.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         horizontalAlignment = Alignment.End,
     ) {

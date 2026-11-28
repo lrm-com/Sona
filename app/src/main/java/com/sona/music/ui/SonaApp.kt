@@ -93,6 +93,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.invisibleToUser
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sona.music.data.PersonalRadio
 import com.sona.music.data.RadioMode
@@ -1143,8 +1144,6 @@ fun SonaApp(
                     vipClaiming = vipClaiming,
                     onBack = ::navigateBack,
                     onSettings = { navigateTo(OverlayScreen.SETTINGS) },
-                    onRefresh = { userLibraryReloadKey++ },
-                    onImportPlaylist = { showPlaylistImportDialog = true },
                     onOpenHistory = {
                         navigateTo(OverlayScreen.HISTORY)
                     },
@@ -1386,8 +1385,11 @@ fun SonaApp(
             }
         }
         CompositionLocalProvider(LocalSongSelection provides selectionContext) {
+            // Raise the tools FAB above the mini player: Scaffold draws the bottom bar over
+            // page content, so a plain 16dp inset would leave the FAB behind the mini.
+            val toolsFabBottom = with(density) { bottomBarHeightPx.intValue.toDp() } + 16.dp
             PageToolsFab(
-                Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
+                Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = toolsFabBottom),
                 onSort = when (targetOverlay) {
                     OverlayScreen.PLAYLIST, OverlayScreen.HISTORY -> ({ showPlaylistSort = true })
                     else -> null
@@ -1409,8 +1411,12 @@ fun SonaApp(
                 onRefresh = when (targetOverlay) {
                     OverlayScreen.PLAYLIST, OverlayScreen.ALBUM, OverlayScreen.ARTIST,
                     OverlayScreen.RECOMMEND, OverlayScreen.HISTORY -> retryOfflinePage
+                    // Same reload the top bar used; gated on login like the old button.
+                    OverlayScreen.MINE -> if (loggedIn) retryOfflinePage else null
                     else -> null
                 },
+                extraLabel = if (targetOverlay == OverlayScreen.MINE && loggedIn) "导入歌单链接" else null,
+                onExtra = if (targetOverlay == OverlayScreen.MINE && loggedIn) ({ showPlaylistImportDialog = true }) else null,
             )
         }
         } // Song selection belongs to this page instance.
@@ -1508,12 +1514,17 @@ fun SonaApp(
                 LaunchedEffect(Unit) { playerSheet.hideImmediately() }
             }
         }
-        // During dismissal the full-screen shield is still mounted. Put a real mini player
-        // above it so a new touch can interrupt the close instead of being swallowed.
-        // Keep it mounted throughout a drag, even after closing becomes false.
+        // Touch shield for dismissal: while closing, this real mini player sits above the
+        // fading sheet so a new touch can grab it to interrupt the close instead of being
+        // swallowed by the sheet. It stays mounted throughout a drag even after closing
+        // becomes false — during that interrupted re-open it must render *under* the rising
+        // sheet (zIndex), otherwise the sheet opens beneath the mini and pops into place at
+        // release instead of always opening on top of it.
         if (showMini && (playerSheet.closing || playerSheet.openingDrag)) {
             currentSong?.let { song ->
-                Box(Modifier.align(Alignment.BottomCenter).background(MaterialTheme.colorScheme.surfaceContainer)) {
+                Box(Modifier.align(Alignment.BottomCenter)
+                    .zIndex(if (playerSheet.openingDrag) -1f else 0f)
+                    .background(MaterialTheme.colorScheme.surfaceContainer)) {
                     MiniPlayer(song, isPlaying, shownPositionMs(), shownDurationMs,
                         ::openPlayer, ::beginPlayerDragOpen, ::dragPlayerSheet, ::settlePlayerDragOpen,
                         ::togglePlayback, { showQueue = true }, controlsEnabled = !radioPlayback || !radioState.busy,

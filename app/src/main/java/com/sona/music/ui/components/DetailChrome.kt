@@ -81,7 +81,12 @@ fun DetailTopBar(
     searchPlaceholder: String = "在当前页面搜索",
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    if (LocalSongSelection.current?.state?.active == true) { SongSelectionToolbar(); return }
+    if (LocalSongSelection.current?.state?.active == true) {
+        // Paint the status bar solid while selecting, exactly like the searching branch below
+        // (the selection bar itself only insets its content).
+        Box(modifier.background(MaterialTheme.colorScheme.background)) { SongSelectionToolbar() }
+        return
+    }
     var searching by rememberSaveable { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current

@@ -4,8 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -38,8 +38,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.unit.dp
 import com.sona.music.ui.state.LocalSongSelection
+import com.sona.music.ui.theme.SonaUi
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,10 +71,11 @@ internal class PageSortMenu(
 
 /**
  * Bottom-end page tools (Auxio speed-dial style): a rounded-square FAB toggles a pill with
- * 排序 / 多选 / 刷新 / 加入歌单. The cluster only renders when it has something to offer —
- * a selection context and/or sort/refresh actions — so pages without tools (home, login,
- * mine) never show it, and it steps aside entirely while selection is active (the selection
- * top bar owns those actions then).
+ * 排序 / 多选 / 刷新 / (extra) / 加入歌单. The cluster only renders when it has something to
+ * offer — a selection context and/or sort/refresh/extra actions — so pages without tools
+ * (home, login) never show it, and it steps aside entirely while selection is active (the
+ * selection top bar owns those actions then). The extra slot carries one page-specific
+ * action (e.g. 我的页的 导入歌单).
  */
 @Composable
 internal fun PageToolsFab(
@@ -80,9 +83,12 @@ internal fun PageToolsFab(
     onSort: (() -> Unit)? = null,
     sortMenu: PageSortMenu? = null,
     onRefresh: (() -> Unit)? = null,
+    extraLabel: String? = null,
+    onExtra: (() -> Unit)? = null,
 ) {
     val context = LocalSongSelection.current
-    if (context == null && onSort == null && sortMenu == null && onRefresh == null) return
+    val hasExtra = extraLabel != null && onExtra != null
+    if (context == null && onSort == null && sortMenu == null && onRefresh == null && !hasExtra) return
     if (context?.state?.active == true) return
     var expanded by remember { mutableStateOf(false) }
     var sortMenuOpen by remember { mutableStateOf(false) }
@@ -97,8 +103,17 @@ internal fun PageToolsFab(
     ) {
         AnimatedVisibility(
             visible = expanded,
-            enter = fadeIn() + slideInHorizontally(initialOffsetX = { it }),
-            exit = fadeOut() + slideOutHorizontally(targetOffsetX = { it }),
+            // Grow out of the FAB's side of the row instead of sliding in from the screen edge.
+            enter = fadeIn(SonaUi.effectsSpring) + scaleIn(
+                animationSpec = SonaUi.fastSpatialSpring,
+                initialScale = 0.6f,
+                transformOrigin = TransformOrigin(1f, 0.5f),
+            ),
+            exit = fadeOut(SonaUi.effectsSpring) + scaleOut(
+                animationSpec = SonaUi.fastSpatialSpring,
+                targetScale = 0.6f,
+                transformOrigin = TransformOrigin(1f, 0.5f),
+            ),
         ) {
             Surface(
                 shape = RoundedCornerShape(24.dp),
@@ -127,6 +142,9 @@ internal fun PageToolsFab(
                     }
                     if (onRefresh != null) IconButton(onClick = onRefresh) {
                         Icon(Icons.Rounded.Refresh, contentDescription = "刷新")
+                    }
+                    if (extraLabel != null && onExtra != null) IconButton(onClick = onExtra) {
+                        Icon(Icons.Rounded.PlaylistAdd, contentDescription = extraLabel)
                     }
                     if (context != null) IconButton(
                         onClick = { context.onAdd(context.available) },
