@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -214,7 +215,8 @@ fun PlayerScreen(
         }
 
         if (showLyricSettings) {
-            ModalBottomSheet(onDismissRequest = { showLyricSettings = false }) {
+            ModalBottomSheet(onDismissRequest = { showLyricSettings = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                 LyricQuickSettings(settings = settings, onUpdate = onUpdateSettings)
             }
         }
@@ -248,7 +250,8 @@ fun PlayerScreen(
             }
         }
         if (showEffectSettings) {
-            ModalBottomSheet(onDismissRequest = { showEffectSettings = false }) {
+            ModalBottomSheet(onDismissRequest = { showEffectSettings = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                 EffectQuickSettings(
                     preferred = settings.audioEffect,
                     availableEffects = buildSet {

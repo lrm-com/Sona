@@ -58,7 +58,7 @@ fun SongCollectionScreen(
     albumsLoading: Boolean = false,
     albumsError: String? = null,
     albumCount: Int = 0,
-    albumView: AlbumView = AlbumView.GRID,
+    albumView: AlbumView = AlbumView.LIST,
     onAlbumViewChange: (AlbumView) -> Unit = {},
     artistSort: ArtistSongSort = ArtistSongSort.HOT,
     onArtistSortChange: (ArtistSongSort) -> Unit = {},
@@ -223,17 +223,20 @@ fun SongCollectionScreen(
                 chrome = {
                     Row(Modifier.fillMaxWidth().height(48.dp).background(background), verticalAlignment = Alignment.CenterVertically) {
                         SonaCategoryTabs(listOf("歌曲", "专辑"), tab.ordinal, { onTabChange(CollectionTab.entries[it]) }, Modifier.weight(1f))
-                        if (showAlbums) {
-                            IconButton(onClick = { onAlbumViewChange(if (albumView == AlbumView.GRID) AlbumView.LIST else AlbumView.GRID) }) {
-                                Icon(if (albumView == AlbumView.GRID) Icons.Rounded.ViewList else Icons.Rounded.GridView,
-                                    contentDescription = if (albumView == AlbumView.GRID) "切换为专辑列表" else "切换为专辑网格")
-                            }
-                        }
                     }
                 },
                 topBar = { progress ->
                     DetailTopBar(activeList, title, onBack, collapseProgress = progress,
-                        searchQuery = searchQuery, onSearch = { pageSearch = true })
+                        searchQuery = searchQuery, onSearch = { pageSearch = true },
+                        actions = {
+                            // 显示模式跟其它页面操作一样收进顶栏（默认平铺信息行）。
+                            if (showAlbums) {
+                                IconButton(onClick = { onAlbumViewChange(if (albumView == AlbumView.GRID) AlbumView.LIST else AlbumView.GRID) }) {
+                                    Icon(if (albumView == AlbumView.GRID) Icons.Rounded.ViewList else Icons.Rounded.GridView,
+                                        contentDescription = if (albumView == AlbumView.GRID) "切换为专辑列表" else "切换为专辑网格")
+                                }
+                            }
+                        })
                 },
                 content = rows,
             )

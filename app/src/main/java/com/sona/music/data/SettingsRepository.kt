@@ -78,15 +78,15 @@ val AudioEffectMode.canGenerateFromOriginal: Boolean
         AudioEffectMode.SURNAY,
         AudioEffectMode.DJ,
     )
-/** m3e-canvas baseline seed set: seven schemes, labels exactly as its theme panel shows. */
-enum class SeedTheme(val argb: Long, val label: String) {
-    PURPLE(0xFF6750A4, "Purple"),
-    BLUE(0xFF0061A4, "Blue"),
-    GREEN(0xFF3F6833, "Green"),
-    CORAL(0xFFA32E1F, "Coral"),
-    AMBER(0xFF8F5600, "Amber"),
-    TEAL(0xFF00696E, "Teal"),
-    MONO(0xFF777777, "Mono"),
+/** m3e-canvas baseline seed set: seven schemes; `zh` is the display name in the picker. */
+enum class SeedTheme(val argb: Long, val label: String, val zh: String) {
+    PURPLE(0xFF6750A4, "Purple", "紫"),
+    BLUE(0xFF0061A4, "Blue", "蓝"),
+    GREEN(0xFF3F6833, "Green", "绿"),
+    CORAL(0xFFA32E1F, "Coral", "珊瑚"),
+    AMBER(0xFF8F5600, "Amber", "琥珀"),
+    TEAL(0xFF00696E, "Teal", "青色"),
+    MONO(0xFF777777, "Mono", "单色"),
 }
 
 /** 圆角程度: scales every shared SonaUi radius (m3e scaleR semantics; artwork excluded). */
@@ -129,6 +129,8 @@ data class SonaSettings(
     val floatingLyricsCentered: Boolean = true,
     val floatingLyricsLocked: Boolean = false,
     val wavyProgress: Boolean = true,
+    /** 首次启动引导页（条款/个性化/默认项）完成后置真。 */
+    val onboarded: Boolean = false,
 )
 
 class SettingsRepository(context: Context) {
@@ -173,6 +175,7 @@ class SettingsRepository(context: Context) {
             .putBoolean("floating_lyrics_centered", next.floatingLyricsCentered)
             .putBoolean("floating_lyrics_locked", next.floatingLyricsLocked)
             .putBoolean("wavy_progress", next.wavyProgress)
+            .putBoolean("onboarded", next.onboarded)
             .apply()
     }
 
@@ -266,6 +269,7 @@ class SettingsRepository(context: Context) {
         floatingLyricsCentered = preferences.getBoolean("floating_lyrics_centered", true),
         floatingLyricsLocked = preferences.getBoolean("floating_lyrics_locked", false),
         wavyProgress = preferences.getBoolean("wavy_progress", true),
+        onboarded = preferences.getBoolean("onboarded", false),
     )
 
     private inline fun <reified T : Enum<T>> enumValueOrDefault(value: String?, fallback: T): T =

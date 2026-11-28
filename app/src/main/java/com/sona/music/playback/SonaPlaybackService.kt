@@ -107,6 +107,7 @@ class SonaPlaybackService : MediaSessionService() {
     private var radioJob: Job? = null
     private var pendingRadio: RadioChoice? = null
     private var pendingRadioGeneration = -1
+    private var skipJob: Job? = null
     private var progressJob: Job? = null
     private var sleepTimerJob: Job? = null
     private val floatingLyricsOverlay by lazy { FloatingLyricsOverlay(this) }
@@ -753,11 +754,9 @@ class SonaPlaybackService : MediaSessionService() {
     }
 
     private suspend fun autoAdvance() {
-        val generation = playbackRequestId
         val queue = _queue.value
         val currentId = _currentSongId.value ?: return
-        if (queue.isEmpty()) return
-        val client = kugouClient ?: return
+        if (queue.isEmpty() || kugouClient == null) return
         val mode = _playbackMode.value
         val currentIndex = queue.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
         val nextSong = when (mode) {
@@ -766,6 +765,37 @@ class SonaPlaybackService : MediaSessionService() {
             PlaybackMode.LIST_LOOP -> queue[(currentIndex + 1).mod(queue.size)]
             PlaybackMode.SEQUENCE -> queue.getOrNull(currentIndex + 1)
         } ?: return
+        playSongFromQueue(nextSong, expectedCurrentId = currentId)
+    }
+
+    /**
+     * System prev/next (notification, lock screen, Bluetooth): advance here in the service
+     * so it works while the UI is stopped. The old path only bumped counters consumed by
+     * collectAsStateWithLifecycle, which is paused in the background and replays a stale
+     * skip on resume — taps did nothing, then a song restarted from 0:00 on return.
+     */
+    private fun skipBy(offset: Int) {
+        if (_radioPlayback.value) return
+        val queue = _queue.value
+        val currentId = _currentSongId.value ?: return
+        if (queue.isEmpty()) return
+        val mode = _playbackMode.value
+        val index = queue.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+        val target = when (mode) {
+            PlaybackMode.SHUFFLE -> queue[randomQueueIndex(queue.size, index)]
+            PlaybackMode.SEQUENCE -> queue.getOrNull(index + offset) ?: return
+            PlaybackMode.LIST_LOOP,
+            PlaybackMode.SINGLE_LOOP,
+            -> queue[(index + offset).mod(queue.size)]
+        }
+        skipJob?.cancel()
+        skipJob = serviceScope.launch { playSongFromQueue(target, expectedCurrentId = currentId) }
+    }
+
+    /** Resolve + swap one queue song; shared by natural advancement and system skip buttons. */
+    private suspend fun playSongFromQueue(nextSong: Song, expectedCurrentId: String?): Boolean {
+        val generation = playbackRequestId
+        val client = kugouClient ?: return false
         val preferredQuality = _audioQuality.value
         val preferredEffect = _audioEffect.value
         val cachedAudio = withContext(Dispatchers.IO) {
@@ -788,13 +818,15 @@ class SonaPlaybackService : MediaSessionService() {
             } else {
                 nextSong.streamUrl?.let { ResolvedSongStream(it, "auto") }
             }
-        }.getOrNull() ?: return
+        }.getOrNull() ?: return false
         val cacheKey = cachedAudio?.cacheKey ?: buildString {
             append("song:").append(nextSong.id)
             append(':').append(resolved.quality)
             append(':').append(resolved.effect.ifBlank { "original" })
         }
-        if (generation != playbackRequestId || _currentSongId.value != currentId || _queue.value.none { it.id == nextSong.id }) return
+        if (generation != playbackRequestId || _currentSongId.value != expectedCurrentId ||
+            _queue.value.none { it.id == nextSong.id }
+        ) return false
         _currentSongId.value = nextSong.id
         val artworkUri = nextSong.artworkUrl?.takeIf(String::isNotBlank)?.let(Uri::parse)
         val metadata = MediaMetadata.Builder()
@@ -810,7 +842,7 @@ class SonaPlaybackService : MediaSessionService() {
         basePlaybackMetadata = metadata
         notificationLyricText = ""
         appliedBluetoothMetadataKey = null
-        val player = activePlayer ?: return
+        val player = activePlayer ?: return false
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
             .build()
@@ -831,6 +863,7 @@ class SonaPlaybackService : MediaSessionService() {
         player.prepare()
         playerNotificationManager?.invalidate()
         player.play()
+        return true
     }
 
     private fun randomQueueIndex(size: Int, currentIndex: Int): Int {
@@ -1026,10 +1059,12 @@ class SonaPlaybackService : MediaSessionService() {
         }
 
         private fun dispatchNext() {
-            if (_radioPlayback.value) activeService?.requestRadio() else _nextRequestCount.value += 1
+            if (_radioPlayback.value) activeService?.requestRadio()
+            else activeService?.skipBy(1)
         }
         private fun dispatchPrevious() {
-            if (_radioPlayback.value) activeService?.requestRadio(previous = true) else _previousRequestCount.value += 1
+            if (_radioPlayback.value) activeService?.requestRadio(previous = true)
+            else activeService?.skipBy(-1)
         }
 
         fun startSleepTimer(durationMs: Long, finishCurrent: Boolean): Boolean {
@@ -1081,12 +1116,6 @@ class SonaPlaybackService : MediaSessionService() {
 
         private val _endedCount = MutableStateFlow(0)
         val endedCount = _endedCount.asStateFlow()
-
-        private val _nextRequestCount = MutableStateFlow(0)
-        val nextRequestCount = _nextRequestCount.asStateFlow()
-
-        private val _previousRequestCount = MutableStateFlow(0)
-        val previousRequestCount = _previousRequestCount.asStateFlow()
 
         fun toggle(): Boolean {
             val player = activePlayer?.takeIf { it.mediaItemCount > 0 } ?: return false

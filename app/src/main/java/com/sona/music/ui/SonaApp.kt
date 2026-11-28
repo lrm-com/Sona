@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -124,6 +125,7 @@ import com.sona.music.data.SettingsRepository
 import com.sona.music.data.ThemeColorSource
 import com.sona.music.model.LyricLine
 import com.sona.music.model.Playlist
+import com.sona.music.model.PlaylistKind
 import com.sona.music.model.Song
 import com.sona.music.model.SongArtist
 import com.sona.music.playback.SonaPlaybackService
@@ -152,6 +154,7 @@ import com.sona.music.ui.screens.HomeScreen
 import com.sona.music.ui.screens.HistoryScreen
 import com.sona.music.ui.screens.LoginScreen
 import com.sona.music.ui.screens.MineScreen
+import com.sona.music.ui.screens.OnboardingScreen
 import com.sona.music.ui.screens.PlayerScreen
 import com.sona.music.ui.screens.PlaylistDetailScreen
 import com.sona.music.ui.screens.PlaylistLinkImportDialog
@@ -182,7 +185,12 @@ import java.time.LocalDate
 
 private val LocalBottomBarHeight = compositionLocalOf { mutableIntStateOf(0) }
 private val LocalPlaybackPadding = compositionLocalOf { PaddingValues(0.dp) }
-private data class SongActionTarget(val song: Song, val source: List<Song>)
+private data class SongActionTarget(
+    val song: Song,
+    val source: List<Song>,
+    /** 非空 = 歌曲来自当前账号的自建歌单，动作单里多一项“从歌单移除”。 */
+    val removeFromPlaylist: Playlist? = null,
+)
 private const val MAX_VIP_CLAIM_ATTEMPTS_PER_DAY = 3
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -243,8 +251,6 @@ fun SonaApp(
     val sleepWaitingForTrackEnd by SonaPlaybackService.sleepWaitingForTrackEnd.collectAsStateWithLifecycle()
     val sleepFinishCurrent by SonaPlaybackService.sleepFinishCurrent.collectAsStateWithLifecycle()
     val playbackError by SonaPlaybackService.playbackError.collectAsStateWithLifecycle()
-    val systemNextRequestCount by SonaPlaybackService.nextRequestCount.collectAsStateWithLifecycle()
-    val systemPreviousRequestCount by SonaPlaybackService.previousRequestCount.collectAsStateWithLifecycle()
     var showQueue by rememberSaveable { mutableStateOf(false) }
     val snackHostState = remember { SnackbarHostState() }
     val bottomBarHeightPx = remember { mutableIntStateOf(0) }
@@ -289,8 +295,6 @@ fun SonaApp(
     var lyricsSongId by remember { mutableStateOf<String?>(null) }
     var lyricsLoading by remember { mutableStateOf(false) }
     var lyricsError by remember { mutableStateOf<String?>(null) }
-    var handledNextRequestCount by remember { mutableStateOf(systemNextRequestCount) }
-    var handledPreviousRequestCount by remember { mutableStateOf(systemPreviousRequestCount) }
     val navigation = remember { PageBackStack() }
     val pageStateHolder = rememberSaveableStateHolder()
     var accountEpoch by remember { mutableIntStateOf(0) }
@@ -734,8 +738,15 @@ fun SonaApp(
         }
     }
 
-    fun showSongActions(song: Song, source: List<Song>) {
-        actionTarget = SongActionTarget(sanitizeSongMetadata(song), source.map(::sanitizeSongMetadata))
+    fun showSongActions(song: Song, source: List<Song>, playlist: Playlist? = null) {
+        actionTarget = SongActionTarget(
+            sanitizeSongMetadata(song),
+            source.map(::sanitizeSongMetadata),
+            playlist?.takeIf {
+                it.kind == PlaylistKind.CREATED && it.accountUserId > 0 &&
+                    it.accountUserId == sessionRepository.session()?.userId
+            },
+        )
     }
 
     fun leaveRadioForQueueEdit() {
@@ -909,6 +920,55 @@ fun SonaApp(
         if (collected) collectionToRemove = target else mutatePlaylistCollection(target, remove = false)
     }
 
+    /** 删除自建歌单（EchoMusic /playlist/del）：成功后回退并刷新歌单库。 */
+    fun deleteOwnPlaylist(target: Playlist) {
+        val userId = sessionRepository.session()?.userId ?: run {
+            navigateTo(OverlayScreen.LOGIN)
+            return
+        }
+        if (collectionPending != null) return
+        val epoch = accountEpoch
+        accountActionScope.launch {
+            try {
+                kugouClient.deletePlaylist(target, userId)
+                if (epoch != accountEpoch) return@launch
+                userPlaylists = userPlaylists.filterNot {
+                    it.accountUserId == userId && it.listId == target.listId
+                }
+                userLibraryReloadKey++
+                withContext(Dispatchers.IO) {
+                    offlineContentRepository.saveUserLibrary(userId, userPlaylists, historySongs)
+                }
+                snack("歌单已删除")
+                navigateBack()
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                if (epoch == accountEpoch) snack(error.message ?: "删除歌单失败，请重试")
+            }
+        }
+    }
+
+    /** 从自建歌单移除一首歌（EchoMusic /playlist/tracks/del），成功后重载当前页列表。 */
+    fun removeSongsFromPlaylist(playlist: Playlist, song: Song) {
+        val userId = sessionRepository.session()?.userId ?: run {
+            navigateTo(OverlayScreen.LOGIN)
+            return
+        }
+        val epoch = accountEpoch
+        accountActionScope.launch {
+            try {
+                val ok = kugouClient.deletePlaylistTracks(playlist, listOf(song), userId)
+                check(ok) { "移除未被服务端确认" }
+                if (epoch != accountEpoch) return@launch
+                page.refresh()
+                snack("已从歌单移除")
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                if (epoch == accountEpoch) snack(error.message ?: "移除失败，请重试")
+            }
+        }
+    }
+
     fun openPlaylist(playlist: Playlist) {
         navigateTo(OverlayScreen.PLAYLIST, playlist = playlist)
     }
@@ -984,18 +1044,16 @@ fun SonaApp(
         }
     }
 
-    LaunchedEffect(systemNextRequestCount) {
-        if (systemNextRequestCount != handledNextRequestCount) {
-            handledNextRequestCount = systemNextRequestCount
-            skip(1)
+    // 首次启动：条款/个性化/默认项引导页；完成前不挂载主界面（数据加载照常预热）。
+    if (!settings.onboarded) {
+        SonaTheme(settings, coverSeedColor) {
+            OnboardingScreen(
+                settings = settings,
+                onUpdate = settingsRepository::update,
+                onDone = { settingsRepository.update { it.copy(onboarded = true) } },
+            )
         }
-    }
-
-    LaunchedEffect(systemPreviousRequestCount) {
-        if (systemPreviousRequestCount != handledPreviousRequestCount) {
-            handledPreviousRequestCount = systemPreviousRequestCount
-            skip(-1)
-        }
+        return
     }
 
     SonaTheme(settings, coverSeedColor, artworkSystemBars = showPlayerSheet || overlay in setOf(OverlayScreen.ARTIST, OverlayScreen.ALBUM, OverlayScreen.PLAYLIST)) {
@@ -1213,7 +1271,7 @@ fun SonaApp(
                         onRetry = { targetPage.refresh(); if (loggedIn) userLibraryReloadKey++ },
                         onBack = ::navigateBack,
                         onPlaySong = { play(it, visiblePlaylistSongs, "${playlist.title}（歌单）") },
-                        onMoreSong = { showSongActions(it, visiblePlaylistSongs) },
+                        onMoreSong = { showSongActions(it, visiblePlaylistSongs, playlist) },
                         onPlayAll = { visiblePlaylistSongs.firstOrNull()?.let { song -> play(song, visiblePlaylistSongs, "${playlist.title}（歌单）") } },
                         onOpenSort = { showPlaylistSort = true },
                         collectionVisible = playlist.source == 1 && !isOwnOrSystemPlaylist(playlist, sessionRepository.session()?.userId),
@@ -1221,6 +1279,9 @@ fun SonaApp(
                         collectionBusy = collectionPending != null,
                         collectionKnown = (collectionsKnown && (targetPage.playlistDetails.snapshot.data != null || playlist.accountUserId > 0)) || !loggedIn,
                         onCollection = { requestPlaylistCollection(playlist) },
+                        deletable = playlist.kind == PlaylistKind.CREATED && playlist.accountUserId > 0 &&
+                            playlist.accountUserId == sessionRepository.session()?.userId,
+                        onDeletePlaylist = { deleteOwnPlaylist(playlist) },
                     )
                 }
             }
@@ -1433,7 +1494,8 @@ fun SonaApp(
                 PlayerSheetOverlay(offsetPx = { playerSheet.offsetPx }, sheetAlpha = {
                     if (!playerSheet.closing) 1f else
                         ((1f - playerSheet.offsetPx / playerContainerHeightPx.coerceAtLeast(1f)) / 0.35f).coerceIn(0f, 1f)
-                }) {
+                }, onDragStart = { playerSheet.beginOpenDrag() }, onDrag = { playerSheet.dragBy(it) },
+                onDragEnd = { velocity -> playerSheet.finishDismissDrag(velocity) }) {
                     PlayerScreen(
                         uiState = playerUiState,
                         coverModifier = Modifier.onGloballyPositioned { coordinates ->
@@ -1584,7 +1646,8 @@ fun SonaApp(
             }
 
             if (showQueue && currentSong != null) {
-                ModalBottomSheet(onDismissRequest = { showQueue = false }) {
+                ModalBottomSheet(onDismissRequest = { showQueue = false },
+                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                     QueueSheet(
                         songs = queue,
                         dynamicQueue = radioPlayback,
@@ -1621,7 +1684,8 @@ fun SonaApp(
             }
 
             actionTarget?.let { target ->
-                ModalBottomSheet(onDismissRequest = { actionTarget = null }) {
+                ModalBottomSheet(onDismissRequest = { actionTarget = null },
+                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                     SongActionSheet(
                         song = target.song,
                         onPlay = {
@@ -1650,6 +1714,12 @@ fun SonaApp(
                             actionTarget = null
                             shareSong(target.song)
                         },
+                        onRemoveFromPlaylist = target.removeFromPlaylist?.let { pl ->
+                            {
+                                actionTarget = null
+                                removeSongsFromPlaylist(pl, target.song)
+                            }
+                        },
                     )
                 }
             }
@@ -1660,7 +1730,8 @@ fun SonaApp(
 
             addPlaylistSongs?.let { songs ->
                 fun dismissBatch() { batchStopRequested = true; addPlaylistSongs = null }
-                ModalBottomSheet(onDismissRequest = ::dismissBatch) {
+                ModalBottomSheet(onDismissRequest = ::dismissBatch,
+                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                     AddToPlaylistSheet(songs = songs,
                         playlists = userPlaylists.filter { canAddToPlaylist(it, sessionRepository.session()?.userId) },
                         isLoggedIn = loggedIn, isLoading = addPlaylistLoading, libraryLoading = userLibraryLoading,

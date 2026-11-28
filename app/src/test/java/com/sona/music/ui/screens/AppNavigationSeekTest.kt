@@ -30,7 +30,7 @@ class AppNavigationSeekTest {
     private fun mount() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val settings = SettingsRepository(context)
-        settings.update { it.copy(themeMode = ThemeMode.DARK) }
+        settings.update { it.copy(themeMode = ThemeMode.DARK, onboarded = true) }
         val session = SessionRepository(context, context.getSharedPreferences("test_secrets", Context.MODE_PRIVATE)).also { it.clearSession() }
         val queue = PlaybackQueueRepository(context)
         queue.save(listOf(Song("restored", "冷启动定位测试", "艺人", "专辑", "03:00", 0)), "restored")

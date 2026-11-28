@@ -111,14 +111,14 @@ class CompactDetailLayoutTest {
                     onCollection = { collected.value = !collected.value; writes++ })
             } }
         }
-        compose.onNodeWithText("收藏歌单").performClick()
-        compose.onNodeWithText("已收藏").assertIsDisplayed()
+        // 收藏主操作现在是顶栏星标（contentDescription 承载状态文案），不再有标题区按钮与 ⋮ 重复项。
+        compose.onNodeWithContentDescription("收藏歌单").performClick()
+        compose.onNodeWithContentDescription("已收藏").assertIsDisplayed()
         repeat(3) { compose.onNodeWithTag("detail-list").performTouchInput { swipeUp() } }
         val bar = compose.onNodeWithTag("detail-top-bar").fetchSemanticsNode().boundsInRoot
         val body = compose.onNodeWithTag("detail-list").fetchSemanticsNode().boundsInRoot
         assertEquals("No pinned search/column row", bar.bottom, body.top, 2f)
-        compose.onNodeWithContentDescription("更多详情操作").performClick()
-        compose.onNodeWithText("取消收藏歌单").performClick()
+        compose.onNodeWithContentDescription("已收藏").performClick()
         compose.runOnIdle { assertEquals(2, writes); assertFalse(collected.value) }
     }
 }

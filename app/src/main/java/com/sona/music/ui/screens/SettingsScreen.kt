@@ -8,6 +8,26 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.sona.music.BuildConfig
 import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -50,6 +70,7 @@ import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -106,6 +127,8 @@ fun SettingsScreen(
     var showQualitySheet by remember { mutableStateOf(false) }
     var showEffectSheet by remember { mutableStateOf(false) }
     var showSeedSheet by remember { mutableStateOf(false) }
+    var seedAnchorWidth by remember { mutableIntStateOf(0) }
+    var seedAnchorHeight by remember { mutableIntStateOf(0) }
     val colorSources = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         ThemeColorSource.entries
     } else {
@@ -232,32 +255,110 @@ fun SettingsScreen(
                         }
                     }
                 }
-                if (activeColorSource == ThemeColorSource.MANUAL) {
-                    SettingsCardDivider()
-                    SettingRow(
-                        title = "色彩方案",
-                        leading = { Icon(Icons.Rounded.Palette, contentDescription = null) },
-                        trailing = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    settings.seedTheme.label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                // m3e origin: the 色彩方案 row grows from where the 主题色 segment was
+                // tapped (expand from the top edge), and the picker pops out anchored
+                // below this exact row instead of a centered dialog window.
+                AnimatedVisibility(
+                    visible = activeColorSource == ThemeColorSource.MANUAL,
+                    enter = expandVertically(
+                        expandFrom = Alignment.Top,
+                        animationSpec = spring(dampingRatio = 1.1f, stiffness = 220f),
+                    ) + fadeIn(tween(160)),
+                    exit = shrinkVertically(
+                        shrinkTowards = Alignment.Top,
+                        animationSpec = spring(dampingRatio = 1.1f, stiffness = 220f),
+                    ) + fadeOut(tween(120)),
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        SettingsCardDivider()
+                        Box(
+                            Modifier.fillMaxWidth().onGloballyPositioned { coords ->
+                                seedAnchorWidth = coords.size.width
+                                seedAnchorHeight = coords.size.height
+                            },
+                        ) {
+                            SettingRow(
+                                title = "色彩方案",
+                                leading = { Icon(Icons.Rounded.Palette, contentDescription = null) },
+                                trailing = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            settings.seedTheme.zh,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Box(
+                                            Modifier
+                                                .size(22.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(settings.seedTheme.argb)),
+                                        )
+                                        Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+                                    }
+                                },
+                                onClick = { showSeedSheet = true },
+                            )
+                            if (showSeedSheet) {
+                                var draftSeed by remember(showSeedSheet, settings.seedTheme) {
+                                    mutableStateOf(settings.seedTheme)
+                                }
+                                var seedPopupShown by remember { mutableStateOf(false) }
+                                LaunchedEffect(Unit) { seedPopupShown = true }
+                                val popupScale by animateFloatAsState(
+                                    if (seedPopupShown) 1f else 0.92f,
+                                    spring(dampingRatio = 1.1f, stiffness = 400f),
+                                    label = "seedPopupScale",
                                 )
-                                Box(
+                                val popupAlpha by animateFloatAsState(
+                                    if (seedPopupShown) 1f else 0f,
+                                    tween(140),
+                                    label = "seedPopupAlpha",
+                                )
+                                val density = LocalDensity.current
+                                // Row bounds arrive one layout pass after the popup's first
+                                // frame — never force width(0) before the anchor is known.
+                                val anchorWidth = if (seedAnchorWidth > 0) {
+                                    Modifier.width(with(density) { seedAnchorWidth.toDp() })
+                                } else {
                                     Modifier
-                                        .size(22.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(settings.seedTheme.argb)),
-                                )
-                                Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+                                }
+                                Popup(
+                                    onDismissRequest = { showSeedSheet = false },
+                                    offset = IntOffset(0, seedAnchorHeight),
+                                    properties = PopupProperties(
+                                        focusable = true,
+                                        dismissOnBackPress = true,
+                                        dismissOnClickOutside = true,
+                                    ),
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(SonaUi.listItemRadius),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        tonalElevation = 6.dp,
+                                        modifier = anchorWidth.graphicsLayer {
+                                            transformOrigin = TransformOrigin(0f, 0f)
+                                            scaleX = popupScale
+                                            scaleY = popupScale
+                                            alpha = popupAlpha
+                                        },
+                                    ) {
+                                        SeedThemeSheet(
+                                            selected = draftSeed,
+                                            onSelect = { draftSeed = it },
+                                            onCancel = { showSeedSheet = false },
+                                            onConfirm = {
+                                                onUpdate { it.copy(seedTheme = draftSeed) }
+                                                showSeedSheet = false
+                                            },
+                                        )
+                                    }
+                                }
                             }
-                        },
-                        onClick = { showSeedSheet = true },
-                    )
+                        }
+                    }
                 }
             }
         }
@@ -491,7 +592,8 @@ fun SettingsScreen(
     }
 
     if (showEffectSheet) {
-        ModalBottomSheet(onDismissRequest = { showEffectSheet = false }) {
+        ModalBottomSheet(onDismissRequest = { showEffectSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             SettingsEffectSheet(
                 selected = settings.audioEffect,
                 availableAudioEffects = availableAudioEffects,
@@ -503,42 +605,28 @@ fun SettingsScreen(
         }
     }
 
-    if (showSeedSheet) {
-        var draftSeed by remember(showSeedSheet, settings.seedTheme) { mutableStateOf(settings.seedTheme) }
-        Dialog(onDismissRequest = { showSeedSheet = false }) {
-            Surface(
-                shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 6.dp,
-            ) {
-                SeedThemeSheet(
-                    selected = draftSeed,
-                    onSelect = { draftSeed = it },
-                    onCancel = { showSeedSheet = false },
-                    onConfirm = {
-                        onUpdate { it.copy(seedTheme = draftSeed) }
-                        showSeedSheet = false
-                    },
-                )
-            }
-        }
-    }
 }
 
 @Composable
 private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
-    // m3e list style: every setting is its own rounded block on the page canvas (4dp
-    // gaps, image-7), and a setting's label row + inline control share ONE block.
-    Column(
+    // Connected group (Google Play style): ONE rounded card holds the whole section —
+    // related settings read as a single unit. Rows share the card fill (transparent in
+    // SettingRow) and are separated by hairline dividers, never by canvas gaps.
+    Surface(
+        shape = RoundedCornerShape(SonaUi.listItemRadius),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        content = content,
-    )
+    ) {
+        Column(content = content)
+    }
 }
 
 @Composable
 private fun SettingsCardDivider() {
-    // No-op: rows separate themselves as blocks (kept so existing call sites stay valid).
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        color = MaterialTheme.colorScheme.outlineVariant,
+    )
 }
 
 @Composable
@@ -551,20 +639,21 @@ private fun SeedThemeSheet(
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp)) {
         Text("色彩方案", style = MaterialTheme.typography.headlineSmall)
         Text(
-            selected.label,
+            selected.zh,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
         )
-        // m3e-canvas style rows: two-tone swatch (seed color ∩ its primary role), the
-        // English preset name, and a radio — one 72dp-ish row per baseline scheme.
+        // Picker rows in the reference style: a diagonally split two-tone disc (seed ∩
+        // its derived primary), the Chinese scheme name, and six role dots
+        // (primary/secondary/tertiary + their containers) instead of a radio.
         SeedTheme.entries.forEach { seed ->
             val isSelected = selected == seed
-            val roleTint = m3ColorScheme(Color(seed.argb), dark = false).primary
+            val scheme = remember(seed) { m3ColorScheme(Color(seed.argb), dark = false) }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
+                    .clip(RoundedCornerShape(SonaUi.listItemRadius))
                     .background(
                         if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
                         else Color.Transparent,
@@ -573,27 +662,39 @@ private fun SeedThemeSheet(
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color(seed.argb)),
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxHeight()
-                            .width(20.dp)
-                            .background(roleTint),
-                    )
+                Box(Modifier.size(40.dp).clip(CircleShape)) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        drawRect(Color(seed.argb))
+                        val light = Path().apply {
+                            moveTo(size.width, 0f)
+                            lineTo(size.width, size.height)
+                            lineTo(0f, size.height)
+                            close()
+                        }
+                        drawPath(light, scheme.primary)
+                    }
                 }
                 Text(
-                    seed.label,
+                    seed.zh,
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f).padding(start = 16.dp),
                 )
-                RadioButton(selected = isSelected, onClick = { onSelect(seed) })
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(
+                        scheme.primary, scheme.primaryContainer,
+                        scheme.secondary, scheme.secondaryContainer,
+                        scheme.tertiary, scheme.tertiaryContainer,
+                    ).forEach { dot ->
+                        Box(
+                            Modifier
+                                .size(14.dp)
+                                .clip(CircleShape)
+                                .background(dot)
+                                .border(1.dp, MaterialTheme.colorScheme.surface, CircleShape),
+                        )
+                    }
+                }
             }
         }
         Row(

@@ -153,26 +153,27 @@ internal fun LyricsPage(
     var previousActiveIndex by remember { mutableStateOf(activeIndex) }
     val naturalAdvance = activeIndex == previousActiveIndex + 1
     LaunchedEffect(activeIndex) { previousActiveIndex = activeIndex }
-    // AMLL stagger wave (index.ts setTransform loop): on a natural one-line advance the
-    // list SNAPs to the new anchor and every visible line replays the column displacement
-    // from rest, starting its spring at a cascading delay (50ms per line top→bottom,
-    // ×1/1.05 below the focus — lyricStaggerCascadeDelays). Holding each line at its
-    // pre-advance screen position (translationY = delta) while the list has already
-    // snapped is what makes the wave visible; the state lives on the parent so the snap
-    // and the hold are published in the same frame. Seek/jumps keep the plain glide
-    // (AMLL's disableStagger rule).
+    // AMLL stagger wave: on a natural one-line advance the COLUMN keeps its continuous
+    // spring glide (never a snap), while each visible line first HOLDS its pre-advance
+    // screen position (translation = startOffset - liveOffset) and only starts sliding
+    // at its cascade slot (50ms per line top→bottom, ×1/1.05 at/below focus —
+    // lyricStaggerCascadeDelays), blending into the column as its progress reaches 1.
+    // Blur/depth track the VISUAL offset so the correspondence stays honest. Seek/jumps
+    // keep the plain glide (AMLL's disableStagger rule).
     var waveActive by remember { mutableStateOf(false) }
     var waveGeneration by remember { mutableStateOf(0) }
     var waveStiffness by remember { mutableStateOf(220f) }
     var waveRatio by remember { mutableStateOf(1.1f) }
     var waveDelays by remember { mutableStateOf<Map<Int, Long>>(emptyMap()) }
+    var waveHolds by remember { mutableStateOf<Map<Int, Int>>(emptyMap()) }
     val waveAnims = remember { mutableMapOf<Int, Animatable<Float, AnimationVector1D>>() }
     fun waveAnimFor(index: Int): Animatable<Float, AnimationVector1D> =
-        waveAnims.getOrPut(index) { Animatable(0f) }
+        waveAnims.getOrPut(index) { Animatable(1f) }
     suspend fun endWave() {
-        if (waveActive || waveDelays.isNotEmpty()) {
+        if (waveActive || waveDelays.isNotEmpty() || waveHolds.isNotEmpty()) {
             waveActive = false
             waveDelays = emptyMap()
+            waveHolds = emptyMap()
             waveGeneration++
         }
     }
@@ -189,32 +190,11 @@ internal fun LyricsPage(
             val target = (viewportHeight * 0.5f - activeHeight / 2f).coerceAtLeast(0f)
             val centerOffset = -target.roundToInt()
             val visible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == activeIndex }
-            // Any new move retires the previous wave first (its lines snap back to the list).
+            // Any new move retires the previous wave first (its lines rejoin the list).
             endWave()
             programmaticScroll = true
             try {
-                if (motion && settings.lyricStaggeredScroll && naturalAdvance && visible != null) {
-                    val oldOffset = visible.offset
-                    listState.scrollToItem(activeIndex, centerOffset)
-                    val newOffset = listState.layoutInfo.visibleItemsInfo
-                        .firstOrNull { it.index == activeIndex }?.offset ?: oldOffset
-                    // Actual column displacement (clamped at the list ends), not the
-                    // intended one — the hold has to match how far the list really moved.
-                    val delta = (oldOffset - newOffset).toFloat()
-                    if (kotlin.math.abs(delta) >= 1f) {
-                        val gap = lyrics.getOrNull(activeIndex + 1)?.timeMs
-                            ?.minus(lyrics[activeIndex].timeMs) ?: 800L
-                        val (stiffness, ratio) = intervalSpringPolicy(gap)
-                        val indices = listState.layoutInfo.visibleItemsInfo.map { it.index }
-                        indices.forEach { i -> waveAnims.getOrPut(i) { Animatable(0f) }.snapTo(delta) }
-                        waveStiffness = stiffness
-                        waveRatio = ratio
-                        waveDelays = lyricStaggerCascadeDelays(indices, activeIndex)
-                        glideVelocity = 0f
-                        waveActive = true
-                        waveGeneration++
-                    }
-                } else if (!motion) {
+                if (!motion) {
                     glideVelocity = 0f
                     listState.scrollToItem(activeIndex, centerOffset)
                 } else if (visible == null) {
@@ -231,6 +211,25 @@ internal fun LyricsPage(
                         200f to 1.1f
                     } else {
                         180f to 0.95f
+                    }
+                    // Staggered natural advance: capture where every visible line sits NOW
+                    // and arm the per-line cascade BEFORE the column moves — the glide below
+                    // then runs exactly like every other move (continuous, velocity-carry),
+                    // while each held line releases at its own delay and catches up.
+                    if (settings.lyricStaggeredScroll && naturalAdvance && kotlin.math.abs(delta) >= 1f) {
+                        val before = listState.layoutInfo.visibleItemsInfo.associate { it.index to it.offset }
+                        if (before.isNotEmpty()) {
+                            val gap = lyrics.getOrNull(activeIndex + 1)?.timeMs
+                                ?.minus(lyrics[activeIndex].timeMs) ?: 800L
+                            val (waveStiff, waveDamp) = intervalSpringPolicy(gap)
+                            waveStiffness = waveStiff
+                            waveRatio = waveDamp
+                            waveDelays = lyricStaggerCascadeDelays(before.keys.sorted(), activeIndex)
+                            waveHolds = before
+                            before.keys.forEach { waveAnims.getOrPut(it) { Animatable(1f) }.snapTo(0f) }
+                            waveActive = true
+                            waveGeneration++
+                        }
                     }
                     var applied = 0f
                     // One scroll mutation for the whole glide (the same shape animateScrollBy
@@ -305,19 +304,21 @@ internal fun LyricsPage(
                     label = "lyricTapBackground",
                 )
                 val highlightColor = MaterialTheme.colorScheme.onBackground
-                // One line of the parent-owned stagger wave: held at delta until its
-                // cascade slot, then springs back with AMLL's interval params (slightly
-                // overdamped — settles cleanly instead of bouncing through its start).
+                // One line of the parent-owned stagger wave: held at its live displacement
+                // until its cascade slot, then progress 0→1 blends it into the column with
+                // AMLL's interval spring params (slightly overdamped — settles cleanly).
                 val waveAnim = waveAnimFor(index)
                 LaunchedEffect(waveGeneration, index) {
                     if (waveActive) {
                         val wait = waveDelays[index] ?: 0L
                         if (wait > 0) delay(wait)
                         if (waveActive) {
-                            waveAnim.animateTo(0f, spring(dampingRatio = waveRatio, stiffness = waveStiffness))
+                            waveAnim.animateTo(1f, spring(dampingRatio = waveRatio, stiffness = waveStiffness))
+                        } else {
+                            waveAnim.snapTo(1f)
                         }
-                    } else if (waveAnim.value != 0f) {
-                        waveAnim.snapTo(0f)
+                    } else if (waveAnim.value != 1f) {
+                        waveAnim.snapTo(1f)
                     }
                 }
                 Column(
@@ -337,7 +338,19 @@ internal fun LyricsPage(
                         .graphicsLayer {
                             val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
                             val height = listState.layoutInfo.viewportSize.height.toFloat().coerceAtLeast(1f)
-                            val distance = item?.let { kotlin.math.abs(it.offset + it.size / 2f - height * 0.5f) / (height * 0.5f) } ?: 1f
+                            // Hold translation: while the wave runs, keep this line at the
+                            // screen position it occupied before the column glide started;
+                            // progress 1 rejoins it to the column. Depth/blur read the
+                            // VISUAL offset so the correspondence follows what the eye sees.
+                            val hold = waveHolds[index]
+                            val liveOffset = item?.offset
+                            val translation = if (hold != null && liveOffset != null) {
+                                (hold - liveOffset) * (1f - waveAnim.value)
+                            } else 0f
+                            val visualOffset = (liveOffset ?: 0) + translation
+                            val distance = item?.let {
+                                kotlin.math.abs(visualOffset + it.size / 2f - height * 0.5f) / (height * 0.5f)
+                            } ?: 1f
                             val depth = lyricDepth(distance, false, !state.followPlayback,
                                 settings.lyricFade, settings.lyricDistant, settings.lyricBlur && motion)
                             val inactiveAlpha = if (state.followPlayback) minOf(depth.alpha, 0.48f) else depth.alpha
@@ -345,7 +358,7 @@ internal fun LyricsPage(
                             val depthScale = depth.scale + (1f - depth.scale) * focusAmount
                             scaleX = if (motion) depthScale else 1f
                             scaleY = if (motion) depthScale else 1f
-                            translationY = waveAnim.value
+                            translationY = translation
                             renderEffect = blurEffects[if (active) 0 else (depth.blurStep * (1f - focusAmount)).roundToInt()]
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(
                                 if (lineCentered) 0.5f else 0f,

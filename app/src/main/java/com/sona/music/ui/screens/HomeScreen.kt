@@ -123,6 +123,8 @@ fun HomeScreen(
                 Box(
                     modifier = Modifier
                         .size(48.dp)
+                        // 涟漪随圆形裁剪（方形 Box 上的 clickable 会画出圆角矩形波纹）。
+                        .clip(CircleShape)
                         .clickable(onClick = onOpenProfile),
                     contentAlignment = Alignment.Center,
                 ) {

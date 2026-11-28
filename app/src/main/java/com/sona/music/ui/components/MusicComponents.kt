@@ -7,6 +7,11 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -281,6 +286,8 @@ fun SongRow(
     showAlbumColumn: Boolean = false,
     showDuration: Boolean = false,
     showAlbumSubtitle: Boolean = true,
+    // Auxio 同款：圆角方形封面 + 标题/歌手两行，无序号、无专辑/时长列（首页除外）。
+    auxio: Boolean = false,
 ) {
     val selection = LocalSongSelection.current?.state
     val selecting = selection?.active == true
@@ -291,22 +298,23 @@ fun SongRow(
             true
         }
     }
+    val subtitleAlbum = !auxio && (showAlbumColumn || showAlbumSubtitle)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .nameActions(
-                listOfNotNull(song.title, song.artist, song.album.takeIf { showAlbumColumn || showAlbumSubtitle })
+                listOfNotNull(song.title, song.artist, song.album.takeIf { subtitleAlbum })
                     .filter { it.isNotBlank() }.joinToString("\n"),
                 onClick = { if (selecting) selection?.toggle(song) else onClick() },
                 onLongClick = { showProperties = true },
                 longClickLabel = "歌曲属性",
             )
             .semantics { if (selectionAction != null) customActions = listOf(selectionAction) }
-            .padding(horizontal = 16.dp, vertical = 7.dp),
+            .padding(horizontal = 16.dp, vertical = if (auxio) 10.dp else 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (selecting) Checkbox(checked = selection?.contains(song) == true, onCheckedChange = { selection?.toggle(song) })
-        else if (showIndex != null) {
+        else if (showIndex != null && !auxio) {
             Text(
                 text = showIndex.toString().padStart(2, '0'),
                 style = MaterialTheme.typography.labelLarge,
@@ -314,7 +322,11 @@ fun SongRow(
                 modifier = Modifier.width(SongRowColumns.IndexWidth).padding(end = 10.dp),
             )
         }
-        AlbumArtwork(song.accent, Modifier.size(SongRowColumns.CoverSize), artworkUrl = song.artworkUrl)
+        AlbumArtwork(
+            song.accent,
+            Modifier.size(if (auxio) 48.dp else SongRowColumns.CoverSize),
+            artworkUrl = song.artworkUrl,
+        )
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(
                 song.title,
@@ -324,14 +336,18 @@ fun SongRow(
             )
             Spacer(Modifier.height(3.dp))
             Text(
-                if (showAlbumColumn || !showAlbumSubtitle || song.album.isBlank()) song.artist else "${song.artist} · ${song.album}",
+                when {
+                    auxio -> song.artist
+                    showAlbumColumn || !showAlbumSubtitle || song.album.isBlank() -> song.artist
+                    else -> "${song.artist} · ${song.album}"
+                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (showAlbumColumn) {
+        if (showAlbumColumn && !auxio) {
             Text(
                 song.album,
                 maxLines = 1,
@@ -341,7 +357,7 @@ fun SongRow(
                 modifier = Modifier.weight(0.6f).padding(end = 8.dp),
             )
         }
-        if (showDuration) {
+        if (showDuration && !auxio) {
             Text(
                 song.duration.ifBlank { "--:--" },
                 style = MaterialTheme.typography.bodyMedium,
@@ -469,9 +485,10 @@ fun ExpandableText(
 }
 
 /**
- * m3e-canvas list item: its own rounded block (R_FULL 28dp × the app's shape scale),
- * a 72dp minimum row height, and a 40dp tonal circle around the leading icon
- * (secondaryContainer / onSecondaryContainer).
+ * Connected-card list item: transparent on its section card (rows read as one unit
+ * divided by hairlines), a 72dp minimum row height, and a 40dp tonal circle around the
+ * leading icon. m3e press emphasis scales the row slightly under the finger and springs
+ * it back on release.
  */
 @Composable
 fun SettingRow(
@@ -482,14 +499,31 @@ fun SettingRow(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
-    val shape = RoundedCornerShape(SonaUi.listItemRadius)
-    // m3e listItem: fill = surfaceContainerLow (a whisper above the canvas, not a block),
-    // leading = a 40dp primaryContainer disc (LIST_STYLES "surface" iconFill; image-7
-    // measures the disc at 168px ≈ 40dp, so only its role color changes).
-    val rowColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.97f else 1f,
+        animationSpec = spring(dampingRatio = 1.1f, stiffness = 600f),
+        label = "settingPressScale",
+    )
     val rowModifier = Modifier
         .fillMaxWidth()
         .heightIn(min = 72.dp)
+        .graphicsLayer {
+            scaleX = pressScale
+            scaleY = pressScale
+        }
+        .then(
+            if (onClick != null) {
+                Modifier.clickable(
+                    interactionSource = interaction,
+                    indication = LocalIndication.current,
+                    onClick = onClick,
+                )
+            } else {
+                Modifier
+            },
+        )
     val rowContent: @Composable RowScope.() -> Unit = {
         Box(
             modifier = Modifier
@@ -515,35 +549,15 @@ fun SettingRow(
         }
         trailing()
     }
-    // Row and its inline control (segmented buttons etc.) share ONE block: a setting is
-    // never split into a label block plus a detached control floating on the canvas.
-    val block: @Composable () -> Unit = {
-        Column(Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                content = rowContent,
-            )
-            content()
-        }
-    }
-    if (onClick != null) {
-        Surface(
-            onClick = onClick,
-            shape = shape,
-            color = rowColor,
-            modifier = rowModifier,
-            content = block,
+    Column(rowModifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            content = rowContent,
         )
-    } else {
-        Surface(
-            shape = shape,
-            color = rowColor,
-            modifier = rowModifier,
-            content = block,
-        )
+        content()
     }
 }

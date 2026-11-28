@@ -67,6 +67,21 @@ internal object CloudPlaylistProtocol {
         return JSONObject().put("listid", localId).put("total_ver", 0).put("type", 1)
     }
 
+    /**
+     * 删除自建歌单：EchoMusic `playlist_del.js` 对“取消收藏 / 删除”发同一份
+     * `{listid, total_ver:0, type:1}`（端点同为 /v2/delete_list），这里只换校验口径——
+     * 仅限当前账号创建的歌单（我喜欢/默认收藏不可删）。
+     */
+    fun ownDeleteBody(owned: Playlist, userId: Long): JSONObject {
+        require(owned.accountUserId == userId && owned.kind == PlaylistKind.CREATED) {
+            "只能删除当前账号创建的歌单"
+        }
+        val localId = owned.listId.toLongOrNull()?.takeIf { it > 0 }
+            ?: owned.listCreateListId.takeIf { it > 0 }
+            ?: error("缺少歌单 ID，请刷新后重试")
+        return JSONObject().put("listid", localId).put("total_ver", 0).put("type", 1)
+    }
+
     fun nonce(): String {
         val alphabet = "0123456789abcdefghijklmnopqrstuvwxyz"
         val random = SecureRandom()

@@ -273,9 +273,11 @@ fun LazyListScope.SongListItems(
     highlightIndex: Int = -1,
     showAlbumSubtitle: Boolean = true,
     cardStyle: Boolean = false,
+    // 详情类列表统一 Auxio 平铺行（首页直接调用 SongRow，不受此默认影响）。
+    auxio: Boolean = true,
 ) {
     items(songs.size, key = { "song-$it" }) { index ->
-        Box(if (cardStyle) Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp)
+        Box(if (cardStyle && !auxio) Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp)
             .clip(SonaUi.cardShape).background(MaterialTheme.colorScheme.surfaceContainerHigh) else Modifier) {
         HighlightSongRow(highlighted = index == highlightIndex) {
             SongRow(
@@ -284,6 +286,7 @@ fun LazyListScope.SongListItems(
                 showAlbumColumn = showAlbumColumn,
                 showDuration = showDuration,
                 showAlbumSubtitle = showAlbumSubtitle,
+                auxio = auxio,
                 onClick = { onClick(index) },
                 onMore = { onMore(songs[index]) },
             )

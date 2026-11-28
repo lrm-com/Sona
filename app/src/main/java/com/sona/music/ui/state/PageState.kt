@@ -36,7 +36,8 @@ internal class PageEntry(
     val selection = SongSelectionState()
     var filter by mutableStateOf("")
     var collectionTab by mutableStateOf(CollectionTab.SONGS)
-    var albumView by mutableStateOf(AlbumView.GRID)
+    // 平铺信息行是默认形态（工具栏可随时切回封面网格）。
+    var albumView by mutableStateOf(AlbumView.LIST)
     var artistSort by mutableStateOf(ArtistSongSort.HOT)
     var playlistSort by mutableStateOf(PlaylistSort.ADDED_DATE)
     var sortDirection by mutableStateOf(SortDirection.DESC)

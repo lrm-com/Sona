@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -85,9 +87,12 @@ fun PlaylistDetailScreen(
     collectionBusy: Boolean = false,
     collectionKnown: Boolean = true,
     onCollection: () -> Unit = {},
+    deletable: Boolean = false,
+    onDeletePlaylist: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     val sharedHeader = rememberSharedHeaderState()
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
     // Full-page in-detail search (方案A): query lives on page.filter, this only flips the shell.
     var pageSearch by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = pageSearch) { pageSearch = false }
@@ -152,10 +157,6 @@ fun PlaylistDetailScreen(
                             Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                             Text("播放")
                         }
-                        if (collectionVisible) TextButton(onClick = onCollection, enabled = !collectionBusy) {
-                            Icon(if (collected) Icons.Rounded.Star else Icons.Rounded.StarBorder, contentDescription = null)
-                            Text(collectionLabel)
-                        }
                     }
                 }
             },
@@ -164,11 +165,21 @@ fun PlaylistDetailScreen(
                 DetailTopBar(listState, playlist.title, onBack, collapseProgress = progress,
                     searchQuery = searchQuery, onSearch = { pageSearch = true },
                     actions = {
-                        // Tools (排序/刷新) live in the bottom tools pill; ⋮ keeps only this page's
-                        // own item and disappears when the playlist can't be collected.
-                        DetailOverflowMenu(
-                            extraLabel = if (collectionVisible) { if (collected) "取消收藏歌单" else collectionLabel } else null,
-                            extraEnabled = !collectionBusy, onExtra = onCollection)
+                        // 收藏歌单是本页主操作：进顶栏（忙碌态禁用），不再挤在标题区，
+                        // 也不再在 ⋮ 里重复一份。自建歌单另给删除入口。
+                        if (collectionVisible) {
+                            IconButton(onClick = onCollection, enabled = !collectionBusy) {
+                                Icon(
+                                    if (collected) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                    contentDescription = collectionLabel,
+                                )
+                            }
+                        }
+                        if (deletable) {
+                            IconButton(onClick = { confirmDelete = true }) {
+                                Icon(Icons.Rounded.Delete, contentDescription = "删除歌单")
+                            }
+                        }
                     })
             },
         ) {
@@ -184,6 +195,21 @@ fun PlaylistDetailScreen(
                 header = { PlaylistInfoBlock(playlist, songs) },
             )
         }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("删除歌单？") },
+            text = { Text("将删除“${playlist.title}”，其中的歌曲会一并从你的歌单移除，此操作不可恢复。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    onDeletePlaylist()
+                }) { Text("删除") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } },
+        )
     }
 }
 

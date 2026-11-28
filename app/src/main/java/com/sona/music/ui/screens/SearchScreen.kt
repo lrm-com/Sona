@@ -147,7 +147,7 @@ fun SearchScreen(
             }
             when (category) {
                 SearchCategory.SONGS -> items(results.size, key = { "song-$it-${results[it].id}" }) { index ->
-                    SongRow(results[index], onClick = { onPlaySong(results[index]) }, showIndex = index + 1, onMore = { onMoreSong(results[index]) })
+                    SongRow(results[index], onClick = { onPlaySong(results[index]) }, showIndex = index + 1, auxio = true, onMore = { onMoreSong(results[index]) })
                 }
                 SearchCategory.ALBUMS -> items(albumResults.size, key = { "album-$it-${albumResults[it].id}" }) { index ->
                     SongRow(albumResults[index].copy(album = "专辑"), onClick = { onOpenAlbum(albumResults[index]) })

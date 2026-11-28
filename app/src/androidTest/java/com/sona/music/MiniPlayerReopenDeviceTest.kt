@@ -29,6 +29,8 @@ class MiniPlayerReopenDeviceTest {
         configureDeviceWindow(compose.activity)
         val context: Context = compose.activity.applicationContext
         val settings = SettingsRepository(context)
+        // 引导页只在真实首启出现；测试直接从主界面开始。
+        settings.update { it.copy(onboarded = true) }
         val session = SessionRepository(context, context.getSharedPreferences("reopen-test-secrets", Context.MODE_PRIVATE))
         session.clearSession()
         val queue = PlaybackQueueRepository(context)

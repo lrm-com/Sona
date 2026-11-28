@@ -165,6 +165,7 @@ fun RecommendScreen(
                     SongRow(
                         song = song,
                         showIndex = index + 1,
+                        auxio = true,
                         onClick = { onPlaySong(song) },
                         onMore = { onMoreSong(song) },
                     )
