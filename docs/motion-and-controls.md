@@ -44,12 +44,16 @@ m3.material.io/motion/patterns。
 
 - 参考 amll-dev/applemusic-like-lyrics `base/spring.ts`：位置弹簧 stiffness 170–220、
   damping = √k × 2.2 ⇒ 比值 ≈ 1.1（**略过阻尼、无过冲**）；seek/间奏用慢参。
-- 已落地：跟随用**持续 glide**——每次换行不再从零起弹，新弹簧以被取消 glide 的
-  实时速度为 `initialVelocity` 续接（`PlayerLyricsPage` 的 `glideVelocity`）；
-  自然推进按**行距间隔策略**选刚度（`LyricMotion.intervalSpringPolicy`：gap 100–800ms
-  → stiffness 170–220、ratio 恒 1.1，附单测）；跳转/冷启动仍直接落位（AMLL
-  `scrollToIndex` 路径）。行波回弹 1.1/220，**交错只在自然推进（+1）触发**，
-  seek/跳转 snap（`disableStagger` 规则）。
+- **交错波（自然推进 +1 且「交错滚动」开启时）**：列表先瞬间落位到新锚点，可见各行
+  以 `translationY = delta` 保持在换行前的屏幕位置，再按 AMLL `index.ts` 的级联延迟
+  依次起弹——**每行比上一行晚 50ms，焦点行之后每步 ×1/1.05 衰减**
+  （`LyricMotion.lyricStaggerCascadeDelays`，附单测）；每行弹簧刚度按行距间隔策略取
+  （`intervalSpringPolicy`：gap 100–800ms → stiffness 170–220、ratio 恒 1.1）。
+  状态挂在父级（`waveActive/waveGeneration/waveDelays`），保证「列表落位」与「行保持」
+  同帧发布；拖拽/seek/关页立即 `endWave()` 让各行归位（AMLL `disableStagger` 规则）。
+- 其余情况（seek、冷启动、未开交错）保持**持续 glide**——新弹簧以被取消 glide 的
+  实时速度为 `initialVelocity` 续接（`PlayerLyricsPage` 的 `glideVelocity`；交错开：
+  200/1.1，关：180/0.95），跳转/冷启动直接落位（AMLL `scrollToIndex` 路径）。
 - 保留 LazyColumn 作为布局/裁剪层（AMLL 的前缀和+视口裁剪是 DOM 缺虚拟化的补偿）；
   **未**移植其绝对定位整列——如需完全同构可作为后续项。
 

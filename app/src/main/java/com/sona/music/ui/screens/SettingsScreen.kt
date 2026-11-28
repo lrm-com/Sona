@@ -150,25 +150,26 @@ fun SettingsScreen(
                         )
                     },
                     trailing = {},
-                )
-                SingleChoiceSegmentedButtonRow(
-                    modifier = Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 10.dp),
                 ) {
-                    ThemeMode.entries.forEachIndexed { index, mode ->
-                        SegmentedButton(
-                            modifier = Modifier.weight(1f),
-                            selected = settings.themeMode == mode,
-                            onClick = { onUpdate { it.copy(themeMode = mode) } },
-                            shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size),
-                            icon = {},
-                            label = {
-                                Text(when (mode) {
-                                    ThemeMode.SYSTEM -> "系统"
-                                    ThemeMode.LIGHT -> "浅色"
-                                    ThemeMode.DARK -> "深色"
-                                }, maxLines = 1)
-                            },
-                        )
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 12.dp),
+                    ) {
+                        ThemeMode.entries.forEachIndexed { index, mode ->
+                            SegmentedButton(
+                                modifier = Modifier.weight(1f),
+                                selected = settings.themeMode == mode,
+                                onClick = { onUpdate { it.copy(themeMode = mode) } },
+                                shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size),
+                                icon = {},
+                                label = {
+                                    Text(when (mode) {
+                                        ThemeMode.SYSTEM -> "系统"
+                                        ThemeMode.LIGHT -> "浅色"
+                                        ThemeMode.DARK -> "深色"
+                                    }, maxLines = 1)
+                                },
+                            )
+                        }
                     }
                 }
                 SettingsCardDivider()
@@ -189,19 +190,20 @@ fun SettingsScreen(
                     subtitle = "方形、圆角或全圆 · 作用于卡片、控件与弹层",
                     leading = { Icon(Icons.Rounded.Category, contentDescription = null) },
                     trailing = {},
-                )
-                SingleChoiceSegmentedButtonRow(
-                    modifier = Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 4.dp),
                 ) {
-                    ShapeScale.entries.forEachIndexed { index, scale ->
-                        SegmentedButton(
-                            modifier = Modifier.weight(1f),
-                            selected = settings.shapeScale == scale,
-                            onClick = { onUpdate { it.copy(shapeScale = scale) } },
-                            shape = SegmentedButtonDefaults.itemShape(index, ShapeScale.entries.size),
-                            icon = {},
-                            label = { Text(scale.label, maxLines = 1) },
-                        )
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 12.dp),
+                    ) {
+                        ShapeScale.entries.forEachIndexed { index, scale ->
+                            SegmentedButton(
+                                modifier = Modifier.weight(1f),
+                                selected = settings.shapeScale == scale,
+                                onClick = { onUpdate { it.copy(shapeScale = scale) } },
+                                shape = SegmentedButtonDefaults.itemShape(index, ShapeScale.entries.size),
+                                icon = {},
+                                label = { Text(scale.label, maxLines = 1) },
+                            )
+                        }
                     }
                 }
                 SettingsCardDivider()
@@ -214,19 +216,20 @@ fun SettingsScreen(
                     },
                     leading = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
                     trailing = {},
-                )
-                SingleChoiceSegmentedButtonRow(
-                    modifier = Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 6.dp),
                 ) {
-                    colorSources.forEachIndexed { index, source ->
-                        SegmentedButton(
-                            modifier = Modifier.weight(1f),
-                            selected = activeColorSource == source,
-                            onClick = { onUpdate { it.copy(themeColorSource = source) } },
-                            shape = SegmentedButtonDefaults.itemShape(index, colorSources.size),
-                            icon = {},
-                            label = { Text(source.label) },
-                        )
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 12.dp),
+                    ) {
+                        colorSources.forEachIndexed { index, source ->
+                            SegmentedButton(
+                                modifier = Modifier.weight(1f),
+                                selected = activeColorSource == source,
+                                onClick = { onUpdate { it.copy(themeColorSource = source) } },
+                                shape = SegmentedButtonDefaults.itemShape(index, colorSources.size),
+                                icon = {},
+                                label = { Text(source.label) },
+                            )
+                        }
                     }
                 }
                 if (activeColorSource == ThemeColorSource.MANUAL) {
@@ -524,11 +527,11 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
-    // m3e list style: every SettingRow is its own rounded block on the page canvas, so the
-    // wrapper only spaces the blocks (the old card + divider chrome is gone).
+    // m3e list style: every setting is its own rounded block on the page canvas (4dp
+    // gaps, image-7), and a setting's label row + inline control share ONE block.
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
         content = content,
     )
 }

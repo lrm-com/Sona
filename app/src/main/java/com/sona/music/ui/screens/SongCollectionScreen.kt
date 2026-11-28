@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -152,13 +153,64 @@ fun SongCollectionScreen(
             }
         }
         if (pageSearch) {
+            // 空查询只显示占位（不再把全部内容倒出来）；输入后同时给出歌曲与专辑两个
+            // 分组——不再受当前标签页限制（歌单/专辑页没有专辑分组，只有歌曲）。
+            val typed = searchQuery.isNotBlank()
+            val matchedAlbums = if (isArtist) albums else emptyList()
             DetailSearchPage(
                 query = searchQuery,
                 onQueryChange = onSearchQueryChange,
-                placeholder = if (showAlbums) "在专辑中搜索" else "在歌曲中搜索",
-                summary = if (showAlbums) "找到 ${albums.size} 张专辑" else "找到 ${songs.size} 首歌曲",
+                placeholder = if (isArtist) "在歌曲与专辑中搜索" else "在歌曲中搜索",
+                summary = when {
+                    !typed -> if (isArtist) "同时搜索歌曲与专辑" else "搜索本页歌曲"
+                    songs.isEmpty() && matchedAlbums.isEmpty() -> "没有匹配的结果"
+                    else -> "找到 ${songs.size} 首歌曲" +
+                        (if (isArtist) " · ${matchedAlbums.size} 张专辑" else "")
+                },
                 onExit = { pageSearch = false },
-            ) { rows() }
+            ) {
+                when {
+                    !typed -> SearchPromptHint(if (isArtist) "歌曲与专辑都会被搜索" else "搜索本页歌曲")
+                    songs.isEmpty() && matchedAlbums.isEmpty() -> Box(
+                        Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) { ListEmptyState("没有找到相关内容", "换个关键词，或稍后再来看看") }
+                    else -> {
+                        val searchListState = rememberLazyListState()
+                        val highlight = songs.indexOfFirst { it.id == currentSongId }
+                        LazyColumn(
+                            state = searchListState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(vertical = 4.dp),
+                        ) {
+                            if (songs.isNotEmpty()) {
+                                item(key = "search-songs-header") {
+                                    Text(
+                                        "歌曲",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                                    )
+                                }
+                                SongListItems(songs, { onPlaySong(songs[it]) }, onMoreSong,
+                                    showAlbumColumn = false, showDuration = false,
+                                    highlightIndex = highlight, showAlbumSubtitle = false, cardStyle = true)
+                            }
+                            if (matchedAlbums.isNotEmpty()) {
+                                item(key = "search-albums-header") {
+                                    Text(
+                                        "专辑",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                                    )
+                                }
+                                albumListItems(matchedAlbums, onOpenAlbum)
+                            }
+                        }
+                    }
+                }
+            }
         } else if (isArtist) {
             SharedDetailHeaderLayout(
                 state = sharedHeader,

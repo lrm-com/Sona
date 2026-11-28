@@ -480,9 +480,13 @@ fun SettingRow(
     leading: @Composable () -> Unit,
     trailing: @Composable () -> Unit = {},
     onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit = {},
 ) {
     val shape = RoundedCornerShape(SonaUi.listItemRadius)
-    val rowColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    // m3e listItem: fill = surfaceContainerLow (a whisper above the canvas, not a block),
+    // leading = a 40dp primaryContainer disc (LIST_STYLES "surface" iconFill; image-7
+    // measures the disc at 168px ≈ 40dp, so only its role color changes).
+    val rowColor = MaterialTheme.colorScheme.surfaceContainerLow
     val rowModifier = Modifier
         .fillMaxWidth()
         .heightIn(min = 72.dp)
@@ -491,11 +495,11 @@ fun SettingRow(
             modifier = Modifier
                 .size(40.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.secondaryContainer),
+                .background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center,
         ) {
             CompositionLocalProvider(
-                LocalContentColor provides MaterialTheme.colorScheme.onSecondaryContainer,
+                LocalContentColor provides MaterialTheme.colorScheme.onPrimaryContainer,
             ) { leading() }
         }
         Column(Modifier.weight(1f).padding(start = 4.dp)) {
@@ -511,15 +515,20 @@ fun SettingRow(
         }
         trailing()
     }
-    val innerRow: @Composable () -> Unit = {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            content = rowContent,
-        )
+    // Row and its inline control (segmented buttons etc.) share ONE block: a setting is
+    // never split into a label block plus a detached control floating on the canvas.
+    val block: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                content = rowContent,
+            )
+            content()
+        }
     }
     if (onClick != null) {
         Surface(
@@ -527,14 +536,14 @@ fun SettingRow(
             shape = shape,
             color = rowColor,
             modifier = rowModifier,
-            content = innerRow,
+            content = block,
         )
     } else {
         Surface(
             shape = shape,
             color = rowColor,
             modifier = rowModifier,
-            content = innerRow,
+            content = block,
         )
     }
 }

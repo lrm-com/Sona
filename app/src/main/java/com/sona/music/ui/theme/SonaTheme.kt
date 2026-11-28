@@ -53,7 +53,12 @@ fun SonaTheme(settings: SonaSettings, coverSeedColor: Int? = null, artworkSystem
     val colors = remember(palette, dark, settings.amoledBackground, settings.themeColorSource, coverSeedColor) {
         if (settings.themeColorSource == ThemeColorSource.COVER && coverSeedColor != null)
             coverSurfaceScheme(palette, coverSeedColor, dark, settings.amoledBackground)
-        else globalSurfaceScheme(palette, dark, settings.amoledBackground)
+        else globalSurfaceScheme(
+            palette, dark, settings.amoledBackground,
+            // 手动取色：画布/表面走纯中性（chroma 0），像主流 MD3 应用一样让背景无色偏，
+            // 种子色只留在 primary/容器等强调位，暗色背景不再"发浓"、按钮色相对比恢复。
+            neutralCap = if (settings.themeColorSource == ThemeColorSource.MANUAL) 0.0 else 3.0,
+        )
     }
     SideEffect {
         val window = (view.context as? Activity)?.window ?: return@SideEffect
@@ -166,14 +171,20 @@ internal fun coverSurfaceScheme(palette: ColorScheme, seed: Int, dark: Boolean, 
     )
 }
 
-internal fun globalSurfaceScheme(palette: ColorScheme, dark: Boolean, amoled: Boolean): ColorScheme {
+internal fun globalSurfaceScheme(
+    palette: ColorScheme,
+    dark: Boolean,
+    amoled: Boolean,
+    neutralCap: Double = 3.0,
+): ColorScheme {
     val oled = dark && amoled
     // M3 baseline neutral family (ColorLightTokens/ColorDarkTokens): the canvas ladder is
     // rebuilt from the seed hue at near-neutral chroma, while onSurfaceVariant/outline/
     // outlineVariant come from a separate neutral-variant family (chroma <= 16) so borders
-    // read as "neutral-variant" rather than flat gray.
+    // read as "neutral-variant" rather than flat gray. Manual theming passes neutralCap=0
+    // so its canvas is truly neutral (see SonaTheme).
     val source = Hct.fromInt(palette.surface.toArgb())
-    val surfaces = TonalPalette.fromHueAndChroma(source.hue, if (oled) 0.0 else source.chroma.coerceAtMost(3.0))
+    val surfaces = TonalPalette.fromHueAndChroma(source.hue, if (oled) 0.0 else source.chroma.coerceAtMost(neutralCap))
     val variantSource = Hct.fromInt(palette.surfaceVariant.toArgb())
     val variant = TonalPalette.fromHueAndChroma(variantSource.hue, if (oled) 0.0 else variantSource.chroma.coerceAtMost(16.0))
     fun tone(value: Int) = Color(surfaces.tone(value))

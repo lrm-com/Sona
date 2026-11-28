@@ -62,12 +62,24 @@ class LyricMotionTest {
         assertEquals(500L, clock.positionAt(1_090_000_000))
     }
 
-    @Test fun lyricStaggerDelaysNearbyRowsInOrderAndCapsDistantRows() {
-        assertEquals(0L, lyricStaggerDelayMs(5, 5))
-        assertEquals(28L, lyricStaggerDelayMs(4, 5))
-        assertEquals(84L, lyricStaggerDelayMs(2, 5))
-        assertEquals(168L, lyricStaggerDelayMs(0, 20))
-        assertEquals(168L, lyricStaggerDelayMs(100, 20))
+    @Test fun amllCascadeDelaysWalkTopDownAndDecayBelowFocus() {
+        // AMLL index.ts: 50ms per visible line top→bottom, ×1/1.05 after the focus line.
+        val delays = lyricStaggerCascadeDelays(listOf(3, 4, 5, 6, 7), activeIndex = 5)
+        assertEquals(0L, delays[3])
+        assertEquals(50L, delays[4])
+        assertEquals(100L, delays[5])
+        assertEquals(150L, delays[6])
+        assertEquals(197L, delays[7]) // 150 + 50/1.05 = 197.6
+        // Above the focus the step stays a constant 50ms (no decay).
+        val above = lyricStaggerCascadeDelays(listOf(0, 1, 2), activeIndex = 2)
+        assertEquals(0L, above[0])
+        assertEquals(50L, above[1])
+        assertEquals(100L, above[2])
+    }
+
+    @Test fun amllCascadeHandlesEmptyAndSingleLine() {
+        assertTrue(lyricStaggerCascadeDelays(emptyList(), activeIndex = 0).isEmpty())
+        assertEquals(0L, lyricStaggerCascadeDelays(listOf(0), activeIndex = 0)[0])
     }
 
     @Test fun realUnequalDurationsAndActivationOffsetsAreNotRewritten() {

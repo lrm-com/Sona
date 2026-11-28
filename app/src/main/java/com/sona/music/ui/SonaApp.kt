@@ -1514,16 +1514,17 @@ fun SonaApp(
                 LaunchedEffect(Unit) { playerSheet.hideImmediately() }
             }
         }
-        // Touch shield for dismissal: while closing, this real mini player sits above the
-        // fading sheet so a new touch can grab it to interrupt the close instead of being
-        // swallowed by the sheet. It stays mounted throughout a drag even after closing
-        // becomes false — during that interrupted re-open it must render *under* the rising
-        // sheet (zIndex), otherwise the sheet opens beneath the mini and pops into place at
-        // release instead of always opening on top of it.
+        // Touch shield for dismissal: the mini stays mounted for the whole close so a new
+        // touch can grab it, but it must never sit ON TOP of the sheet. While closing the
+        // fading sheet renders above it (z -1) so the page doesn't slide beneath the mini;
+        // interruption happens by grabbing the sheet itself (observe-only overlay passes
+        // the drag through to dragBy, which cancels closing). The same -1 covers the
+        // interrupted re-open — otherwise the sheet opens beneath the mini and pops into
+        // place at release instead of always opening on top of it.
         if (showMini && (playerSheet.closing || playerSheet.openingDrag)) {
             currentSong?.let { song ->
                 Box(Modifier.align(Alignment.BottomCenter)
-                    .zIndex(if (playerSheet.openingDrag) -1f else 0f)
+                    .zIndex(if (playerSheet.openingDrag || playerSheet.closing) -1f else 0f)
                     .background(MaterialTheme.colorScheme.surfaceContainer)) {
                     MiniPlayer(song, isPlaying, shownPositionMs(), shownDurationMs,
                         ::openPlayer, ::beginPlayerDragOpen, ::dragPlayerSheet, ::settlePlayerDragOpen,

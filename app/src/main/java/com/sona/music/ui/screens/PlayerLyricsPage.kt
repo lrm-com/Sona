@@ -30,6 +30,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Spring
@@ -79,7 +80,7 @@ import com.sona.music.ui.components.rememberPlayerMotionEnabled
 import com.sona.music.ui.state.hasRealWordTiming
 import com.sona.music.ui.state.lyricActivationTime
 import com.sona.music.ui.state.lyricDepth
-import com.sona.music.ui.state.lyricStaggerDelayMs
+import com.sona.music.ui.state.lyricStaggerCascadeDelays
 import com.sona.music.ui.state.intervalSpringPolicy
 import com.sona.music.ui.state.lyricGap
 import com.sona.music.ui.components.softEdges
@@ -152,21 +153,68 @@ internal fun LyricsPage(
     var previousActiveIndex by remember { mutableStateOf(activeIndex) }
     val naturalAdvance = activeIndex == previousActiveIndex + 1
     LaunchedEffect(activeIndex) { previousActiveIndex = activeIndex }
-    // AMLL motion model: the glide keeps ONE live velocity across line changes. The old
-    // per-change animateScrollBy was cancelled by every LaunchedEffect restart, so each
-    // line began from zero velocity and the follow read as stepped. Now the next glide
-    // seeds itself with the cancelled glide's velocity, and a natural advance picks its
-    // spring from the gap to the next line (intervalSpringPolicy: 100–800ms → stiffness
-    // 170–220, dampingRatio 1.1). Jumps still land directly like AMLL's scrollToIndex.
+    // AMLL stagger wave (index.ts setTransform loop): on a natural one-line advance the
+    // list SNAPs to the new anchor and every visible line replays the column displacement
+    // from rest, starting its spring at a cascading delay (50ms per line top→bottom,
+    // ×1/1.05 below the focus — lyricStaggerCascadeDelays). Holding each line at its
+    // pre-advance screen position (translationY = delta) while the list has already
+    // snapped is what makes the wave visible; the state lives on the parent so the snap
+    // and the hold are published in the same frame. Seek/jumps keep the plain glide
+    // (AMLL's disableStagger rule).
+    var waveActive by remember { mutableStateOf(false) }
+    var waveGeneration by remember { mutableStateOf(0) }
+    var waveStiffness by remember { mutableStateOf(220f) }
+    var waveRatio by remember { mutableStateOf(1.1f) }
+    var waveDelays by remember { mutableStateOf<Map<Int, Long>>(emptyMap()) }
+    val waveAnims = remember { mutableMapOf<Int, Animatable<Float, AnimationVector1D>>() }
+    fun waveAnimFor(index: Int): Animatable<Float, AnimationVector1D> =
+        waveAnims.getOrPut(index) { Animatable(0f) }
+    suspend fun endWave() {
+        if (waveActive || waveDelays.isNotEmpty()) {
+            waveActive = false
+            waveDelays = emptyMap()
+            waveGeneration++
+        }
+    }
+    // A touch during the wave rejoins every line to the list before the drag moves it.
+    LaunchedEffect(userDragging) {
+        if (userDragging && waveActive) endWave()
+    }
+    // AMLL motion model: seeks/browsing keep ONE live velocity across line changes (the
+    // next glide seeds itself with the cancelled glide's velocity). Natural advances with
+    // the stagger setting take the wave above; the remaining moves keep the batch-3 specs.
     var glideVelocity by remember { mutableStateOf(0f) }
     LaunchedEffect(activeIndex, lyrics, state.followPlayback, viewportHeight) {
         if (state.followPlayback && !userDragging && lyrics.isNotEmpty() && activeIndex in lyrics.indices) {
             val target = (viewportHeight * 0.5f - activeHeight / 2f).coerceAtLeast(0f)
             val centerOffset = -target.roundToInt()
+            val visible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == activeIndex }
+            // Any new move retires the previous wave first (its lines snap back to the list).
+            endWave()
             programmaticScroll = true
             try {
-                val visible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == activeIndex }
-                if (!motion) {
+                if (motion && settings.lyricStaggeredScroll && naturalAdvance && visible != null) {
+                    val oldOffset = visible.offset
+                    listState.scrollToItem(activeIndex, centerOffset)
+                    val newOffset = listState.layoutInfo.visibleItemsInfo
+                        .firstOrNull { it.index == activeIndex }?.offset ?: oldOffset
+                    // Actual column displacement (clamped at the list ends), not the
+                    // intended one — the hold has to match how far the list really moved.
+                    val delta = (oldOffset - newOffset).toFloat()
+                    if (kotlin.math.abs(delta) >= 1f) {
+                        val gap = lyrics.getOrNull(activeIndex + 1)?.timeMs
+                            ?.minus(lyrics[activeIndex].timeMs) ?: 800L
+                        val (stiffness, ratio) = intervalSpringPolicy(gap)
+                        val indices = listState.layoutInfo.visibleItemsInfo.map { it.index }
+                        indices.forEach { i -> waveAnims.getOrPut(i) { Animatable(0f) }.snapTo(delta) }
+                        waveStiffness = stiffness
+                        waveRatio = ratio
+                        waveDelays = lyricStaggerCascadeDelays(indices, activeIndex)
+                        glideVelocity = 0f
+                        waveActive = true
+                        waveGeneration++
+                    }
+                } else if (!motion) {
                     glideVelocity = 0f
                     listState.scrollToItem(activeIndex, centerOffset)
                 } else if (visible == null) {
@@ -178,13 +226,8 @@ internal fun LyricsPage(
                     glideVelocity = 0f
                     // Resolve the spring BEFORE animate() so its type argument is pinned by
                     // the expected animationSpec type (an intermediate `when` of bare
-                    // spring() calls leaves T uninferred). Natural advances take AMLL's
-                    // interval policy; other moves keep the batch-3 specs.
-                    val (stiffness, ratio) = if (settings.lyricStaggeredScroll && naturalAdvance) {
-                        val gap = lyrics.getOrNull(activeIndex + 1)?.timeMs
-                            ?.minus(lyrics[activeIndex].timeMs) ?: 800L
-                        intervalSpringPolicy(gap)
-                    } else if (settings.lyricStaggeredScroll) {
+                    // spring() calls leaves T uninferred).
+                    val (stiffness, ratio) = if (settings.lyricStaggeredScroll) {
                         200f to 1.1f
                     } else {
                         180f to 0.95f
@@ -211,6 +254,8 @@ internal fun LyricsPage(
             } finally {
                 programmaticScroll = false
             }
+        } else {
+            endWave()
         }
     }
 
@@ -260,21 +305,19 @@ internal fun LyricsPage(
                     label = "lyricTapBackground",
                 )
                 val highlightColor = MaterialTheme.colorScheme.onBackground
-                val staggerOffset = remember(index) { Animatable(0f) }
-                LaunchedEffect(activeIndex, settings.lyricStaggeredScroll, motion) {
-                    if (!settings.lyricStaggeredScroll || !motion || !naturalAdvance) {
-                        staggerOffset.snapTo(0f)
-                    } else {
-                        val delayMs = lyricStaggerDelayMs(index, activeIndex)
-                        if (delayMs > 0L) {
-                            val direction = if (index < activeIndex) -1f else 1f
-                            staggerOffset.snapTo(direction * with(density) { 14.dp.toPx() })
-                            delay(delayMs)
+                // One line of the parent-owned stagger wave: held at delta until its
+                // cascade slot, then springs back with AMLL's interval params (slightly
+                // overdamped — settles cleanly instead of bouncing through its start).
+                val waveAnim = waveAnimFor(index)
+                LaunchedEffect(waveGeneration, index) {
+                    if (waveActive) {
+                        val wait = waveDelays[index] ?: 0L
+                        if (wait > 0) delay(wait)
+                        if (waveActive) {
+                            waveAnim.animateTo(0f, spring(dampingRatio = waveRatio, stiffness = waveStiffness))
                         }
-                        // AMLL line-Y spring (getPosYSpringPolicy): stiffness 170–220 with
-                        // damping = √k × 2.2 — slightly overdamped, so the wave settles
-                        // cleanly instead of bouncing back through its own start point.
-                        staggerOffset.animateTo(0f, spring(dampingRatio = 1.1f, stiffness = 220f))
+                    } else if (waveAnim.value != 0f) {
+                        waveAnim.snapTo(0f)
                     }
                 }
                 Column(
@@ -302,7 +345,7 @@ internal fun LyricsPage(
                             val depthScale = depth.scale + (1f - depth.scale) * focusAmount
                             scaleX = if (motion) depthScale else 1f
                             scaleY = if (motion) depthScale else 1f
-                            translationY = staggerOffset.value
+                            translationY = waveAnim.value
                             renderEffect = blurEffects[if (active) 0 else (depth.blurStep * (1f - focusAmount)).roundToInt()]
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(
                                 if (lineCentered) 0.5f else 0f,

@@ -54,6 +54,7 @@ import com.sona.music.ui.components.DetailOverflowMenu
 import com.sona.music.ui.components.DetailListView
 import com.sona.music.ui.components.DetailTopBar
 import com.sona.music.ui.components.DetailSearchPage
+import com.sona.music.ui.components.SearchPromptHint
 import com.sona.music.ui.components.ExpandableText
 import com.sona.music.ui.components.DetailArtworkTheme
 import com.sona.music.ui.components.ImmersiveCoverHeader
@@ -106,14 +107,21 @@ fun PlaylistDetailScreen(
             else -> Icons.Rounded.MusicNote
         }
         if (pageSearch) {
+            // 空查询占位（现状会把整份歌单倒进搜索页）；输入关键词后才展示过滤结果。
+            val typed = searchQuery.isNotBlank()
             DetailSearchPage(
                 query = searchQuery,
                 onQueryChange = onSearchQueryChange,
                 placeholder = "在歌单中搜索",
-                summary = if (songs.isEmpty()) "没有匹配的歌曲" else "找到 ${songs.size} 首歌曲",
+                summary = when {
+                    !typed -> "搜索本歌单歌曲"
+                    songs.isEmpty() -> "没有匹配的歌曲"
+                    else -> "找到 ${songs.size} 首歌曲"
+                },
                 onExit = { pageSearch = false },
             ) {
-                DetailListView(
+                if (!typed) SearchPromptHint("搜索本歌单歌曲")
+                else DetailListView(
                     songs = songs, isLoading = isLoading, isLoadingMore = isLoadingMore, hasMore = hasMore,
                     error = error, onRetry = onRetry,
                     content = { SongListItems(songs, { index -> onPlaySong(songs[index]) }, onMoreSong,
