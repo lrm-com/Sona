@@ -70,6 +70,12 @@ internal fun PageLoadEffects(
             OverlayScreen.ARTIST, OverlayScreen.ALBUM -> {
                 val identitySong = page.seedSong
                 val sort = page.artistSort
+                // The artist songs endpoint needs the resolved id, and a FAILED load never
+                // restarts on its own (RetainedLoad.begin only accepts IDLE/CANCELLED) — wait
+                // for the resolver instead of failing on the first frame. The effect keys on
+                // `artist`, so it reruns the moment resolution lands. Offline still proceeds:
+                // the cache path returns before it ever needs the artist.
+                if (page.screen == OverlayScreen.ARTIST && artist == null && networkOnline) return@LaunchedEffect
                 if (identitySong != null) {
                     val identity = if (page.screen == OverlayScreen.ARTIST)
                         "artist:${identitySong.artistId.takeIf { it > 0 } ?: identitySong.id}:$sort"
@@ -112,6 +118,8 @@ internal fun PageLoadEffects(
     LaunchedEffect(page.id, accountEpoch, artist, page.collectionTab, page.albums.revision, networkOnline) {
         if (page.screen != OverlayScreen.ARTIST || page.collectionTab != CollectionTab.ALBUMS) return@LaunchedEffect
         val seedSong = page.seedSong ?: return@LaunchedEffect
+        // Same wait-for-resolver gate as the songs load above.
+        if (artist == null && networkOnline) return@LaunchedEffect
         val artistCacheKey = "artist_albums:${seedSong.artistId.takeIf { it > 0 } ?: seedSong.id}"
         page.albums.load { publish ->
             val cached = withContext(Dispatchers.IO) { offline.loadPageSongs(artistCacheKey) }

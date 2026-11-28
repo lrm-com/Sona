@@ -3,6 +3,10 @@ package com.sona.music.ui.theme
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** Shared Material 3 Expressive layout, shape and motion tokens. */
@@ -10,11 +14,25 @@ internal object SonaUi {
     val pageGutter = 16.dp
     val sectionGap = 12.dp
     val compactGap = 8.dp
-    val cardRadius = 20.dp
-    val cardShape = RoundedCornerShape(cardRadius)
-    val controlShape = RoundedCornerShape(16.dp)
-    val sheetShape = RoundedCornerShape(28.dp)
-    val expressiveShape = RoundedCornerShape(32.dp)
+
+    /**
+     * 圆角程度 (ShapeScale) multiplier applied to every shared radius — m3e `scaleR`
+     * semantics: square x0.35, round x1, full x1.6. Written by [SonaTheme]'s SideEffect;
+     * [artworkShape] deliberately stays fixed at its own percent rule.
+     */
+    var shapeScaleFactor: Float by mutableStateOf(1f)
+        private set
+
+    fun setShapeScale(factor: Float) {
+        shapeScaleFactor = factor
+    }
+
+    val cardRadius: Dp get() = 20.dp * shapeScaleFactor
+    val cardShape: RoundedCornerShape get() = RoundedCornerShape(cardRadius)
+    val controlShape: RoundedCornerShape get() = RoundedCornerShape(16.dp * shapeScaleFactor)
+    val sheetShape: RoundedCornerShape get() = RoundedCornerShape(28.dp * shapeScaleFactor)
+    val expressiveShape: RoundedCornerShape get() = RoundedCornerShape(32.dp * shapeScaleFactor)
+    val listItemRadius: Dp get() = 28.dp * shapeScaleFactor
     val artworkShape = RoundedCornerShape(percent = 12)
 
     const val motionShortMillis = 160

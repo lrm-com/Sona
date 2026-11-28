@@ -98,7 +98,8 @@ internal fun PageToolsFab(
     }
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        // M3 spacing scale: 12dp between the pill and the FAB (10 was off-scale).
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
         AnimatedVisibility(
@@ -116,7 +117,8 @@ internal fun PageToolsFab(
             ),
         ) {
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                // R_FULL = 28dp, the same list/menu radius m3e-canvas uses.
+                shape = RoundedCornerShape(28.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shadowElevation = 4.dp,
             ) {

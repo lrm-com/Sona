@@ -30,6 +30,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -79,6 +80,7 @@ import com.sona.music.ui.state.hasRealWordTiming
 import com.sona.music.ui.state.lyricActivationTime
 import com.sona.music.ui.state.lyricDepth
 import com.sona.music.ui.state.lyricStaggerDelayMs
+import com.sona.music.ui.state.intervalSpringPolicy
 import com.sona.music.ui.state.lyricGap
 import com.sona.music.ui.components.softEdges
 import com.sona.music.ui.theme.SonaUi
@@ -150,6 +152,13 @@ internal fun LyricsPage(
     var previousActiveIndex by remember { mutableStateOf(activeIndex) }
     val naturalAdvance = activeIndex == previousActiveIndex + 1
     LaunchedEffect(activeIndex) { previousActiveIndex = activeIndex }
+    // AMLL motion model: the glide keeps ONE live velocity across line changes. The old
+    // per-change animateScrollBy was cancelled by every LaunchedEffect restart, so each
+    // line began from zero velocity and the follow read as stepped. Now the next glide
+    // seeds itself with the cancelled glide's velocity, and a natural advance picks its
+    // spring from the gap to the next line (intervalSpringPolicy: 100–800ms → stiffness
+    // 170–220, dampingRatio 1.1). Jumps still land directly like AMLL's scrollToIndex.
+    var glideVelocity by remember { mutableStateOf(0f) }
     LaunchedEffect(activeIndex, lyrics, state.followPlayback, viewportHeight) {
         if (state.followPlayback && !userDragging && lyrics.isNotEmpty() && activeIndex in lyrics.indices) {
             val target = (viewportHeight * 0.5f - activeHeight / 2f).coerceAtLeast(0f)
@@ -157,17 +166,40 @@ internal fun LyricsPage(
             programmaticScroll = true
             try {
                 val visible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == activeIndex }
-                if (!motion) listState.scrollToItem(activeIndex, centerOffset)
-                else if (visible != null) listState.animateScrollBy(
-                    visible.offset - target,
-                    // Staggered mode follows AMLL's position spring band (stiffness
-                    // 170–220, damping = √k × 2.2 ⇒ ratio ≈ 1.1): no overshoot, one
-                    // continuous glide to the next line.
-                    animationSpec = if (settings.lyricStaggeredScroll) {
-                        spring(dampingRatio = 1.1f, stiffness = 200f)
-                    } else spring(dampingRatio = 0.95f, stiffness = 180f),
-                )
-                else listState.animateScrollToItem(activeIndex, centerOffset)
+                if (!motion) {
+                    glideVelocity = 0f
+                    listState.scrollToItem(activeIndex, centerOffset)
+                } else if (visible == null) {
+                    glideVelocity = 0f
+                    listState.animateScrollToItem(activeIndex, centerOffset)
+                } else {
+                    val delta = visible.offset - target
+                    val carry = glideVelocity
+                    glideVelocity = 0f
+                    val spec = when {
+                        settings.lyricStaggeredScroll && naturalAdvance -> {
+                            val gap = lyrics.getOrNull(activeIndex + 1)?.timeMs
+                                ?.minus(lyrics[activeIndex].timeMs) ?: 800L
+                            val (stiffness, ratio) = intervalSpringPolicy(gap)
+                            spring(dampingRatio = ratio, stiffness = stiffness)
+                        }
+                        settings.lyricStaggeredScroll -> spring(dampingRatio = 1.1f, stiffness = 200f)
+                        else -> spring(dampingRatio = 0.95f, stiffness = 180f)
+                    }
+                    var applied = 0f
+                    animate(
+                        initialValue = 0f,
+                        targetValue = delta,
+                        initialVelocity = carry,
+                        animationSpec = spec,
+                    ) { value, velocity ->
+                        glideVelocity = velocity
+                        val step = value - applied
+                        applied = value
+                        if (step != 0f) listState.scrollBy(step)
+                    }
+                    glideVelocity = 0f
+                }
             } finally {
                 programmaticScroll = false
             }

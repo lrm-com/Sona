@@ -81,10 +81,28 @@ class HctThemeTest {
             assertEquals(source.primary, colors.primary)
             assertEquals(source.secondary, colors.secondary)
             assertEquals(source.tertiary, colors.tertiary)
-            assertEquals(if (dark) 14.0 else 96.0, Hct.fromInt(colors.background.toArgb()).tone, 0.6)
+            // M3 baseline canvas: light 98 / dark 6 (ColorLight/DarkTokens).
+            assertEquals(if (dark) 6.0 else 98.0, Hct.fromInt(colors.background.toArgb()).tone, 0.6)
             assertTrue(Hct.fromInt(colors.background.toArgb()).chroma < 4.0)
-            allSurfaces(colors).forEach {
+            // The neutral surface ladder stays near-gray...
+            listOf(
+                colors.background, colors.surface, colors.surfaceDim, colors.surfaceBright,
+                colors.surfaceContainerLowest, colors.surfaceContainerLow,
+                colors.surfaceContainer, colors.surfaceContainerHigh, colors.surfaceContainerHighest,
+            ).forEach {
                 assertTrue("Strong tint for ${seed.name}: $it", Hct.fromInt(it.toArgb()).chroma < 9.5)
+            }
+            // ...the outline/variant family keeps neutral-variant chroma (M3 allows it)...
+            listOf(colors.surfaceVariant, colors.outline, colors.outlineVariant).forEach {
+                assertTrue("Outline family out of range for ${seed.name}: $it", Hct.fromInt(it.toArgb()).chroma < 20.0)
+            }
+            // ...and accent containers are intentionally tinted (tonal buttons/chips).
+            if (Hct.fromInt(Color(seed.argb).toArgb()).chroma >= 5.0) {
+                val container = Hct.fromInt(colors.primaryContainer.toArgb())
+                assertTrue("Tonal button lost its tint for ${seed.name}: chroma=${container.chroma}", container.chroma >= 10.0)
+                val seedHue = Hct.fromInt(Color(seed.argb).toArgb()).hue
+                val hueDelta = kotlin.math.abs(container.hue - seedHue)
+                assertTrue("Tonal button drifted from the seed for ${seed.name}", kotlin.math.min(hueDelta, 360.0 - hueDelta) < 10.0)
             }
             assertTrue(contrast(colors.onSurface, colors.surfaceContainerHighest) > 7.0)
         }

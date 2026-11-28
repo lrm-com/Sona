@@ -40,13 +40,18 @@ m3.material.io/motion/patterns。
 - **状态栏着色**：搜索态与多选态同为「整块 `Box(background)` + 内容自 inset」，
   任何新的顶栏早退分支必须同样包背景再 return。
 
-## 4. 歌词动效（AMLL 对齐，两阶段）
+## 4. 歌词动效（AMLL 对齐 · 单次连续 glide）
 
 - 参考 amll-dev/applemusic-like-lyrics `base/spring.ts`：位置弹簧 stiffness 170–220、
   damping = √k × 2.2 ⇒ 比值 ≈ 1.1（**略过阻尼、无过冲**）；seek/间奏用慢参。
-- 已落地（第一步）：跟随/尺寸弹簧 = 1.1/200，行波回弹 = 1.1/220；**交错波只在自然推进
-  （activeIndex +1）时触发**，seek/跳转直接 snap（对应 AMLL `disableStagger` 规则）。
-- 第二步（待验收后）：整列单一连续位置弹簧 + 交错只作用于行内位移。
+- 已落地：跟随用**持续 glide**——每次换行不再从零起弹，新弹簧以被取消 glide 的
+  实时速度为 `initialVelocity` 续接（`PlayerLyricsPage` 的 `glideVelocity`）；
+  自然推进按**行距间隔策略**选刚度（`LyricMotion.intervalSpringPolicy`：gap 100–800ms
+  → stiffness 170–220、ratio 恒 1.1，附单测）；跳转/冷启动仍直接落位（AMLL
+  `scrollToIndex` 路径）。行波回弹 1.1/220，**交错只在自然推进（+1）触发**，
+  seek/跳转 snap（`disableStagger` 规则）。
+- 保留 LazyColumn 作为布局/裁剪层（AMLL 的前缀和+视口裁剪是 DOM 缺虚拟化的补偿）；
+  **未**移植其绝对定位整列——如需完全同构可作为后续项。
 
 ## 5. 层序与布局规则
 
@@ -66,8 +71,12 @@ m3.material.io/motion/patterns。
   不要换成 `SecondaryTabRow`/SegmentedButton。
 - 图标一律 `Icons.Rounded.*`；未在本仓出现过、无法在源码确认的图标名禁止直接使用
   （没有本地编译兜底，猜名=编译失败）。
-- 颜色四层策略见 `SonaTheme.m3ColorScheme` KDoc：完整主题角色 / 低彩度表面 /
-  封面上纯黑白 / error 家族恒为 M3 基线（保证可识别性），不新增第五层。
+- 颜色策略（Batch 4 起为 **M3 基线全量对齐**）见 `SonaTheme.m3ColorScheme` KDoc：
+  完整主题角色 / 基线表面阶梯 / 封面上纯黑白 / error 家族恒为 M3 基线，不新增第五层。
+  要点：**accent 容器保留种子彩度**（tonal 按钮/芯片本该有 tint，AMOLED 纯黑画布除外）；
+  表面阶梯 = ColorLight/DarkTokens（亮 98/96/94/92/90、暗 6/10/12/17/22）；
+  中性族 chroma≤3、outline 族≤16；primary 彩度上限 60；种子收敛为 m3e 的 7 个
+  （Purple 默认 / Blue / Green / Coral / Amber / Teal / Mono，标签即英文名）。
 
 ## 7. 页面工具（PageToolsFab）契约
 
@@ -75,3 +84,26 @@ m3.material.io/motion/patterns。
   选择激活时让位给多选顶栏。
 - 药丸顺序：排序 → 多选 → 刷新 → **extra（页内专属，如我的页「导入歌单链接」）** → 加入歌单。
 - 批量四件套（多选/排序/刷新/加入歌单）归药丸；顶栏 `⋮` 只留页面专属项。
+
+## 8. 详情页内搜索（方案A · 全页态）
+
+- 顶栏搜索图标只负责**进入**（`DetailTopBar(onSearch)`），不再 docked 到标题栏。
+- 全页态 = `DetailSearchPage`：M3 `SearchBar`（返回箭头收起、×清词）+ 结果计数行 +
+  同一份实时过滤列表；查询存在 overlay `page.filter`，收起后筛选保留、原列表滚动位置
+  保留（复用同一 `LazyListState`）。`BackHandler` 先退出搜索态。
+- 歌单页与收藏/专辑页均接入；`CompactDetailLayoutTest` 断言不变（标签/语义沿用）。
+
+## 9. 设置列表（m3e list item）与圆角程度
+
+- `SettingRow` = 独立圆角块：半径 `SonaUi.listItemRadius`（28dp × 圆角系数）、
+  最小高 72dp、leading 套 40dp 圆形容器（secondaryContainer / onSecondaryContainer 图标色）。
+- `SettingsCard` 只做 8dp 间距的透明容器，**分隔线全部移除**（`SettingsCardDivider` 置空）。
+- 新设置「圆角程度」：方形 ×0.35 / 圆角 ×1 / 全圆 ×1.6（m3e `scaleR` 语义），
+  作用于 `SonaUi` 共享半径（card/control/sheet/expressive/listItem）；
+  `artworkShape` 与各组件显式半径（如 FAB r16、药丸 R_FULL）不参与缩放。
+  因子由 `SonaTheme` 的 SideEffect 推入 `SonaUi.setShapeScale`。
+
+## 10. FAB 与工具药丸（image-1）
+
+- 间距 10→**12dp**（M3 间距刻度）；药丸圆角 24→**28dp**（R_FULL，与列表块一致）；
+  FAB 维持 m3e/M3 规范 56×56 r16。

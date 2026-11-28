@@ -2,6 +2,7 @@ package com.sona.music.ui.screens
 
 import com.sona.music.ui.state.LocalSongSelection
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +34,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -48,6 +53,7 @@ import com.sona.music.ui.components.rememberSharedHeaderState
 import com.sona.music.ui.components.DetailOverflowMenu
 import com.sona.music.ui.components.DetailListView
 import com.sona.music.ui.components.DetailTopBar
+import com.sona.music.ui.components.DetailSearchPage
 import com.sona.music.ui.components.ExpandableText
 import com.sona.music.ui.components.DetailArtworkTheme
 import com.sona.music.ui.components.ImmersiveCoverHeader
@@ -81,6 +87,9 @@ fun PlaylistDetailScreen(
 ) {
     val listState = rememberLazyListState()
     val sharedHeader = rememberSharedHeaderState()
+    // Full-page in-detail search (方案A): query lives on page.filter, this only flips the shell.
+    var pageSearch by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = pageSearch) { pageSearch = false }
     val collectionLabel = when {
         collectionBusy -> "正在同步收藏…"
         !collectionKnown -> "检查收藏状态"
@@ -96,7 +105,25 @@ fun PlaylistDetailScreen(
             isLiked -> Icons.Rounded.Favorite
             else -> Icons.Rounded.MusicNote
         }
-        SharedDetailHeaderLayout(
+        if (pageSearch) {
+            DetailSearchPage(
+                query = searchQuery,
+                onQueryChange = onSearchQueryChange,
+                placeholder = "在歌单中搜索",
+                summary = if (songs.isEmpty()) "没有匹配的歌曲" else "找到 ${songs.size} 首歌曲",
+                onExit = { pageSearch = false },
+            ) {
+                DetailListView(
+                    songs = songs, isLoading = isLoading, isLoadingMore = isLoadingMore, hasMore = hasMore,
+                    error = error, onRetry = onRetry,
+                    content = { SongListItems(songs, { index -> onPlaySong(songs[index]) }, onMoreSong,
+                        showAlbumColumn = false, showDuration = false, highlightIndex = it, cardStyle = true) },
+                    modifier = Modifier.fillMaxSize(), listState = listState, currentSongId = currentSongId,
+                    emptyText = "没有匹配的歌曲",
+                    showColumnHeader = false, showAlbumColumn = false, showDuration = false,
+                )
+            }
+        } else SharedDetailHeaderLayout(
             state = sharedHeader,
             header = { height, progress ->
                 ImmersiveCoverHeader(fallbackIcon = fallbackIcon, collapseProgress = progress, headerHeight = height) {
@@ -127,8 +154,7 @@ fun PlaylistDetailScreen(
             chrome = {},
             topBar = { progress ->
                 DetailTopBar(listState, playlist.title, onBack, collapseProgress = progress,
-                    searchQuery = searchQuery, onSearchQueryChange = onSearchQueryChange,
-                    searchPlaceholder = "在歌单中搜索",
+                    searchQuery = searchQuery, onSearch = { pageSearch = true },
                     actions = {
                         // Tools (排序/刷新) live in the bottom tools pill; ⋮ keeps only this page's
                         // own item and disappears when the playlist can't be collected.

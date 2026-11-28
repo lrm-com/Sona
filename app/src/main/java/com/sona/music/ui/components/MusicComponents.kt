@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -40,7 +42,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -464,6 +468,11 @@ fun ExpandableText(
     }
 }
 
+/**
+ * m3e-canvas list item: its own rounded block (R_FULL 28dp × the app's shape scale),
+ * a 72dp minimum row height, and a 40dp tonal circle around the leading icon
+ * (secondaryContainer / onSecondaryContainer).
+ */
 @Composable
 fun SettingRow(
     title: String,
@@ -472,16 +481,24 @@ fun SettingRow(
     trailing: @Composable () -> Unit = {},
     onClick: (() -> Unit)? = null,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        leading()
-        Column(Modifier.weight(1f)) {
+    val shape = RoundedCornerShape(SonaUi.listItemRadius)
+    val rowColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val rowModifier = Modifier
+        .fillMaxWidth()
+        .heightIn(min = 72.dp)
+    val rowContent: @Composable RowScope.() -> Unit = {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.secondaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            CompositionLocalProvider(
+                LocalContentColor provides MaterialTheme.colorScheme.onSecondaryContainer,
+            ) { leading() }
+        }
+        Column(Modifier.weight(1f).padding(start = 4.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             if (subtitle != null) {
                 Text(
@@ -493,5 +510,31 @@ fun SettingRow(
             }
         }
         trailing()
+    }
+    val innerRow: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            content = rowContent,
+        )
+    }
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            shape = shape,
+            color = rowColor,
+            modifier = rowModifier,
+            content = innerRow,
+        )
+    } else {
+        Surface(
+            shape = shape,
+            color = rowColor,
+            modifier = rowModifier,
+            content = innerRow,
+        )
     }
 }

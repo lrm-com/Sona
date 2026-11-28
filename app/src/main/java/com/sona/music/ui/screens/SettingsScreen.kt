@@ -19,12 +19,14 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
@@ -77,6 +79,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.sona.music.data.SeedTheme
+import com.sona.music.data.ShapeScale
 import com.sona.music.data.FloatingLyricsColor
 import com.sona.music.data.AudioEffectMode
 import com.sona.music.data.AudioQuality
@@ -84,6 +87,7 @@ import com.sona.music.data.SonaSettings
 import com.sona.music.data.ThemeColorSource
 import com.sona.music.data.ThemeMode
 import com.sona.music.ui.theme.SonaUi
+import com.sona.music.ui.theme.m3ColorScheme
 import com.sona.music.ui.components.SectionHeader
 import com.sona.music.ui.components.SettingRow
 
@@ -178,6 +182,27 @@ fun SettingsScreen(
                         )
                     },
                 )
+                SettingsCardDivider()
+                SettingRow(
+                    title = "圆角程度",
+                    subtitle = "方形、圆角或全圆 · 作用于卡片、控件与弹层",
+                    leading = { Icon(Icons.Rounded.Category, contentDescription = null) },
+                    trailing = {},
+                )
+                SingleChoiceSegmentedButtonRow(
+                    modifier = Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 4.dp),
+                ) {
+                    ShapeScale.entries.forEachIndexed { index, scale ->
+                        SegmentedButton(
+                            modifier = Modifier.weight(1f),
+                            selected = settings.shapeScale == scale,
+                            onClick = { onUpdate { it.copy(shapeScale = scale) } },
+                            shape = SegmentedButtonDefaults.itemShape(index, ShapeScale.entries.size),
+                            icon = {},
+                            label = { Text(scale.label, maxLines = 1) },
+                        )
+                    }
+                }
                 SettingsCardDivider()
                 SettingRow(
                     title = "主题色",
@@ -498,18 +523,18 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
-    Surface(
+    // m3e list style: every SettingRow is its own rounded block on the page canvas, so the
+    // wrapper only spaces the blocks (the old card + divider chrome is gone).
+    Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        shape = SonaUi.cardShape,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-    ) {
-        Column(content = content)
-    }
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        content = content,
+    )
 }
 
 @Composable
 private fun SettingsCardDivider() {
-    HorizontalDivider(modifier = Modifier.padding(start = 56.dp, end = 16.dp))
+    // No-op: rows separate themselves as blocks (kept so existing call sites stay valid).
 }
 
 @Composable
@@ -527,53 +552,44 @@ private fun SeedThemeSheet(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
         )
-        SeedTheme.entries.chunked(4).forEach { row ->
+        // m3e-canvas style rows: two-tone swatch (seed color ∩ its primary role), the
+        // English preset name, and a radio — one 72dp-ish row per baseline scheme.
+        SeedTheme.entries.forEach { seed ->
+            val isSelected = selected == seed
+            val roleTint = Color(m3ColorScheme(Color(seed.argb), dark = false).primary)
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(
+                        if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                        else Color.Transparent,
+                    )
+                    .clickable { onSelect(seed) }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                row.forEach { seed ->
-                    val isSelected = selected == seed
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { onSelect(seed) }
-                            .padding(vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(CircleShape)
-                                .background(Color(seed.argb))
-                                .border(
-                                    width = if (isSelected) 3.dp else 0.dp,
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                    shape = CircleShape,
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (isSelected) {
-                                Icon(
-                                    Icons.Rounded.Check,
-                                    contentDescription = "已选",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            }
-                        }
-                        Text(
-                            seed.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                    }
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color(seed.argb)),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxHeight()
+                            .width(20.dp)
+                            .background(roleTint),
+                    )
                 }
-                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                Text(
+                    seed.label,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f).padding(start = 16.dp),
+                )
+                RadioButton(selected = isSelected, onClick = { onSelect(seed) })
             }
         }
         Row(

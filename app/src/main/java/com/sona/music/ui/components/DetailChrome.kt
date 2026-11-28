@@ -64,9 +64,8 @@ fun rememberDetailCollapse(listState: LazyListState, headerHeight: Dp = 440.dp):
     }.value
 }
 
-/** One compact top bar. Search swaps the whole bar for a docked M3 SearchBar rather than
- * stuffing an inline text field into the title slot (which is neither centered nor shaped
- * like a Material 3 search control). */
+/** One compact top bar. The search action hands off to the page's full-page search mode
+ * ([DetailSearchPage]) instead of docking a text field inside the bar. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun DetailTopBar(
@@ -77,62 +76,22 @@ fun DetailTopBar(
     headerHeight: Dp = 440.dp,
     collapseProgress: Float? = null,
     searchQuery: String? = null,
-    onSearchQueryChange: ((String) -> Unit)? = null,
-    searchPlaceholder: String = "在当前页面搜索",
+    onSearch: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     if (LocalSongSelection.current?.state?.active == true) {
-        // Paint the status bar solid while selecting, exactly like the searching branch below
-        // (the selection bar itself only insets its content).
+        // Paint the status bar solid while selecting (the selection bar insets its own content).
         Box(modifier.background(MaterialTheme.colorScheme.background)) { SongSelectionToolbar() }
         return
     }
-    var searching by rememberSaveable { mutableStateOf(false) }
-    val keyboard = LocalSoftwareKeyboardController.current
-    val focus = LocalFocusManager.current
-    val requester = remember { FocusRequester() }
-    fun closeSearch() { searching = false; focus.clearFocus(); keyboard?.hide() }
-    BackHandler(searching) { closeSearch() }
-    LaunchedEffect(searching) { if (searching) requester.requestFocus() }
     val progress = (collapseProgress ?: rememberDetailCollapse(listState, headerHeight)).coerceIn(0f, 1f)
-    val inRatio = if (searching) 1f else ((progress - 0.25f) / 0.45f).coerceIn(0f, 1f)
-    val bgRatio = if (searching) 1f else ((progress - 0.38f) / 0.32f).coerceIn(0f, 1f)
+    val inRatio = ((progress - 0.25f) / 0.45f).coerceIn(0f, 1f)
+    val bgRatio = ((progress - 0.38f) / 0.32f).coerceIn(0f, 1f)
     val background = MaterialTheme.colorScheme.background
     val contentColor = lerp(Color.White, MaterialTheme.colorScheme.onSurface, maxOf((progress * 2f).coerceIn(0f, 1f), bgRatio))
     val smallOffset = with(LocalDensity.current) { 6.dp.toPx() }
     Box(modifier.background(background.copy(alpha = bgRatio))) {
-        if (searching && onSearchQueryChange != null) {
-            // Docked Material 3 search bar (same SearchBar the global search page uses):
-            // rounded container, status-bar inset handled by SearchBar itself, page-owned
-            // leading close + trailing clear actions.
-            SearchBar(
-                inputField = {
-                    SearchBarDefaults.InputField(
-                        query = searchQuery.orEmpty(),
-                        onQueryChange = onSearchQueryChange,
-                        onSearch = { keyboard?.hide(); focus.clearFocus() },
-                        expanded = false,
-                        onExpandedChange = {},
-                        placeholder = { Text(searchPlaceholder, maxLines = 1) },
-                        leadingIcon = {
-                            IconButton(onClick = { closeSearch() }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "收起页内搜索", tint = contentColor)
-                            }
-                        },
-                        trailingIcon = {
-                            if (!searchQuery.isNullOrEmpty()) IconButton(onClick = { onSearchQueryChange?.invoke("") }) {
-                                Icon(Icons.Rounded.Clear, contentDescription = "清除页内搜索", tint = contentColor)
-                            }
-                        },
-                        modifier = Modifier.focusRequester(requester).testTag("detail-search-input"),
-                    )
-                },
-                expanded = false,
-                onExpandedChange = {},
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                content = {},
-            )
-        } else TopAppBar(
+        TopAppBar(
             modifier = Modifier.statusBarsPadding().testTag("detail-top-bar"),
             expandedHeight = 56.dp,
             windowInsets = WindowInsets(0, 0, 0, 0),
@@ -146,7 +105,7 @@ fun DetailTopBar(
                 }
             },
             actions = {
-                if (onSearchQueryChange != null) IconButton(onClick = { searching = true }, modifier = Modifier.semantics {
+                if (onSearch != null) IconButton(onClick = onSearch, modifier = Modifier.semantics {
                     stateDescription = if (searchQuery.isNullOrBlank()) "未筛选" else "已筛选：$searchQuery"
                 }) {
                     BadgedBox(badge = { if (!searchQuery.isNullOrBlank()) Badge() }) {
@@ -158,6 +117,70 @@ fun DetailTopBar(
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent,
                 titleContentColor = contentColor, navigationIconContentColor = contentColor, actionIconContentColor = contentColor),
         )
+    }
+}
+
+/**
+ * Full-page in-detail search (方案A): the page swaps its immersive layout for a Material 3
+ * SearchBar, a result-count row, and the same list filtered live underneath. The query
+ * itself lives on the overlay page (`page.filter`), so closing search keeps the filter and
+ * the original list keeps its scroll position (both screens reuse the same LazyListState).
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun DetailSearchPage(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholder: String,
+    summary: String,
+    onExit: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { requester.requestFocus() }
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding(),
+    ) {
+        SearchBar(
+            inputField = {
+                SearchBarDefaults.InputField(
+                    query = query,
+                    onQueryChange = onQueryChange,
+                    onSearch = { keyboard?.hide(); focus.clearFocus() },
+                    expanded = false,
+                    onExpandedChange = {},
+                    placeholder = { Text(placeholder, maxLines = 1) },
+                    leadingIcon = {
+                        IconButton(onClick = onExit) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "收起页内搜索")
+                        }
+                    },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) IconButton(onClick = { onQueryChange("") }) {
+                            Icon(Icons.Rounded.Clear, contentDescription = "清除页内搜索")
+                        }
+                    },
+                    modifier = Modifier.focusRequester(requester).testTag("detail-search-input"),
+                )
+            },
+            expanded = false,
+            onExpandedChange = {},
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            content = {},
+        )
+        Text(
+            summary,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+        )
+        Box(Modifier.weight(1f).fillMaxWidth(), content = { content() })
     }
 }
 

@@ -2,6 +2,7 @@ package com.sona.music.ui.screens
 
 import com.sona.music.ui.state.LocalSongSelection
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -78,6 +79,9 @@ fun SongCollectionScreen(
     val albumGridState = rememberLazyListState()
     val albumRowsState = rememberLazyListState()
     val sharedHeader = rememberSharedHeaderState()
+    // Full-page in-detail search (方案A): query lives on page.filter, this only flips the shell.
+    var pageSearch by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = pageSearch) { pageSearch = false }
     val showAlbums = isArtist && tab == CollectionTab.ALBUMS
     val activeList = when {
         !showAlbums -> songsState
@@ -146,7 +150,15 @@ fun SongCollectionScreen(
                 )
             }
         }
-        if (isArtist) {
+        if (pageSearch) {
+            DetailSearchPage(
+                query = searchQuery,
+                onQueryChange = onSearchQueryChange,
+                placeholder = if (showAlbums) "在专辑中搜索" else "在歌曲中搜索",
+                summary = if (showAlbums) "找到 ${albums.size} 张专辑" else "找到 ${songs.size} 首歌曲",
+                onExit = { pageSearch = false },
+            ) { rows() }
+        } else if (isArtist) {
             SharedDetailHeaderLayout(
                 state = sharedHeader,
                 header = { height, progress ->
@@ -168,8 +180,7 @@ fun SongCollectionScreen(
                 },
                 topBar = { progress ->
                     DetailTopBar(activeList, title, onBack, collapseProgress = progress,
-                        searchQuery = searchQuery, onSearchQueryChange = onSearchQueryChange,
-                        searchPlaceholder = if (showAlbums) "在专辑中搜索" else "在歌曲中搜索")
+                        searchQuery = searchQuery, onSearch = { pageSearch = true })
                 },
                 content = rows,
             )
@@ -189,8 +200,7 @@ fun SongCollectionScreen(
                 chrome = {},
                 topBar = { progress ->
                     DetailTopBar(songsState, title, onBack, collapseProgress = progress,
-                        searchQuery = searchQuery, onSearchQueryChange = onSearchQueryChange,
-                        searchPlaceholder = "在专辑中搜索")
+                        searchQuery = searchQuery, onSearch = { pageSearch = true })
                 },
             ) {
                 DetailListView(

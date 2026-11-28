@@ -64,6 +64,8 @@ fun SonaTheme(settings: SonaSettings, coverSeedColor: Int? = null, artworkSystem
         window.statusBarColor = Color.Transparent.toArgb()
         window.navigationBarColor = Color.Transparent.toArgb()
     }
+    // 圆角程度: push the shape scale into the shared SonaUi tokens before content composes.
+    SideEffect { SonaUi.setShapeScale(settings.shapeScale.factor) }
     MaterialExpressiveTheme(colorScheme = animateColorScheme(colors), typography = SonaTypography) {
         CompositionLocalProvider(
             LocalContentColor provides MaterialTheme.colorScheme.onBackground,
@@ -166,34 +168,41 @@ internal fun coverSurfaceScheme(palette: ColorScheme, seed: Int, dark: Boolean, 
 
 internal fun globalSurfaceScheme(palette: ColorScheme, dark: Boolean, amoled: Boolean): ColorScheme {
     val oled = dark && amoled
+    // M3 baseline neutral family (ColorLightTokens/ColorDarkTokens): the canvas ladder is
+    // rebuilt from the seed hue at near-neutral chroma, while onSurfaceVariant/outline/
+    // outlineVariant come from a separate neutral-variant family (chroma <= 16) so borders
+    // read as "neutral-variant" rather than flat gray.
     val source = Hct.fromInt(palette.surface.toArgb())
     val surfaces = TonalPalette.fromHueAndChroma(source.hue, if (oled) 0.0 else source.chroma.coerceAtMost(3.0))
+    val variantSource = Hct.fromInt(palette.surfaceVariant.toArgb())
+    val variant = TonalPalette.fromHueAndChroma(variantSource.hue, if (oled) 0.0 else variantSource.chroma.coerceAtMost(16.0))
     fun tone(value: Int) = Color(surfaces.tone(value))
-    fun container(color: Color): Color {
-        if (oled) return tone(18)
-        val hct = Hct.fromInt(color.toArgb())
-        return Color(Hct.from(hct.hue, hct.chroma.coerceAtMost(8.0), if (dark) 24.0 else 90.0).toInt())
-    }
-    val canvas = if (oled) Color.Black else tone(if (dark) 14 else 96)
+    fun variantTone(value: Int) = Color(variant.tone(value))
+    // Accent containers keep their authored chroma — M3 tonal buttons, chips and avatars
+    // are meant to be tinted. Only the AMOLED pure-black canvas flattens them; cover and
+    // Monet palettes pass through untouched (this is why "other MD3 apps show tinted
+    // containers and Sona didn't" — the old chroma<=8 crush hit every path).
+    fun container(color: Color): Color = if (oled) tone(18) else color
+    val canvas = if (oled) Color.Black else tone(if (dark) 6 else 98)
     return palette.copy(
         background = canvas,
         surface = canvas,
-        onBackground = tone(if (dark) 94 else 10),
-        onSurface = tone(if (dark) 94 else 10),
-        onSurfaceVariant = tone(if (dark) 80 else 32),
-        surfaceDim = if (oled) Color.Black else tone(if (dark) 12 else 88),
-        surfaceBright = tone(if (oled) 22 else if (dark) 28 else 98),
-        surfaceContainerLowest = if (oled) Color.Black else tone(if (dark) 10 else 99),
-        surfaceContainerLow = tone(if (oled) 6 else if (dark) 17 else 97),
-        surfaceContainer = tone(if (oled) 10 else if (dark) 20 else 94),
-        surfaceContainerHigh = tone(if (oled) 14 else if (dark) 23 else 92),
-        surfaceContainerHighest = tone(if (oled) 18 else if (dark) 26 else 90),
-        surfaceVariant = tone(if (oled) 18 else if (dark) 26 else 90),
+        onBackground = tone(if (dark) 90 else 10),
+        onSurface = tone(if (dark) 90 else 10),
+        onSurfaceVariant = variantTone(if (dark) 80 else 30),
+        surfaceDim = if (oled) Color.Black else tone(if (dark) 6 else 87),
+        surfaceBright = tone(if (oled) 22 else if (dark) 24 else 98),
+        surfaceContainerLowest = if (oled) Color.Black else tone(if (dark) 4 else 100),
+        surfaceContainerLow = tone(if (oled) 6 else if (dark) 10 else 96),
+        surfaceContainer = tone(if (oled) 10 else if (dark) 12 else 94),
+        surfaceContainerHigh = tone(if (oled) 14 else if (dark) 17 else 92),
+        surfaceContainerHighest = tone(if (oled) 18 else if (dark) 22 else 90),
+        surfaceVariant = if (oled) tone(18) else variantTone(if (dark) 30 else 90),
         primaryContainer = container(palette.primaryContainer),
         secondaryContainer = container(palette.secondaryContainer),
         tertiaryContainer = container(palette.tertiaryContainer),
-        outline = tone(if (dark) 60 else 50),
-        outlineVariant = tone(if (oled) 28 else if (dark) 36 else 78),
+        outline = variantTone(if (dark) 60 else 50),
+        outlineVariant = if (oled) tone(28) else variantTone(if (dark) 30 else 80),
         // Elevation already has explicit tonal roles. Tint with the canvas itself:
         // M3 replaces surfaceTint.alpha, so Color.Transparent would become a BLACK
         // overlay and make light elevated surfaces unexpectedly muddy.
@@ -212,8 +221,10 @@ internal fun globalSurfaceScheme(palette: ColorScheme, dark: Boolean, amoled: Bo
  *   `MaterialDynamicColors` — so expressive components follow a user seed/cover color
  *   instead of silently keeping the default-blue token values.
  * - **Tonal roles** — [globalSurfaceScheme]/[coverSurfaceScheme] rebuild all large
- *   surfaces from a low-chroma neutral family (chroma capped at 3/8/16) so cards, sheets
- *   and lists read as one layer family no matter how saturated the seed is.
+ *   surfaces from a low-chroma neutral family (neutral capped at chroma 3, the outline
+ *   family at 16) so cards, sheets and lists read as one layer family no matter how
+ *   saturated the seed is. Accent containers keep their authored chroma: a tonal button
+ *   or chip is supposed to be tinted (AMOLED's black canvas is the one exception).
  * - **Plain white/black** — anything drawn directly on artwork (immersive cover headers,
  *   the top bar's white→onSurface lerp, player artwork themes, the reading palette)
  *   prioritises contrast against imagery over theme tinting.
@@ -225,7 +236,7 @@ internal fun m3ColorScheme(seed: Color, dark: Boolean): ColorScheme {
     val hct = Hct.fromInt(seed.toArgb())
     // An achromatic/missing cover must not invent a saturated blue (or the user's manual color).
     val neutralSeed = hct.chroma < 5.0
-    val primary = TonalPalette.fromHueAndChroma(hct.hue, if (neutralSeed) hct.chroma else hct.chroma.coerceIn(40.0, 72.0))
+    val primary = TonalPalette.fromHueAndChroma(hct.hue, if (neutralSeed) hct.chroma else hct.chroma.coerceIn(40.0, 60.0))
     val secondary = TonalPalette.fromHueAndChroma(hct.hue, if (neutralSeed) hct.chroma else 20.0)
     val tertiary = TonalPalette.fromHueAndChroma(hct.hue + 60.0, if (neutralSeed) hct.chroma else 28.0)
     val neutral = TonalPalette.fromHueAndChroma(hct.hue, if (neutralSeed) hct.chroma else 10.0)

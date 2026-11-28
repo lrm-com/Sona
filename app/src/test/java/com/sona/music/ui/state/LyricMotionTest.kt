@@ -80,4 +80,19 @@ class LyricMotionTest {
         assertTrue(lyricSweepFeather(3f, 2.99f, 2f) < .01f)
     }
 
+    @Test fun intervalSpringPolicyMapsGapsOntoAmlLStiffnessBandWithConstantRatio() {
+        // Short gaps snap (220), long gaps glide (170), and the band is clamped.
+        val fast = intervalSpringPolicy(100L)
+        val slow = intervalSpringPolicy(800L)
+        val mid = intervalSpringPolicy(450L)
+        assertEquals(220f, fast.first, 0.01f)
+        assertEquals(170f, slow.first, 0.01f)
+        assertEquals(170f, intervalSpringPolicy(0L).first, 0.01f)
+        assertEquals(220f, intervalSpringPolicy(5_000L).first, 0.01f)
+        assertTrue("midpoint between the band ends", mid.first in 170f..220f)
+        assertTrue(mid.first < fast.first && mid.first > slow.first)
+        // damping = sqrt(k) * 2.2 ⇒ Compose dampingRatio is 1.1 everywhere.
+        listOf(fast, slow, mid).forEach { (_, ratio) -> assertEquals(1.1f, ratio, 0.001f) }
+    }
+
 }
