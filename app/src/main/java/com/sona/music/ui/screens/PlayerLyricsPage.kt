@@ -176,27 +176,35 @@ internal fun LyricsPage(
                     val delta = visible.offset - target
                     val carry = glideVelocity
                     glideVelocity = 0f
-                    val spec = when {
-                        settings.lyricStaggeredScroll && naturalAdvance -> {
-                            val gap = lyrics.getOrNull(activeIndex + 1)?.timeMs
-                                ?.minus(lyrics[activeIndex].timeMs) ?: 800L
-                            val (stiffness, ratio) = intervalSpringPolicy(gap)
-                            spring(dampingRatio = ratio, stiffness = stiffness)
-                        }
-                        settings.lyricStaggeredScroll -> spring(dampingRatio = 1.1f, stiffness = 200f)
-                        else -> spring(dampingRatio = 0.95f, stiffness = 180f)
+                    // Resolve the spring BEFORE animate() so its type argument is pinned by
+                    // the expected animationSpec type (an intermediate `when` of bare
+                    // spring() calls leaves T uninferred). Natural advances take AMLL's
+                    // interval policy; other moves keep the batch-3 specs.
+                    val (stiffness, ratio) = if (settings.lyricStaggeredScroll && naturalAdvance) {
+                        val gap = lyrics.getOrNull(activeIndex + 1)?.timeMs
+                            ?.minus(lyrics[activeIndex].timeMs) ?: 800L
+                        intervalSpringPolicy(gap)
+                    } else if (settings.lyricStaggeredScroll) {
+                        200f to 1.1f
+                    } else {
+                        180f to 0.95f
                     }
                     var applied = 0f
-                    animate(
-                        initialValue = 0f,
-                        targetValue = delta,
-                        initialVelocity = carry,
-                        animationSpec = spec,
-                    ) { value, velocity ->
-                        glideVelocity = velocity
-                        val step = value - applied
-                        applied = value
-                        if (step != 0f) listState.scrollBy(step)
+                    // One scroll mutation for the whole glide (the same shape animateScrollBy
+                    // uses internally): scrollBy is a ScrollScope member, so it resolves inside
+                    // `scroll { }` — LazyListState has no plain scrollBy.
+                    listState.scroll {
+                        animate(
+                            initialValue = 0f,
+                            targetValue = delta,
+                            initialVelocity = carry,
+                            animationSpec = spring(dampingRatio = ratio, stiffness = stiffness),
+                        ) { value, velocity ->
+                            glideVelocity = velocity
+                            val step = value - applied
+                            applied = value
+                            if (step != 0f) scrollBy(step)
+                        }
                     }
                     glideVelocity = 0f
                 }

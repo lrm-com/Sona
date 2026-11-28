@@ -49,7 +49,8 @@ internal fun lyricStaggerDelayMs(index: Int, activeIndex: Int): Long =
 internal fun intervalSpringPolicy(gapMs: Long): Pair<Float, Float> {
     val gap = gapMs.coerceIn(100L, 800L)
     val t = (gap - 100L) / 700f
-    val stiffness = 170f + kotlin.math.pow(1f - t, 0.2f) * 50f
+    // java.lang.Math: the kotlin.math.pow reference failed to resolve in this toolchain.
+    val stiffness = 170f + Math.pow(1.0 - t.toDouble(), 0.2).toFloat() * 50f
     return stiffness to 1.1f
 }
 

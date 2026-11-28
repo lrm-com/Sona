@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DarkMode
@@ -556,7 +557,7 @@ private fun SeedThemeSheet(
         // English preset name, and a radio — one 72dp-ish row per baseline scheme.
         SeedTheme.entries.forEach { seed ->
             val isSelected = selected == seed
-            val roleTint = Color(m3ColorScheme(Color(seed.argb), dark = false).primary)
+            val roleTint = m3ColorScheme(Color(seed.argb), dark = false).primary
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
