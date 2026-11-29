@@ -5,10 +5,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.input.pointer.awaitFirstDown
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import kotlin.math.abs
@@ -34,7 +36,11 @@ internal fun PlayerSheetOverlay(
         Modifier.fillMaxSize().pointerInput(Unit) {
             awaitPointerEventScope {
                 while (true) {
-                    val down = awaitFirstDown(requireUnconsumed = false)
+                    // Final pass: children (scrollables, pagers) already consumed what they
+                    // wanted, so positionChange() below is exactly what is left for us.
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
+                    val velocityTracker = VelocityTracker()
+                    velocityTracker.addPosition(down.uptimeMillis, down.position)
                     var dragging = false
                     var ended = false
                     var accumX = 0f
@@ -43,11 +49,12 @@ internal fun PlayerSheetOverlay(
                     var endVelocity = 0f
                     try {
                         while (!up) {
-                            val event = awaitPointerEvent()
+                            val event = awaitPointerEvent(PointerEventPass.Final)
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            velocityTracker.addPosition(change.uptimeMillis, change.position)
                             if (change.changedToUpIgnoreConsumed()) {
                                 up = true
-                                endVelocity = change.velocity.y
+                                endVelocity = velocityTracker.calculateVelocity().y
                             }
                             val delta = change.positionChange()
                             accumX += delta.x

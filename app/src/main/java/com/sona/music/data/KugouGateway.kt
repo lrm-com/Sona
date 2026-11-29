@@ -1361,7 +1361,7 @@ class KugouDirectClient(
         val now = System.currentTimeMillis() / 1000L
         val data = JSONArray().apply { fileIds.forEach { id -> put(JSONObject().put("fileid", id)) } }
         val response = request(
-            baseUrl = "https://gateway.kugou.com", path = "/v4/delete_songs",
+            baseUrl = "https://gateway.kugou.com", path = "/v4/delete_songs", customParams = emptyMap(),
             signType = SignType.ANDROID, method = "POST", sessionSnapshot = session, clienttime = now,
             headers = mapOf("x-router" to "cloudlist.service.kugou.com"),
             body = JSONObject()
