@@ -149,7 +149,7 @@ fun SongCollectionScreen(
                             }
                         } else {
                             SongListItems(songs, { onPlaySong(songs[it]) }, onMoreSong,
-                                showAlbumColumn = false, showDuration = false, highlightIndex = highlight, showAlbumSubtitle = false, cardStyle = true)
+                                showAlbumColumn = false, showDuration = false, highlightIndex = highlight, showAlbumSubtitle = false)
                         }
                     },
                 )
@@ -200,7 +200,7 @@ fun SongCollectionScreen(
                                 }
                                 SongListItems(songs, { onPlaySong(songs[it]) }, onMoreSong,
                                     showAlbumColumn = false, showDuration = false,
-                                    highlightIndex = highlight, showAlbumSubtitle = false, cardStyle = true)
+                                    highlightIndex = highlight, showAlbumSubtitle = false)
                             }
                             if (matchedAlbums.isNotEmpty()) {
                                 item(key = "search-albums-header") {
@@ -260,7 +260,7 @@ fun SongCollectionScreen(
                     songs, isLoading, isLoadingMore, hasMore, error,
                     content = { highlight ->
                         SongListItems(songs, { onPlaySong(songs[it]) }, onMoreSong,
-                            showAlbumColumn = false, showDuration = false, highlightIndex = highlight, cardStyle = true)
+                            showAlbumColumn = false, showDuration = false, highlightIndex = highlight)
                     },
                     listState = songsState, currentSongId = currentSongId, onRetry = onRetry,
                     showColumnHeader = false, showAlbumColumn = false, showDuration = false,

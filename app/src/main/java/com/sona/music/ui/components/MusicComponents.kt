@@ -303,6 +303,10 @@ fun SongRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            // image-8 列表样式：每行一个圆角容器、行间留缝（靠在一起、但分开）。
+            .padding(horizontal = 12.dp, vertical = 2.dp)
+            .clip(SonaUi.cardShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .nameActions(
                 listOfNotNull(song.title, song.artist, song.album.takeIf { subtitleAlbum })
                     .filter { it.isNotBlank() }.joinToString("\n"),
@@ -311,7 +315,7 @@ fun SongRow(
                 longClickLabel = "歌曲属性",
             )
             .semantics { if (selectionAction != null) customActions = listOf(selectionAction) }
-            .padding(horizontal = 16.dp, vertical = if (auxio) 10.dp else 7.dp),
+            .padding(horizontal = 12.dp, vertical = if (auxio) 10.dp else 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (selecting) Checkbox(checked = selection?.contains(song) == true, onCheckedChange = { selection?.toggle(song) })
@@ -509,11 +513,16 @@ fun SettingRow(
     )
     val rowModifier = Modifier
         .fillMaxWidth()
+        // image-8 列表样式：每行一个圆角容器、行间留缝（与 SongRow 同款）；
+        // padding 在最外层，按压缩放只作用于容器本身，行缝不跟着抖。
+        .padding(horizontal = 12.dp, vertical = 2.dp)
         .heightIn(min = 72.dp)
         .graphicsLayer {
             scaleX = pressScale
             scaleY = pressScale
         }
+        .clip(SonaUi.cardShape)
+        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
         .then(
             if (onClick != null) {
                 Modifier.clickable(

@@ -53,8 +53,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Android
-import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Circle
+import androidx.compose.material.icons.rounded.CropSquare
+import androidx.compose.material.icons.rounded.RoundedCorner
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.MusicNote
@@ -72,14 +74,12 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -159,9 +159,16 @@ fun SettingsScreen(
         item { SectionHeader("外观") }
         item {
             SettingsCard {
+                // m3e image-9: 显示模式 + 圆角程度 merge into one row — two groups of
+                // icon buttons on the right keep both pickers one tap away.
+                val themeLabel = when (settings.themeMode) {
+                    ThemeMode.SYSTEM -> "系统"
+                    ThemeMode.LIGHT -> "浅色"
+                    ThemeMode.DARK -> "深色"
+                }
                 SettingRow(
-                    title = "显示模式",
-                    subtitle = "跟随系统、浅色或深色",
+                    title = "显示模式与圆角",
+                    subtitle = "$themeLabel · ${settings.shapeScale.label}",
                     leading = {
                         Icon(
                             when (settings.themeMode) {
@@ -172,30 +179,74 @@ fun SettingsScreen(
                             contentDescription = null,
                         )
                     },
-                    trailing = {},
-                ) {
-                    SingleChoiceSegmentedButtonRow(
-                        modifier = Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 12.dp),
-                    ) {
-                        ThemeMode.entries.forEachIndexed { index, mode ->
-                            SegmentedButton(
-                                modifier = Modifier.weight(1f),
-                                selected = settings.themeMode == mode,
-                                onClick = { onUpdate { it.copy(themeMode = mode) } },
-                                shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size),
-                                icon = {},
-                                label = {
-                                    Text(when (mode) {
-                                        ThemeMode.SYSTEM -> "系统"
-                                        ThemeMode.LIGHT -> "浅色"
-                                        ThemeMode.DARK -> "深色"
-                                    }, maxLines = 1)
-                                },
-                            )
+                    trailing = {
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                ThemeMode.entries.forEach { mode ->
+                                    val selected = settings.themeMode == mode
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (selected) MaterialTheme.colorScheme.primaryContainer
+                                                else Color.Transparent,
+                                            )
+                                            .clickable { onUpdate { it.copy(themeMode = mode) } },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            when (mode) {
+                                                ThemeMode.SYSTEM -> Icons.Rounded.Android
+                                                ThemeMode.LIGHT -> Icons.Rounded.LightMode
+                                                ThemeMode.DARK -> Icons.Rounded.DarkMode
+                                            },
+                                            contentDescription = when (mode) {
+                                                ThemeMode.SYSTEM -> "系统"
+                                                ThemeMode.LIGHT -> "浅色"
+                                                ThemeMode.DARK -> "深色"
+                                            },
+                                            tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                ShapeScale.entries.forEach { scale ->
+                                    val selected = settings.shapeScale == scale
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (selected) MaterialTheme.colorScheme.primaryContainer
+                                                else Color.Transparent,
+                                            )
+                                            .clickable { onUpdate { it.copy(shapeScale = scale) } },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            when (scale) {
+                                                ShapeScale.SQUARE -> Icons.Rounded.CropSquare
+                                                ShapeScale.ROUND -> Icons.Rounded.RoundedCorner
+                                                ShapeScale.FULL -> Icons.Rounded.Circle
+                                            },
+                                            contentDescription = scale.label,
+                                            tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                            }
                         }
-                    }
-                }
-                SettingsCardDivider()
+                    },
+                )
                 SettingRow(
                     title = "AMOLED 纯黑背景",
                     subtitle = "仅深色模式生效 · 不影响详情页与完整播放页",
@@ -207,57 +258,67 @@ fun SettingsScreen(
                         )
                     },
                 )
-                SettingsCardDivider()
-                SettingRow(
-                    title = "圆角程度",
-                    subtitle = "方形、圆角或全圆 · 作用于卡片、控件与弹层",
-                    leading = { Icon(Icons.Rounded.Category, contentDescription = null) },
-                    trailing = {},
-                ) {
-                    SingleChoiceSegmentedButtonRow(
-                        modifier = Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 12.dp),
-                    ) {
-                        ShapeScale.entries.forEachIndexed { index, scale ->
-                            SegmentedButton(
-                                modifier = Modifier.weight(1f),
-                                selected = settings.shapeScale == scale,
-                                onClick = { onUpdate { it.copy(shapeScale = scale) } },
-                                shape = SegmentedButtonDefaults.itemShape(index, ShapeScale.entries.size),
-                                icon = {},
-                                label = { Text(scale.label, maxLines = 1) },
-                            )
-                        }
-                    }
-                }
-                SettingsCardDivider()
+                var showColorMenu by remember { mutableStateOf(false) }
                 SettingRow(
                     title = "主题色",
                     subtitle = when (activeColorSource) {
-                        ThemeColorSource.MONET -> "莫奈取色 · 读取系统壁纸"
-                        ThemeColorSource.MANUAL -> "手动选择配色"
-                        ThemeColorSource.COVER -> "跟随当前播放的专辑封面"
+                        ThemeColorSource.MONET -> "跟随系统"
+                        ThemeColorSource.MANUAL -> "手动 · ${settings.seedTheme.zh}"
+                        ThemeColorSource.COVER -> "跟随封面"
                     },
                     leading = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
-                    trailing = {},
-                ) {
-                    SingleChoiceSegmentedButtonRow(
-                        modifier = Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 12.dp),
-                    ) {
-                        colorSources.forEachIndexed { index, source ->
-                            SegmentedButton(
-                                modifier = Modifier.weight(1f),
-                                selected = activeColorSource == source,
-                                onClick = { onUpdate { it.copy(themeColorSource = source) } },
-                                shape = SegmentedButtonDefaults.itemShape(index, colorSources.size),
-                                icon = {},
-                                label = { Text(source.label) },
-                            )
+                    trailing = {
+                        Box {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    Modifier
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary),
+                                )
+                                Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+                            }
+                            DropdownMenu(
+                                expanded = showColorMenu,
+                                onDismissRequest = { showColorMenu = false },
+                            ) {
+                                listOf(
+                                    ThemeColorSource.MANUAL,
+                                    ThemeColorSource.COVER,
+                                    ThemeColorSource.MONET,
+                                ).filter { it in colorSources }.forEach { source ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                when (source) {
+                                                    ThemeColorSource.MANUAL -> "手动"
+                                                    ThemeColorSource.COVER -> "跟随封面"
+                                                    ThemeColorSource.MONET -> "跟随系统"
+                                                },
+                                            )
+                                        },
+                                        onClick = {
+                                            onUpdate { it.copy(themeColorSource = source) }
+                                            showColorMenu = false
+                                        },
+                                        trailingIcon = if (activeColorSource == source) {
+                                            { Icon(Icons.Rounded.Check, contentDescription = null) }
+                                        } else {
+                                            null
+                                        },
+                                    )
+                                }
+                            }
                         }
-                    }
-                }
-                // m3e origin: the 色彩方案 row grows from where the 主题色 segment was
-                // tapped (expand from the top edge), and the picker pops out anchored
-                // below this exact row instead of a centered dialog window.
+                    },
+                    onClick = { showColorMenu = true },
+                )
+                // m3e origin: the 色彩方案 row grows in below the 主题色 row (expand from
+                // the top edge), and the seed picker pops out anchored below this
+                // exact row instead of a centered dialog window.
                 AnimatedVisibility(
                     visible = activeColorSource == ThemeColorSource.MANUAL,
                     enter = expandVertically(
@@ -270,7 +331,6 @@ fun SettingsScreen(
                     ) + fadeOut(tween(120)),
                 ) {
                     Column(Modifier.fillMaxWidth()) {
-                        SettingsCardDivider()
                         Box(
                             Modifier.fillMaxWidth().onGloballyPositioned { coords ->
                                 seedAnchorWidth = coords.size.width
@@ -318,16 +378,19 @@ fun SettingsScreen(
                                     label = "seedPopupAlpha",
                                 )
                                 val density = LocalDensity.current
-                                // Row bounds arrive one layout pass after the popup's first
-                                // frame — never force width(0) before the anchor is known.
-                                val anchorWidth = if (seedAnchorWidth > 0) {
-                                    Modifier.width(with(density) { seedAnchorWidth.toDp() })
+                                // The anchor Box now spans the full list width (the card shell
+                                // is gone); inset the popup by the row gutter so it lines up
+                                // with the 色彩方案 row container. Row bounds arrive one layout
+                                // pass after the popup's first frame — never force width(0).
+                                val gutterPx = with(density) { 12.dp.roundToPx() }
+                                val anchorWidth = if (seedAnchorWidth > gutterPx * 2) {
+                                    Modifier.width(with(density) { (seedAnchorWidth - gutterPx * 2).toDp() })
                                 } else {
                                     Modifier
                                 }
                                 Popup(
                                     onDismissRequest = { showSeedSheet = false },
-                                    offset = IntOffset(0, seedAnchorHeight),
+                                    offset = IntOffset(gutterPx, seedAnchorHeight),
                                     properties = PopupProperties(
                                         focusable = true,
                                         dismissOnBackPress = true,
@@ -375,7 +438,6 @@ fun SettingsScreen(
                     trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
                     onClick = { showQualitySheet = true },
                 )
-                SettingsCardDivider()
                 SettingRow(
                     title = "音效",
                     subtitle = settings.audioEffect.label,
@@ -383,7 +445,6 @@ fun SettingsScreen(
                     trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
                     onClick = { showEffectSheet = true },
                 )
-                SettingsCardDivider()
                 SettingRow(
                     title = "播放页保持亮屏",
                     subtitle = "仅完整播放页在前台时生效，暂停时也保持亮屏",
@@ -395,7 +456,6 @@ fun SettingsScreen(
                         )
                     },
                 )
-                SettingsCardDivider()
                 SettingRow(
                     title = "波浪进度条",
                     subtitle = "播放时流动，暂停时平滑收拢",
@@ -407,7 +467,6 @@ fun SettingsScreen(
                         )
                     },
                 )
-                SettingsCardDivider()
                 SettingRow(
                     title = "沉浸式播放器",
                     subtitle = "封面与歌词优先，仅保留核心播放控制",
@@ -419,7 +478,6 @@ fun SettingsScreen(
                         )
                     },
                 )
-                SettingsCardDivider()
                 SettingRow(
                     title = "缓存管理",
                     subtitle = "上限 ${settings.cacheLimitMb} MB",
@@ -427,7 +485,6 @@ fun SettingsScreen(
                     trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
                     onClick = onOpenCache,
                 )
-                SettingsCardDivider()
                 SettingRow(
                     title = "每日概念会员",
                     subtitle = "登录后每天尝试领取一次",
@@ -455,7 +512,6 @@ fun SettingsScreen(
                         )
                     },
                 )
-                SettingsCardDivider()
                 SettingRow(
                     title = "蓝牙歌词",
                     subtitle = "通过媒体信息发送当前歌词；车机显示效果因设备而异",
@@ -467,7 +523,6 @@ fun SettingsScreen(
                         )
                     },
                 )
-                SettingsCardDivider()
                 SettingRow(
                     title = "桌面歌词",
                     subtitle = if (settings.floatingLyricsEnabled) "轻触歌词打开控制栏；右侧 × 或播放通知可关闭" else "显示在其他应用上层，需要授予悬浮窗权限",
@@ -489,77 +544,78 @@ fun SettingsScreen(
                             },
                         )
                     },
-                )
-                if (settings.floatingLyricsEnabled) {
-                    Column(Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text("字号", style = MaterialTheme.typography.bodyMedium)
-                            Text("${settings.floatingLyricsFontSize} sp", style = MaterialTheme.typography.labelLarge)
-                        }
-                        Slider(
-                            value = settings.floatingLyricsFontSize.toFloat(),
-                            onValueChange = { value ->
-                                val size = value.toInt().coerceIn(14, 32)
-                                onUpdate { it.copy(floatingLyricsFontSize = size) }
-                            },
-                            valueRange = 14f..32f,
-                            steps = 17,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Text("文字颜色", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
-                        Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            FloatingLyricsColor.themeOptions.forEach { color ->
-                                Column(
-                                    modifier = Modifier.clickable { onUpdate { it.copy(floatingLyricsColor = color) } }
-                                        .padding(vertical = 4.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    Box(
-                                        Modifier.size(34.dp).clip(CircleShape).background(Color(color.argb))
-                                            .border(
-                                                if (settings.floatingLyricsColor == color) 3.dp else 1.dp,
-                                                if (settings.floatingLyricsColor == color) MaterialTheme.colorScheme.primary
-                                                else MaterialTheme.colorScheme.outlineVariant,
-                                                CircleShape,
-                                            ),
-                                        contentAlignment = Alignment.Center,
+                ) {
+                    if (settings.floatingLyricsEnabled) {
+                        Column(Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text("字号", style = MaterialTheme.typography.bodyMedium)
+                                Text("${settings.floatingLyricsFontSize} sp", style = MaterialTheme.typography.labelLarge)
+                            }
+                            Slider(
+                                value = settings.floatingLyricsFontSize.toFloat(),
+                                onValueChange = { value ->
+                                    val size = value.toInt().coerceIn(14, 32)
+                                    onUpdate { it.copy(floatingLyricsFontSize = size) }
+                                },
+                                valueRange = 14f..32f,
+                                steps = 17,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Text("文字颜色", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                FloatingLyricsColor.themeOptions.forEach { color ->
+                                    Column(
+                                        modifier = Modifier.clickable { onUpdate { it.copy(floatingLyricsColor = color) } }
+                                            .padding(vertical = 4.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
                                     ) {
-                                        if (settings.floatingLyricsColor == color) Icon(
-                                            androidx.compose.material.icons.Icons.Rounded.Check,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(16.dp),
-                                        )
+                                        Box(
+                                            Modifier.size(34.dp).clip(CircleShape).background(Color(color.argb))
+                                                .border(
+                                                    if (settings.floatingLyricsColor == color) 3.dp else 1.dp,
+                                                    if (settings.floatingLyricsColor == color) MaterialTheme.colorScheme.primary
+                                                    else MaterialTheme.colorScheme.outlineVariant,
+                                                    CircleShape,
+                                                ),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            if (settings.floatingLyricsColor == color) Icon(
+                                                androidx.compose.material.icons.Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                        Text(color.label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                     }
-                                    Text(color.label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                 }
                             }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text("居中对齐", style = MaterialTheme.typography.bodyMedium)
-                            Switch(
-                                checked = settings.floatingLyricsCentered,
-                                onCheckedChange = { centered -> onUpdate { it.copy(floatingLyricsCentered = centered) } },
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text("居中对齐", style = MaterialTheme.typography.bodyMedium)
+                                Switch(
+                                    checked = settings.floatingLyricsCentered,
+                                    onCheckedChange = { centered -> onUpdate { it.copy(floatingLyricsCentered = centered) } },
+                                )
+                            }
+                            Text(
+                                "轻触歌词打开控制栏；使用 × 关闭桌面歌词，也可通过播放通知关闭。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 2.dp),
                             )
                         }
-                        Text(
-                            "轻触歌词打开控制栏；使用 × 关闭桌面歌词，也可通过播放通知关闭。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
                     }
                 }
             }
@@ -609,24 +665,9 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
-    // Connected group (Google Play style): ONE rounded card holds the whole section —
-    // related settings read as a single unit. Rows share the card fill (transparent in
-    // SettingRow) and are separated by hairline dividers, never by canvas gaps.
-    Surface(
-        shape = RoundedCornerShape(SonaUi.listItemRadius),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-    ) {
-        Column(content = content)
-    }
-}
-
-@Composable
-private fun SettingsCardDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 16.dp),
-        color = MaterialTheme.colorScheme.outlineVariant,
-    )
+    // image-8: each SettingRow carries its own rounded container + gap; the shared
+    // card shell and hairline dividers are gone.
+    Column(content = content)
 }
 
 @Composable

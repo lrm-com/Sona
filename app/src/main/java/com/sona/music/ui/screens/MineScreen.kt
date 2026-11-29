@@ -4,7 +4,6 @@ import com.sona.music.ui.components.nameActions
 import com.sona.music.ui.components.AccountProfileCard
 import com.sona.music.ui.theme.SonaUi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -209,7 +208,11 @@ fun MineScreen(
         }
         if (loggedIn) item {
             Row(
-                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenHistory).padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)
+                    .clip(SonaUi.cardShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .nameActions("播放历史") { onOpenHistory() }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -272,9 +275,6 @@ fun MineScreen(
             items(specialPlaylists.size) { index ->
                 PlaylistRow(specialPlaylists[index], onOpenPlaylist)
             }
-            if (specialPlaylists.isNotEmpty() && regularCreatedPlaylists.isNotEmpty()) item {
-                HorizontalDivider(Modifier.padding(start = 87.dp, end = 16.dp, top = 4.dp, bottom = 4.dp))
-            }
             items(regularCreatedPlaylists.size) { index ->
                 PlaylistRow(regularCreatedPlaylists[index], onOpenPlaylist)
             }
@@ -304,8 +304,12 @@ private fun EmptyPlaylistTab(message: String) {
 @Composable
 private fun PlaylistRow(playlist: Playlist, onOpenPlaylist: (Playlist) -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().nameActions(playlist.title) { onOpenPlaylist(playlist) }
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 2.dp)
+            .clip(SonaUi.cardShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .nameActions(playlist.title) { onOpenPlaylist(playlist) }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PlaylistArtwork(playlist, Modifier.size(58.dp))

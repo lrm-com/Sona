@@ -272,13 +272,11 @@ fun LazyListScope.SongListItems(
     showDuration: Boolean = true,
     highlightIndex: Int = -1,
     showAlbumSubtitle: Boolean = true,
-    cardStyle: Boolean = false,
     // 详情类列表统一 Auxio 平铺行（首页直接调用 SongRow，不受此默认影响）。
     auxio: Boolean = true,
 ) {
     items(songs.size, key = { "song-$it" }) { index ->
-        Box(if (cardStyle && !auxio) Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp)
-            .clip(SonaUi.cardShape).background(MaterialTheme.colorScheme.surfaceContainerHigh) else Modifier) {
+        // 圆角行容器在 SongRow 内部（image-8 样式），这里只叠定位高亮描边。
         HighlightSongRow(highlighted = index == highlightIndex) {
             SongRow(
                 song = songs[index],
@@ -290,7 +288,6 @@ fun LazyListScope.SongListItems(
                 onClick = { onClick(index) },
                 onMore = { onMore(songs[index]) },
             )
-        }
         }
     }
 }
@@ -311,10 +308,12 @@ private fun HighlightSongRow(
         content()
         if (alpha > 0.01f) {
             Canvas(Modifier.matchParentSize()) {
-                val inset = 1.dp.toPx()
-                val radius = (SonaUi.cardRadius.toPx() - inset).coerceAtLeast(0f)
-                val topLeft = Offset(inset, inset)
-                val boxSize = Size(size.width - inset * 2, size.height - inset * 2)
+                // 描边贴着 SongRow 的圆角行容器（外层 12/2dp 留白 + 1dp 内缩）。
+                val insetX = 13.dp.toPx()
+                val insetY = 3.dp.toPx()
+                val radius = (SonaUi.cardRadius.toPx() - 1.dp.toPx()).coerceAtLeast(0f)
+                val topLeft = Offset(insetX, insetY)
+                val boxSize = Size(size.width - insetX * 2, size.height - insetY * 2)
                 drawRoundRect(
                     color = accent.copy(alpha = 0.16f * alpha),
                     topLeft = topLeft,
@@ -417,7 +416,11 @@ private fun SongRowSkeleton() {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 7.dp),
+            // 与 SongRow 同款 image-8 圆角行容器，骨架和真实行不跳位。
+            .padding(horizontal = 12.dp, vertical = 2.dp)
+            .clip(SonaUi.cardShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Spacer(Modifier.width(SongRowColumns.IndexWidth).padding(end = 14.dp).size(18.dp))
