@@ -160,7 +160,7 @@ fun HomeScreen(
         }
         items(songs.take(4).size) { index ->
             val song = songs[index]
-            SongRow(song, onClick = { onPlaySong(song) }, onMore = { onMoreSong(song) })
+            SongRow(song, onClick = { onPlaySong(song) }, onMore = { onMoreSong(song) }, auxio = true)
         }
         item { SectionHeader("精选歌单") }
         item {
@@ -180,7 +180,7 @@ fun HomeScreen(
         if (trending.isNotEmpty()) item { SectionHeader("更多推荐") }
         items(trending.size) { index ->
             val song = trending[index]
-            SongRow(song, onClick = { onPlaySong(song) }, onMore = { onMoreSong(song) })
+            SongRow(song, onClick = { onPlaySong(song) }, onMore = { onMoreSong(song) }, auxio = true)
         }
             }
         }

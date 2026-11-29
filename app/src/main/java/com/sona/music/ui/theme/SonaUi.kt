@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 /** Shared Material 3 Expressive layout, shape and motion tokens. */
 internal object SonaUi {
@@ -18,7 +19,7 @@ internal object SonaUi {
     /**
      * 圆角程度 (ShapeScale) multiplier applied to every shared radius — m3e `scaleR`
      * semantics: square x0.35, round x1, full x1.6. Written by [SonaTheme]'s SideEffect;
-     * [artworkShape] deliberately stays fixed at its own percent rule.
+     * [artworkShape] reads it too so cover corners track the same dial.
      */
     var shapeScaleFactor: Float by mutableStateOf(1f)
         private set
@@ -33,7 +34,10 @@ internal object SonaUi {
     val sheetShape: RoundedCornerShape get() = RoundedCornerShape(28.dp * shapeScaleFactor)
     val expressiveShape: RoundedCornerShape get() = RoundedCornerShape(32.dp * shapeScaleFactor)
     val listItemRadius: Dp get() = 28.dp * shapeScaleFactor
-    val artworkShape = RoundedCornerShape(percent = 12)
+
+    /** 封面圆角随圆角程度缩放：12% 基准 × shapeScaleFactor（方4% ~ 圆19%）。 */
+    val artworkShape: RoundedCornerShape
+        get() = RoundedCornerShape(percent = (12 * shapeScaleFactor).roundToInt())
 
     const val motionShortMillis = 160
     const val motionStandardMillis = 240

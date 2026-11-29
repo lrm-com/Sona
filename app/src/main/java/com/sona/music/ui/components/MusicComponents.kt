@@ -74,7 +74,8 @@ import com.sona.music.model.Playlist
 import com.sona.music.model.PlaylistKind
 import com.sona.music.model.Song
 
-internal val AlbumArtworkShape = SonaUi.artworkShape
+// getter（非一次性 val）：封面圆角要跟着圆角程度 dial 走，缓存会留旧值。
+internal val AlbumArtworkShape: RoundedCornerShape get() = SonaUi.artworkShape
 
 @Composable
 fun AlbumArtwork(
