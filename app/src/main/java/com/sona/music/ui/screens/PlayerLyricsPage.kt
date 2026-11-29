@@ -365,7 +365,7 @@ internal fun LyricsPage(
                                 if (lineCentered) 0.5f else 0f,
                                 0.5f,
                             )
-                        },
+                        }
                         .graphicsLayer {
                             val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
                             val height = listState.layoutInfo.viewportSize.height.toFloat().coerceAtLeast(1f)
