@@ -19,8 +19,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -34,7 +32,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -87,15 +84,17 @@ fun PlaylistDetailScreen(
     collectionBusy: Boolean = false,
     collectionKnown: Boolean = true,
     onCollection: () -> Unit = {},
-    deletable: Boolean = false,
-    onDeletePlaylist: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     val sharedHeader = rememberSharedHeaderState()
-    var confirmDelete by rememberSaveable { mutableStateOf(false) }
     // Full-page in-detail search (方案A): query lives on page.filter, this only flips the shell.
     var pageSearch by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = pageSearch) { pageSearch = false }
+    // Leaving search must clear the filter too: the query lives upstream on page.filter,
+    // so flipping only the shell kept the main list filtered after exit.
+    BackHandler(enabled = pageSearch) {
+        pageSearch = false
+        onSearchQueryChange("")
+    }
     val collectionLabel = when {
         collectionBusy -> "正在同步收藏…"
         !collectionKnown -> "检查收藏状态"
@@ -123,7 +122,10 @@ fun PlaylistDetailScreen(
                     songs.isEmpty() -> "没有匹配的歌曲"
                     else -> "找到 ${songs.size} 首歌曲"
                 },
-                onExit = { pageSearch = false },
+                onExit = {
+                    pageSearch = false
+                    onSearchQueryChange("")
+                },
             ) {
                 if (!typed) SearchPromptHint("搜索本歌单歌曲")
                 else DetailListView(
@@ -165,19 +167,14 @@ fun PlaylistDetailScreen(
                 DetailTopBar(listState, playlist.title, onBack, collapseProgress = progress,
                     searchQuery = searchQuery, onSearch = { pageSearch = true },
                     actions = {
-                        // 收藏歌单是本页主操作：进顶栏（忙碌态禁用），不再挤在标题区，
-                        // 也不再在 ⋮ 里重复一份。自建歌单另给删除入口。
+                        // 收藏歌单是本页主操作：保留在顶栏（忙碌态禁用）。删除已移入
+                        // 右下角页面工具 FAB，顶栏其余按钮只留返回/搜索。
                         if (collectionVisible) {
                             IconButton(onClick = onCollection, enabled = !collectionBusy) {
                                 Icon(
                                     if (collected) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                                     contentDescription = collectionLabel,
                                 )
-                            }
-                        }
-                        if (deletable) {
-                            IconButton(onClick = { confirmDelete = true }) {
-                                Icon(Icons.Rounded.Delete, contentDescription = "删除歌单")
                             }
                         }
                     })
@@ -197,20 +194,6 @@ fun PlaylistDetailScreen(
         }
     }
 
-    if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("删除歌单？") },
-            text = { Text("将删除“${playlist.title}”，其中的歌曲会一并从你的歌单移除，此操作不可恢复。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    onDeletePlaylist()
-                }) { Text("删除") }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } },
-        )
-    }
 }
 
 @Composable

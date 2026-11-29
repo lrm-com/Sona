@@ -11,11 +11,9 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -83,7 +81,12 @@ fun SongCollectionScreen(
     val sharedHeader = rememberSharedHeaderState()
     // Full-page in-detail search (方案A): query lives on page.filter, this only flips the shell.
     var pageSearch by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = pageSearch) { pageSearch = false }
+    // Same as PlaylistDetailScreen: exiting search must clear page.filter or the
+    // main list stays filtered behind the closed search shell.
+    BackHandler(enabled = pageSearch) {
+        pageSearch = false
+        onSearchQueryChange("")
+    }
     val showAlbums = isArtist && tab == CollectionTab.ALBUMS
     val activeList = when {
         !showAlbums -> songsState
@@ -167,7 +170,10 @@ fun SongCollectionScreen(
                     else -> "找到 ${songs.size} 首歌曲" +
                         (if (isArtist) " · ${matchedAlbums.size} 张专辑" else "")
                 },
-                onExit = { pageSearch = false },
+                onExit = {
+                    pageSearch = false
+                    onSearchQueryChange("")
+                },
             ) {
                 when {
                     !typed -> SearchPromptHint(if (isArtist) "歌曲与专辑都会被搜索" else "搜索本页歌曲")
@@ -227,16 +233,7 @@ fun SongCollectionScreen(
                 },
                 topBar = { progress ->
                     DetailTopBar(activeList, title, onBack, collapseProgress = progress,
-                        searchQuery = searchQuery, onSearch = { pageSearch = true },
-                        actions = {
-                            // 显示模式跟其它页面操作一样收进顶栏（默认平铺信息行）。
-                            if (showAlbums) {
-                                IconButton(onClick = { onAlbumViewChange(if (albumView == AlbumView.GRID) AlbumView.LIST else AlbumView.GRID) }) {
-                                    Icon(if (albumView == AlbumView.GRID) Icons.Rounded.ViewList else Icons.Rounded.GridView,
-                                        contentDescription = if (albumView == AlbumView.GRID) "切换为专辑列表" else "切换为专辑网格")
-                                }
-                            }
-                        })
+                        searchQuery = searchQuery, onSearch = { pageSearch = true })
                 },
                 content = rows,
             )

@@ -41,8 +41,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -289,6 +293,8 @@ fun SonaApp(
     var addPlaylistPendingId by remember { mutableStateOf<String?>(null) }
     var showAuthExpiredDialog by rememberSaveable { mutableStateOf(false) }
     var showPlaylistImportDialog by rememberSaveable { mutableStateOf(false) }
+    // 删除歌单的确认目标：FAB 在 SaveableStateProvider 内设置，弹窗在外层渲染。
+    var playlistDeleteTarget by remember { mutableStateOf<Playlist?>(null) }
     var propertiesSong by remember { mutableStateOf<Song?>(null) }
     var artistChoiceSong by remember { mutableStateOf<Song?>(null) }
     var lyrics by remember { mutableStateOf(emptyList<LyricLine>()) }
@@ -1279,9 +1285,6 @@ fun SonaApp(
                         collectionBusy = collectionPending != null,
                         collectionKnown = (collectionsKnown && (targetPage.playlistDetails.snapshot.data != null || playlist.accountUserId > 0)) || !loggedIn,
                         onCollection = { requestPlaylistCollection(playlist) },
-                        deletable = playlist.kind == PlaylistKind.CREATED && playlist.accountUserId > 0 &&
-                            playlist.accountUserId == sessionRepository.session()?.userId,
-                        onDeletePlaylist = { deleteOwnPlaylist(playlist) },
                     )
                 }
             }
@@ -1449,6 +1452,12 @@ fun SonaApp(
             // Raise the tools FAB above the mini player: Scaffold draws the bottom bar over
             // page content, so a plain 16dp inset would leave the FAB behind the mini.
             val toolsFabBottom = with(density) { bottomBarHeightPx.intValue.toDp() } + 16.dp
+            // 删除（自建歌单）与专辑视图切换都收在 FAB；顶栏只留 返回/搜索（歌单页另留收藏星）。
+            val deletableSelected = targetOverlay == OverlayScreen.PLAYLIST && selectedPlaylist?.let {
+                it.kind == PlaylistKind.CREATED && it.accountUserId > 0 &&
+                    it.accountUserId == sessionRepository.session()?.userId
+            } == true
+            val albumViewToggle = targetOverlay == OverlayScreen.ARTIST && collectionTab == CollectionTab.ALBUMS
             PageToolsFab(
                 Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = toolsFabBottom),
                 onSort = when (targetOverlay) {
@@ -1476,8 +1485,28 @@ fun SonaApp(
                     OverlayScreen.MINE -> if (loggedIn) retryOfflinePage else null
                     else -> null
                 },
-                extraLabel = if (targetOverlay == OverlayScreen.MINE && loggedIn) "导入歌单链接" else null,
-                onExtra = if (targetOverlay == OverlayScreen.MINE && loggedIn) ({ showPlaylistImportDialog = true }) else null,
+                extraLabel = when {
+                    targetOverlay == OverlayScreen.MINE && loggedIn -> "导入歌单链接"
+                    deletableSelected -> "删除歌单"
+                    albumViewToggle ->
+                        if (collectionAlbumView == AlbumView.GRID) "切换为专辑列表" else "切换为专辑网格"
+                    else -> null
+                },
+                extraIcon = when {
+                    deletableSelected -> Icons.Rounded.Delete
+                    albumViewToggle ->
+                        if (collectionAlbumView == AlbumView.GRID) Icons.Rounded.ViewList else Icons.Rounded.GridView
+                    else -> Icons.Rounded.PlaylistAdd
+                },
+                onExtra = when {
+                    targetOverlay == OverlayScreen.MINE && loggedIn -> ({ showPlaylistImportDialog = true })
+                    deletableSelected -> ({ playlistDeleteTarget = selectedPlaylist })
+                    albumViewToggle -> ({
+                        targetPage.albumView =
+                            if (collectionAlbumView == AlbumView.GRID) AlbumView.LIST else AlbumView.GRID
+                    })
+                    else -> null
+                },
             )
         }
         } // Song selection belongs to this page instance.
@@ -1630,8 +1659,22 @@ fun SonaApp(
         }
 
         val hasModal = showQueue || actionTarget != null || propertiesSong != null || addPlaylistSongs != null ||
-            showAuthExpiredDialog || artistChoiceSong != null || showPlaylistSort || collectionToRemove != null || showPlaylistImportDialog
+            showAuthExpiredDialog || artistChoiceSong != null || showPlaylistSort || collectionToRemove != null ||
+            showPlaylistImportDialog || playlistDeleteTarget != null
         if (hasModal) PageModalTheme(currentSong.takeIf { showPlayerSheet }, page) {
+            playlistDeleteTarget?.let { target ->
+                AlertDialog(
+                    onDismissRequest = { playlistDeleteTarget = null },
+                    title = { Text("删除歌单？") },
+                    text = { Text("将删除“${target.title}”，其中的歌曲会一并从你的歌单移除，此操作不可恢复。") },
+                    confirmButton = { TextButton(onClick = {
+                        playlistDeleteTarget = null
+                        deleteOwnPlaylist(target)
+                    }) { Text("删除") } },
+                    dismissButton = { TextButton(onClick = { playlistDeleteTarget = null }) { Text("取消") } },
+                )
+            }
+
             collectionToRemove?.let { target ->
                 AlertDialog(
                     onDismissRequest = { collectionToRemove = null },

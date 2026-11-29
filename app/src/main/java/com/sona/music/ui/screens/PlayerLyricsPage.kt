@@ -335,13 +335,42 @@ internal fun LyricsPage(
                                 spring(dampingRatio = 1.1f, stiffness = 200f)
                             } else spring(stiffness = Spring.StiffnessMediumLow),
                         )
+                        // Two stacked layers: the OUTER one owns only the wave transform
+                        // (translation/scale) and is never promoted to an offscreen buffer,
+                        // so a held line is never clipped to where it originally laid out —
+                        // that bounds clip was the "sliced by its old position" artifact.
+                        // The INNER one owns alpha + blur; its content sits at the rest
+                        // position and fits those bounds exactly, so its forced clip is a no-op.
                         .graphicsLayer {
                             val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
                             val height = listState.layoutInfo.viewportSize.height.toFloat().coerceAtLeast(1f)
-                            // Hold translation: while the wave runs, keep this line at the
-                            // screen position it occupied before the column glide started;
-                            // progress 1 rejoins it to the column. Depth/blur read the
-                            // VISUAL offset so the correspondence follows what the eye sees.
+                            val hold = waveHolds[index]
+                            val liveOffset = item?.offset
+                            val translation = if (hold != null && liveOffset != null) {
+                                (hold - liveOffset) * (1f - waveAnim.value)
+                            } else 0f
+                            // Scale tracks the VISUAL offset (layout + hold) so it stays in
+                            // sync with the blur/alpha layer below during the wave.
+                            val visualOffset = (liveOffset ?: 0) + translation
+                            val distance = item?.let {
+                                kotlin.math.abs(visualOffset + it.size / 2f - height * 0.5f) / (height * 0.5f)
+                            } ?: 1f
+                            val depth = lyricDepth(distance, false, !state.followPlayback,
+                                settings.lyricFade, settings.lyricDistant, settings.lyricBlur && motion)
+                            val depthScale = depth.scale + (1f - depth.scale) * focusAmount
+                            scaleX = if (motion) depthScale else 1f
+                            scaleY = if (motion) depthScale else 1f
+                            translationY = translation
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(
+                                if (lineCentered) 0.5f else 0f,
+                                0.5f,
+                            )
+                        },
+                        .graphicsLayer {
+                            val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+                            val height = listState.layoutInfo.viewportSize.height.toFloat().coerceAtLeast(1f)
+                            // Depth/blur read the VISUAL offset (layout + hold translation)
+                            // so the correspondence follows what the eye sees.
                             val hold = waveHolds[index]
                             val liveOffset = item?.offset
                             val translation = if (hold != null && liveOffset != null) {
@@ -355,15 +384,7 @@ internal fun LyricsPage(
                                 settings.lyricFade, settings.lyricDistant, settings.lyricBlur && motion)
                             val inactiveAlpha = if (state.followPlayback) minOf(depth.alpha, 0.48f) else depth.alpha
                             alpha = inactiveAlpha + (1f - inactiveAlpha) * focusAmount
-                            val depthScale = depth.scale + (1f - depth.scale) * focusAmount
-                            scaleX = if (motion) depthScale else 1f
-                            scaleY = if (motion) depthScale else 1f
-                            translationY = translation
                             renderEffect = blurEffects[if (active) 0 else (depth.blurStep * (1f - focusAmount)).roundToInt()]
-                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(
-                                if (lineCentered) 0.5f else 0f,
-                                0.5f,
-                            )
                         },
                     horizontalAlignment = lineAlignment,
                 ) {
@@ -381,7 +402,9 @@ internal fun LyricsPage(
                         )
                     }
                     Column(
-                        Modifier.fillMaxWidth().clip(SonaUi.cardShape).background(tapBackground)
+                        // Rounded tap feedback WITHOUT clipping children: a hard clip here
+                        // sliced line bottoms (romaji) whenever the row height animated.
+                        Modifier.fillMaxWidth().background(tapBackground, SonaUi.cardShape)
                             .padding(horizontal = 10.dp, vertical = 2.dp),
                     ) {
                     Box(

@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.sona.music.ui.state.LocalSongSelection
 import com.sona.music.ui.theme.SonaUi
@@ -84,6 +85,7 @@ internal fun PageToolsFab(
     sortMenu: PageSortMenu? = null,
     onRefresh: (() -> Unit)? = null,
     extraLabel: String? = null,
+    extraIcon: ImageVector = Icons.Rounded.PlaylistAdd,
     onExtra: (() -> Unit)? = null,
 ) {
     val context = LocalSongSelection.current
@@ -146,7 +148,7 @@ internal fun PageToolsFab(
                         Icon(Icons.Rounded.Refresh, contentDescription = "刷新")
                     }
                     if (extraLabel != null && onExtra != null) IconButton(onClick = onExtra) {
-                        Icon(Icons.Rounded.PlaylistAdd, contentDescription = extraLabel)
+                        Icon(extraIcon, contentDescription = extraLabel)
                     }
                     if (context != null) IconButton(
                         onClick = { context.onAdd(context.available) },
