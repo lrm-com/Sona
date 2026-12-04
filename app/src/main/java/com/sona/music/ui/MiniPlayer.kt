@@ -8,6 +8,12 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -58,12 +64,26 @@ internal fun MiniPlayer(
     coverModifier: Modifier = Modifier,
 ) {
     var dragStarted by remember { mutableStateOf(false) }
+    // m3e 按压强调：整张迷你条在手指下轻微收缩、松手回弹。
+    val pressInteraction = remember { MutableInteractionSource() }
+    val pressed by pressInteraction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.98f else 1f,
+        animationSpec = spring(dampingRatio = 1.1f, stiffness = 600f),
+        label = "miniPressScale",
+    )
     Surface(
-        modifier = Modifier.navigationBarsPadding().padding(bottom = 4.dp).testTag("mini-player"),
+        modifier = Modifier.navigationBarsPadding().padding(bottom = 4.dp).testTag("mini-player")
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            },
         color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 3.dp,
     ) {
-        Column(modifier = Modifier.clickable(onClick = onOpen).draggable(
+        Column(modifier = Modifier
+            .clickable(interactionSource = pressInteraction, indication = LocalIndication.current, onClick = onOpen)
+            .draggable(
             state = rememberDraggableState { amount ->
                 if (!dragStarted && amount < 0f) { dragStarted = true; onBeginOpenDrag() }
                 if (dragStarted) onDragOpen(amount)

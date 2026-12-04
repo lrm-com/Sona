@@ -21,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -73,13 +72,6 @@ fun RecommendScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
-                    }
-                },
-                actions = {
-                    if (isLoggedIn) {
-                        IconButton(onClick = onRefresh, enabled = !isLoading) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "刷新")
-                        }
                     }
                 },
             )
@@ -173,6 +165,7 @@ fun RecommendScreen(
                     SongRow(
                         song = song,
                         showIndex = index + 1,
+                        auxio = true,
                         onClick = { onPlaySong(song) },
                         onMore = { onMoreSong(song) },
                     )

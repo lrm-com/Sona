@@ -7,6 +7,11 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -16,9 +21,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -40,7 +47,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,7 +74,8 @@ import com.sona.music.model.Playlist
 import com.sona.music.model.PlaylistKind
 import com.sona.music.model.Song
 
-internal val AlbumArtworkShape = SonaUi.artworkShape
+// getter（非一次性 val）：封面圆角要跟着圆角程度 dial 走，缓存会留旧值。
+internal val AlbumArtworkShape: RoundedCornerShape get() = SonaUi.artworkShape
 
 @Composable
 fun AlbumArtwork(
@@ -176,7 +186,15 @@ fun ImmersiveCoverHeader(
     val outRatio = (collapse * 2f).coerceIn(0f, 1f)
     Box(
         modifier.fillMaxWidth().height(headerHeight).clip(RectangleShape)
-            .background(background),
+            .background(background)
+            // Auxio-style whole-header fade: the cover, scrims and info row recede together
+            // while SharedDetailHeaderLayout pushes the list up underneath. Fading only the
+            // info column (previous behavior) left the artwork pinned behind the chrome.
+            .graphicsLayer {
+                alpha = 1f - outRatio
+                scaleX = 1f - 0.08f * outRatio
+                scaleY = 1f - 0.08f * outRatio
+            },
     ) {
         artwork.blurred?.let { bitmap ->
             Image(
@@ -224,12 +242,7 @@ fun ImmersiveCoverHeader(
         )))
         Column(
             modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter)
-                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
-                .graphicsLayer {
-                    alpha = 1f - outRatio
-                    scaleX = 1f - 0.08f * outRatio
-                    scaleY = 1f - 0.08f * outRatio
-                },
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             content = content,
@@ -274,6 +287,8 @@ fun SongRow(
     showAlbumColumn: Boolean = false,
     showDuration: Boolean = false,
     showAlbumSubtitle: Boolean = true,
+    // Auxio 同款：圆角方形封面 + 标题/歌手两行，无序号、无专辑/时长列（首页除外）。
+    auxio: Boolean = false,
 ) {
     val selection = LocalSongSelection.current?.state
     val selecting = selection?.active == true
@@ -284,22 +299,27 @@ fun SongRow(
             true
         }
     }
+    val subtitleAlbum = !auxio && (showAlbumColumn || showAlbumSubtitle)
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            // image-8 列表样式：每行一个圆角容器、行间留缝（靠在一起、但分开）。
+            .padding(horizontal = 12.dp, vertical = 2.dp)
+            .clip(SonaUi.cardShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .nameActions(
-                listOfNotNull(song.title, song.artist, song.album.takeIf { showAlbumColumn || showAlbumSubtitle })
+                listOfNotNull(song.title, song.artist, song.album.takeIf { subtitleAlbum })
                     .filter { it.isNotBlank() }.joinToString("\n"),
                 onClick = { if (selecting) selection?.toggle(song) else onClick() },
                 onLongClick = { showProperties = true },
                 longClickLabel = "歌曲属性",
             )
             .semantics { if (selectionAction != null) customActions = listOf(selectionAction) }
-            .padding(horizontal = 16.dp, vertical = 7.dp),
+            .padding(horizontal = 12.dp, vertical = if (auxio) 10.dp else 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (selecting) Checkbox(checked = selection?.contains(song) == true, onCheckedChange = { selection?.toggle(song) })
-        else if (showIndex != null) {
+        else if (showIndex != null && !auxio) {
             Text(
                 text = showIndex.toString().padStart(2, '0'),
                 style = MaterialTheme.typography.labelLarge,
@@ -307,7 +327,11 @@ fun SongRow(
                 modifier = Modifier.width(SongRowColumns.IndexWidth).padding(end = 10.dp),
             )
         }
-        AlbumArtwork(song.accent, Modifier.size(SongRowColumns.CoverSize), artworkUrl = song.artworkUrl)
+        AlbumArtwork(
+            song.accent,
+            Modifier.size(if (auxio) 48.dp else SongRowColumns.CoverSize),
+            artworkUrl = song.artworkUrl,
+        )
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(
                 song.title,
@@ -317,14 +341,18 @@ fun SongRow(
             )
             Spacer(Modifier.height(3.dp))
             Text(
-                if (showAlbumColumn || !showAlbumSubtitle || song.album.isBlank()) song.artist else "${song.artist} · ${song.album}",
+                when {
+                    auxio -> song.artist
+                    showAlbumColumn || !showAlbumSubtitle || song.album.isBlank() -> song.artist
+                    else -> "${song.artist} · ${song.album}"
+                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (showAlbumColumn) {
+        if (showAlbumColumn && !auxio) {
             Text(
                 song.album,
                 maxLines = 1,
@@ -334,7 +362,7 @@ fun SongRow(
                 modifier = Modifier.weight(0.6f).padding(end = 8.dp),
             )
         }
-        if (showDuration) {
+        if (showDuration && !auxio) {
             Text(
                 song.duration.ifBlank { "--:--" },
                 style = MaterialTheme.typography.bodyMedium,
@@ -461,6 +489,12 @@ fun ExpandableText(
     }
 }
 
+/**
+ * Connected-card list item: transparent on its section card (rows read as one unit
+ * divided by hairlines), a 72dp minimum row height, and a 40dp tonal circle around the
+ * leading icon. m3e press emphasis scales the row slightly under the finger and springs
+ * it back on release.
+ */
 @Composable
 fun SettingRow(
     title: String,
@@ -468,17 +502,51 @@ fun SettingRow(
     leading: @Composable () -> Unit,
     trailing: @Composable () -> Unit = {},
     onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit = {},
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        leading()
-        Column(Modifier.weight(1f)) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.97f else 1f,
+        animationSpec = spring(dampingRatio = 1.1f, stiffness = 600f),
+        label = "settingPressScale",
+    )
+    val rowModifier = Modifier
+        .fillMaxWidth()
+        // image-8 列表样式：每行一个圆角容器、行间留缝（与 SongRow 同款）；
+        // padding 在最外层，按压缩放只作用于容器本身，行缝不跟着抖。
+        .padding(horizontal = 12.dp, vertical = 2.dp)
+        .heightIn(min = 72.dp)
+        .graphicsLayer {
+            scaleX = pressScale
+            scaleY = pressScale
+        }
+        .clip(SonaUi.cardShape)
+        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        .then(
+            if (onClick != null) {
+                Modifier.clickable(
+                    interactionSource = interaction,
+                    indication = LocalIndication.current,
+                    onClick = onClick,
+                )
+            } else {
+                Modifier
+            },
+        )
+    val rowContent: @Composable RowScope.() -> Unit = {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            CompositionLocalProvider(
+                LocalContentColor provides MaterialTheme.colorScheme.onPrimaryContainer,
+            ) { leading() }
+        }
+        Column(Modifier.weight(1f).padding(start = 4.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             if (subtitle != null) {
                 Text(
@@ -490,5 +558,16 @@ fun SettingRow(
             }
         }
         trailing()
+    }
+    Column(rowModifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            content = rowContent,
+        )
+        content()
     }
 }

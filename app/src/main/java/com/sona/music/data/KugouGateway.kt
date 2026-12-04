@@ -1317,6 +1317,65 @@ class KugouDirectClient(
         check(result.optInt("status", 0) == 1) { "取消收藏未被服务端确认" }
     }
 
+    /**
+     * 删除自建歌单（EchoMusic `playlist_del.js` → POST `/v2/delete_list`，与取消收藏
+     * 完全同端点同加密，仅 body 校验换成自建口径 —— [CloudPlaylistProtocol.ownDeleteBody]）。
+     */
+    suspend fun deletePlaylist(playlist: com.sona.music.model.Playlist, expectedUserId: Long) = withContext(Dispatchers.IO) {
+        val session = requireCollectionSession(expectedUserId)
+        val plain = CloudPlaylistProtocol.ownDeleteBody(playlist, session.userId)
+        val nonce = CloudPlaylistProtocol.nonce()
+        val now = System.currentTimeMillis() / 1000L
+        val result = request(
+            baseUrl = "https://gateway.kugou.com", path = "/v2/delete_list",
+            customParams = mapOf("clienttime" to now.toString(), "key" to signParamsKey(now),
+                "last_area" to "gztx", "last_time" to now.toString(),
+                "p" to CloudPlaylistProtocol.portrait(nonce, session.userId, session.token, LITE_RSA_PUBLIC_KEY)),
+            signType = SignType.ANDROID, method = "POST",
+            body = CloudPlaylistProtocol.encrypt(plain.toString(), nonce),
+            headers = mapOf("x-router" to "cloudlist.service.kugou.com", "Content-Type" to "application/x-www-form-urlencoded"),
+            clienttime = now, sessionSnapshot = session,
+            responseDecoder = { CloudPlaylistProtocol.decrypt(it, nonce) },
+        )
+        check(result.optInt("status", 0) == 1) { "删除未被服务端确认，请稍后重试" }
+    }
+
+    /**
+     * 从歌单移除歌曲（KuGouMusicApi `playlist_tracks_del.js` → POST `/v4/delete_songs`，
+     * 即 EchoMusic `DELETE /playlist/tracks/del` 的服务端实现）：android 签名 + x-router，
+     * body 为 `{listid, userid, data:[{fileid}], type:0, token, list_ver:0}`，fileid = mixsongid。
+     *
+     * @return 是否被服务端接受；HTTP/签名/登录过期异常向上抛出。
+     */
+    suspend fun deletePlaylistTracks(
+        playlist: com.sona.music.model.Playlist,
+        songs: List<com.sona.music.model.Song>,
+        expectedUserId: Long,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val session = requireCollectionSession(expectedUserId)
+        require(canAddToPlaylist(playlist, session.userId)) { "只能操作当前账号可写的歌单" }
+        require(playlist.kind == com.sona.music.model.PlaylistKind.CREATED) { "只能从自建歌单移除歌曲" }
+        require(songs.isNotEmpty()) { "未选择歌曲" }
+        val fileIds = songs.map { it.mixSongId }.filter { it > 0 }
+        require(fileIds.size == songs.size) { "部分歌曲缺少文件 ID，请刷新歌单后重试" }
+        val now = System.currentTimeMillis() / 1000L
+        val data = JSONArray().apply { fileIds.forEach { id -> put(JSONObject().put("fileid", id)) } }
+        val response = request(
+            baseUrl = "https://gateway.kugou.com", path = "/v4/delete_songs", customParams = emptyMap(),
+            signType = SignType.ANDROID, method = "POST", sessionSnapshot = session, clienttime = now,
+            headers = mapOf("x-router" to "cloudlist.service.kugou.com"),
+            body = JSONObject()
+                .put("listid", playlist.listId)
+                .put("userid", session.userId)
+                .put("data", data)
+                .put("type", 0)
+                .put("token", session.token)
+                .put("list_ver", 0)
+                .toString(),
+        )
+        response.optInt("status", 0) == 1
+    }
+
     suspend fun playlistCollectionMetadata(playlist: com.sona.music.model.Playlist): com.sona.music.model.Playlist = withContext(Dispatchers.IO) {
         if (playlist.accountUserId > 0) return@withContext playlist
         val session = sessionRepository.session()
@@ -1502,6 +1561,81 @@ class KugouDirectClient(
     }
 
     private enum class SignType { WEB, ANDROID, NONE }
+
+    /** 排行榜列表（m.kugou.com/rank/list，兼容 KuGouMusicApi rank_list 的经典响应）。 */
+    suspend fun loadRankLists(): List<KugouRank> = withContext(Dispatchers.IO) {
+        val response = plainGet("http://m.kugou.com/rank/list", mapOf("json" to "true"))
+        val list = response.optJSONObject("rank")?.optJSONArray("list") ?: return@withContext emptyList()
+        (0 until list.length()).mapNotNull { index ->
+            val record = list.optJSONObject(index) ?: return@mapNotNull null
+            val rankId = firstLong(record, "rankid", "id").takeIf { it > 0 } ?: return@mapNotNull null
+            val name = firstString(record, "rankname", "name", "title").ifBlank { return@mapNotNull null }
+            KugouRank(
+                rankId = rankId,
+                name = name,
+                intro = firstString(record, "intro", "description")
+                    .replace(Regex("\\s+"), " ")
+                    .trim(),
+                updateFrequency = firstString(record, "update_frequency", "updateFrequency", "frequency"),
+                coverUrl = firstString(record, "imgurl", "banner7url", "bannerurl", "img")
+                    .takeIf(String::isNotBlank)
+                    ?.replace("{size}", "480"),
+            )
+        }
+    }
+
+    /** 榜内歌曲分页（m.kugou.com/rank/info，每页 30 条，total 驱动翻页）。 */
+    suspend fun loadRankSongPage(rankId: Long, page: Int, pageSize: Int = 30): SongPage =
+        withContext(Dispatchers.IO) {
+            val response = plainGet(
+                "http://m.kugou.com/rank/info/",
+                mapOf(
+                    "rankid" to rankId.toString(),
+                    "page" to page.toString(),
+                    "json" to "true",
+                ),
+            )
+            val songsRoot = response.optJSONObject("songs") ?: error("榜单响应缺少 songs")
+            val list = songsRoot.optJSONArray("list") ?: return@withContext SongPage(emptyList(), false)
+            val total = songsRoot.optLong("total", 0L)
+            val records = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+            val songs = records.mapNotNull(::mapRankSong)
+            val hasMore = if (total > 0) page * pageSize < total else records.size >= pageSize
+            SongPage(songs, hasMore)
+        }
+
+    /** m.kugou.com 是明文 HTTP，但 network_security_config 已为 kugou.com 域放行。 */
+    private fun plainGet(url: String, params: Map<String, String>): JSONObject {
+        val httpUrl = url.toHttpUrl().newBuilder()
+            .apply { params.forEach { (key, value) -> addQueryParameter(key, value) } }
+            .build()
+        val request = Request.Builder()
+            .url(httpUrl)
+            .header(
+                "User-Agent",
+                "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Mobile Safari/537.36",
+            )
+            .build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful || body.isBlank()) error("HTTP ${response.code}")
+            return JSONObject(body)
+        }
+    }
+
+    /**
+     * rank/info 的 duration 是秒，而 mapSong 的兜底分支（timelen/timelength/duration）
+     * 按毫秒除以 1000 —— 先把秒归一成 timelength(ms)，避免榜单曲目时长显示成 0:00。
+     */
+    private fun mapRankSong(record: JSONObject): com.sona.music.model.Song? {
+        val seconds = record.optLong("duration", 0L)
+        val normalized = if (seconds in 1..86_400 && !record.has("timelength") && !record.has("timelen")) {
+            JSONObject(record.toString()).put("timelength", seconds * 1000L)
+        } else {
+            record
+        }
+        return mapSong(normalized)
+    }
 
     private fun request(
         baseUrl: String,

@@ -13,13 +13,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -61,10 +59,6 @@ fun HistoryScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("歌曲", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                TextButton(onClick = onOpenSort) {
-                    Icon(Icons.Rounded.Sort, contentDescription = null)
-                    Text(sortLabel)
-                }
             }
         }
         if (isLoading) {
@@ -87,6 +81,7 @@ fun HistoryScreen(
             SongRow(
                 song = song,
                 showIndex = index + 1,
+                auxio = true,
                 onClick = { onPlaySong(song) },
                 onMore = { onMoreSong(song) },
             )

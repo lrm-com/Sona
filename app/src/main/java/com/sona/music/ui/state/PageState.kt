@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.sona.music.data.ArtistSongSort
 import com.sona.music.data.KugouArtistDetail
+import com.sona.music.data.KugouRank
 import com.sona.music.model.Playlist
 import com.sona.music.model.Song
 import com.sona.music.ui.screens.AlbumView
@@ -15,7 +16,7 @@ import com.sona.music.ui.screens.RecommendKind
 import com.sona.music.ui.screens.SearchCategory
 import java.util.concurrent.atomic.AtomicLong
 
-internal enum class OverlayScreen { NONE, MINE, SETTINGS, ABOUT, CACHE, LOGIN, PLAYLIST, SEARCH, ARTIST, ALBUM, HISTORY, RECOMMEND }
+internal enum class OverlayScreen { NONE, MINE, SETTINGS, ABOUT, CACHE, LOGIN, PLAYLIST, SEARCH, ARTIST, ALBUM, HISTORY, RECOMMEND, CHARTS, CHART }
 internal enum class PlaylistSort { ADDED_DATE, NAME, ARTIST, ALBUM, DURATION }
 internal enum class SortDirection { ASC, DESC }
 
@@ -25,9 +26,11 @@ internal class PageEntry(
     val playlist: Playlist? = null,
     val seedSong: Song? = null,
     val recommendKind: RecommendKind = RecommendKind.DAILY,
+    val rank: KugouRank? = null,
 ) {
     val id = nextId.incrementAndGet()
     val songs = RetainedLoad<List<Song>>()
+    val charts = RetainedLoad<List<KugouRank>>()
     val albums = RetainedLoad<List<Song>>()
     val artist = RetainedLoad<Song>()
     val artistDetail = RetainedLoad<KugouArtistDetail?>()
@@ -36,7 +39,8 @@ internal class PageEntry(
     val selection = SongSelectionState()
     var filter by mutableStateOf("")
     var collectionTab by mutableStateOf(CollectionTab.SONGS)
-    var albumView by mutableStateOf(AlbumView.GRID)
+    // 平铺信息行是默认形态（工具栏可随时切回封面网格）。
+    var albumView by mutableStateOf(AlbumView.LIST)
     var artistSort by mutableStateOf(ArtistSongSort.HOT)
     var playlistSort by mutableStateOf(PlaylistSort.ADDED_DATE)
     var sortDirection by mutableStateOf(SortDirection.DESC)
@@ -45,6 +49,7 @@ internal class PageEntry(
         if (artist.snapshot.data == null) artist.invalidate()
         if (artistDetail.snapshot.data == null) artistDetail.invalidate()
         if (playlistDetails.snapshot.data == null) playlistDetails.invalidate()
+        if (charts.snapshot.data == null) charts.invalidate()
         if (screen == OverlayScreen.ARTIST && collectionTab == CollectionTab.ALBUMS) albums.invalidate()
         else songs.invalidate()
     }
@@ -54,6 +59,7 @@ internal class PageEntry(
         albums.invalidate()
         artistDetail.invalidate()
         playlistDetails.invalidate()
+        charts.invalidate()
         if (artist.snapshot.data == null) artist.invalidate()
     }
 
@@ -63,6 +69,7 @@ internal class PageEntry(
         artist.cancelActive()
         artistDetail.cancelActive()
         playlistDetails.cancelActive()
+        charts.cancelActive()
         search.cancelRequests()
     }
 
@@ -73,6 +80,7 @@ internal class PageEntry(
         artist.invalidate(clear = true)
         artistDetail.invalidate(clear = true)
         playlistDetails.invalidate(clear = true)
+        charts.invalidate(clear = true)
         search.clear()
     }
 

@@ -51,9 +51,12 @@ fun SonaTheme(settings: SonaSettings, coverSeedColor: Int? = null, artworkSystem
         }
     }
     val colors = remember(palette, dark, settings.amoledBackground, settings.themeColorSource, coverSeedColor) {
-        if (settings.themeColorSource == ThemeColorSource.COVER && coverSeedColor != null)
-            coverSurfaceScheme(palette, coverSeedColor, dark, settings.amoledBackground)
-        else globalSurfaceScheme(palette, dark, settings.amoledBackground)
+        // 封面与莫奈/手动统一走同一条表面阶梯（封面只贡献种子色板：primary/容器等强调位），
+        // 不再用画布覆写；手动取色仍用 chroma 0 的纯中性背景，其余 ≤3。
+        globalSurfaceScheme(
+            palette, dark, settings.amoledBackground,
+            neutralCap = if (settings.themeColorSource == ThemeColorSource.MANUAL) 0.0 else 3.0,
+        )
     }
     SideEffect {
         val window = (view.context as? Activity)?.window ?: return@SideEffect
@@ -64,6 +67,8 @@ fun SonaTheme(settings: SonaSettings, coverSeedColor: Int? = null, artworkSystem
         window.statusBarColor = Color.Transparent.toArgb()
         window.navigationBarColor = Color.Transparent.toArgb()
     }
+    // 圆角程度: push the shape scale into the shared SonaUi tokens before content composes.
+    SideEffect { SonaUi.setShapeScale(settings.shapeScale.factor) }
     MaterialExpressiveTheme(colorScheme = animateColorScheme(colors), typography = SonaTypography) {
         CompositionLocalProvider(
             LocalContentColor provides MaterialTheme.colorScheme.onBackground,
@@ -107,6 +112,27 @@ internal fun animateColorScheme(target: ColorScheme, durationMillis: Int = 350):
         surfaceContainerHigh = color(target.surfaceContainerHigh),
         surfaceContainerHighest = color(target.surfaceContainerHighest),
         surfaceTint = color(target.surfaceTint),
+        // Roles that used to pop instantly on a theme switch: fixed families (expressive
+        // components), the error family and inverse surfaces (snackbars/tooltips).
+        primaryFixed = color(target.primaryFixed),
+        primaryFixedDim = color(target.primaryFixedDim),
+        onPrimaryFixed = color(target.onPrimaryFixed),
+        onPrimaryFixedVariant = color(target.onPrimaryFixedVariant),
+        secondaryFixed = color(target.secondaryFixed),
+        secondaryFixedDim = color(target.secondaryFixedDim),
+        onSecondaryFixed = color(target.onSecondaryFixed),
+        onSecondaryFixedVariant = color(target.onSecondaryFixedVariant),
+        tertiaryFixed = color(target.tertiaryFixed),
+        tertiaryFixedDim = color(target.tertiaryFixedDim),
+        onTertiaryFixed = color(target.onTertiaryFixed),
+        onTertiaryFixedVariant = color(target.onTertiaryFixedVariant),
+        error = color(target.error),
+        onError = color(target.onError),
+        errorContainer = color(target.errorContainer),
+        onErrorContainer = color(target.onErrorContainer),
+        inverseSurface = color(target.inverseSurface),
+        inverseOnSurface = color(target.inverseOnSurface),
+        inversePrimary = color(target.inversePrimary),
     )
 }
 
@@ -143,51 +169,89 @@ internal fun coverSurfaceScheme(palette: ColorScheme, seed: Int, dark: Boolean, 
     )
 }
 
-internal fun globalSurfaceScheme(palette: ColorScheme, dark: Boolean, amoled: Boolean): ColorScheme {
+internal fun globalSurfaceScheme(
+    palette: ColorScheme,
+    dark: Boolean,
+    amoled: Boolean,
+    neutralCap: Double = 3.0,
+): ColorScheme {
     val oled = dark && amoled
+    // M3 baseline neutral family (ColorLightTokens/ColorDarkTokens): the canvas ladder is
+    // rebuilt from the seed hue at near-neutral chroma, while onSurfaceVariant/outline/
+    // outlineVariant come from a separate neutral-variant family (chroma <= 16) so borders
+    // read as "neutral-variant" rather than flat gray. Manual theming passes neutralCap=0
+    // so its canvas is truly neutral (see SonaTheme).
     val source = Hct.fromInt(palette.surface.toArgb())
-    val surfaces = TonalPalette.fromHueAndChroma(source.hue, if (oled) 0.0 else source.chroma.coerceAtMost(3.0))
+    val surfaces = TonalPalette.fromHueAndChroma(source.hue, if (oled) 0.0 else source.chroma.coerceAtMost(neutralCap))
+    val variantSource = Hct.fromInt(palette.surfaceVariant.toArgb())
+    val variant = TonalPalette.fromHueAndChroma(variantSource.hue, if (oled) 0.0 else variantSource.chroma.coerceAtMost(16.0))
     fun tone(value: Int) = Color(surfaces.tone(value))
-    fun container(color: Color): Color {
-        if (oled) return tone(18)
-        val hct = Hct.fromInt(color.toArgb())
-        return Color(Hct.from(hct.hue, hct.chroma.coerceAtMost(8.0), if (dark) 24.0 else 90.0).toInt())
-    }
-    val canvas = if (oled) Color.Black else tone(if (dark) 14 else 96)
+    fun variantTone(value: Int) = Color(variant.tone(value))
+    // Accent containers keep their authored chroma — M3 tonal buttons, chips and avatars
+    // are meant to be tinted. Only the AMOLED pure-black canvas flattens them; cover and
+    // Monet palettes pass through untouched (this is why "other MD3 apps show tinted
+    // containers and Sona didn't" — the old chroma<=8 crush hit every path).
+    fun container(color: Color): Color = if (oled) tone(18) else color
+    val canvas = if (oled) Color.Black else tone(if (dark) 6 else 98)
     return palette.copy(
         background = canvas,
         surface = canvas,
-        onBackground = tone(if (dark) 94 else 10),
-        onSurface = tone(if (dark) 94 else 10),
-        onSurfaceVariant = tone(if (dark) 80 else 32),
-        surfaceDim = if (oled) Color.Black else tone(if (dark) 12 else 88),
-        surfaceBright = tone(if (oled) 22 else if (dark) 28 else 98),
-        surfaceContainerLowest = if (oled) Color.Black else tone(if (dark) 10 else 99),
-        surfaceContainerLow = tone(if (oled) 6 else if (dark) 17 else 97),
-        surfaceContainer = tone(if (oled) 10 else if (dark) 20 else 94),
-        surfaceContainerHigh = tone(if (oled) 14 else if (dark) 23 else 92),
-        surfaceContainerHighest = tone(if (oled) 18 else if (dark) 26 else 90),
-        surfaceVariant = tone(if (oled) 18 else if (dark) 26 else 90),
+        onBackground = tone(if (dark) 90 else 10),
+        onSurface = tone(if (dark) 90 else 10),
+        onSurfaceVariant = variantTone(if (dark) 80 else 30),
+        surfaceDim = if (oled) Color.Black else tone(if (dark) 6 else 87),
+        surfaceBright = tone(if (oled) 22 else if (dark) 24 else 98),
+        surfaceContainerLowest = if (oled) Color.Black else tone(if (dark) 4 else 100),
+        surfaceContainerLow = tone(if (oled) 6 else if (dark) 10 else 96),
+        surfaceContainer = tone(if (oled) 10 else if (dark) 12 else 94),
+        surfaceContainerHigh = tone(if (oled) 14 else if (dark) 17 else 92),
+        surfaceContainerHighest = tone(if (oled) 18 else if (dark) 22 else 90),
+        surfaceVariant = if (oled) tone(18) else variantTone(if (dark) 30 else 90),
         primaryContainer = container(palette.primaryContainer),
         secondaryContainer = container(palette.secondaryContainer),
         tertiaryContainer = container(palette.tertiaryContainer),
-        outline = tone(if (dark) 60 else 50),
-        outlineVariant = tone(if (oled) 28 else if (dark) 36 else 78),
-        // Elevation already has explicit tonal roles. Tint with the canvas itself:
-        // M3 replaces surfaceTint.alpha, so Color.Transparent would become a BLACK
-        // overlay and make light elevated surfaces unexpectedly muddy.
-        surfaceTint = canvas,
+        outline = variantTone(if (dark) 60 else 50),
+        outlineVariant = if (oled) tone(28) else variantTone(if (dark) 30 else 80),
+        // M3: surfaceTint is the primary family (never transparent — M3 multiplies it
+        // over surfaces and a transparent tint renders as a black overlay). AMOLED keeps
+        // the black canvas tint so surfaceTint == surface, which the theme tests require.
+        surfaceTint = if (oled) Color.Black else palette.primary,
     )
 }
 
-/** Real CAM16/HCT tones, using Google's Apache-2.0 Material Color Utilities solver. */
+/** Real CAM16/HCT tones, using Google's Apache-2.0 Material Color Utilities solver.
+ *
+ * Color-role policy for the whole app:
+ * - **Full-theme roles** — primary/secondary/tertiary (+ containers) and the fixed
+ *   families (`…Fixed`, `…FixedDim`, `on…Fixed`, `on…FixedVariant`) drive every control
+ *   that expresses selection/playback/emphasis: buttons, the tools FAB/pill, checkboxes,
+ *   progress, chips. Fixed families are derived from the seed's own palettes at tones
+ *   90/80/10/30 and stay identical in light and dark — the same contract as
+ *   `MaterialDynamicColors` — so expressive components follow a user seed/cover color
+ *   instead of silently keeping the default-blue token values.
+ * - **Tonal roles** — [globalSurfaceScheme] rebuilds all large surfaces for EVERY source
+ *   (manual / Monet / cover) from a low-chroma neutral family (neutral capped at chroma 3,
+ *   the outline family at 16) so cards, sheets and lists read as one layer family no
+ *   matter how saturated the seed is; a cover only contributes its accent palette.
+ *   Accent containers keep their authored chroma: a tonal button or chip is supposed to
+ *   be tinted (AMOLED's black canvas is the one exception).
+ * - **Plain white/black** — anything drawn directly on artwork (immersive cover headers,
+ *   the top bar's white→onSurface lerp, player artwork themes, the reading palette)
+ *   prioritises contrast against imagery over theme tinting.
+ * - **Error family stays at the M3 baseline and is never seeded** — error must remain
+ *   recognisably red across every theme, the same choice Material You makes for dynamic
+ *   color; only the error container's tonal role participates in surface rebuilding.
+ */
 internal fun m3ColorScheme(seed: Color, dark: Boolean): ColorScheme {
     val hct = Hct.fromInt(seed.toArgb())
     // An achromatic/missing cover must not invent a saturated blue (or the user's manual color).
     val neutralSeed = hct.chroma < 5.0
-    val primary = TonalPalette.fromHueAndChroma(hct.hue, if (neutralSeed) hct.chroma else hct.chroma.coerceIn(40.0, 72.0))
-    val secondary = TonalPalette.fromHueAndChroma(hct.hue, if (neutralSeed) hct.chroma else 20.0)
-    val tertiary = TonalPalette.fromHueAndChroma(hct.hue + 60.0, if (neutralSeed) hct.chroma else 28.0)
+    // M3/m3e chroma bands: primary follows the seed inside the 36–60 expressive window,
+    // secondary and tertiary sit at the baseline low/medium chroma (16 / 24) instead of
+    // fixed 20 / 28 so accents track the spec's relative weights.
+    val primary = TonalPalette.fromHueAndChroma(hct.hue, if (neutralSeed) hct.chroma else hct.chroma.coerceIn(36.0, 60.0))
+    val secondary = TonalPalette.fromHueAndChroma(hct.hue, if (neutralSeed) hct.chroma else 16.0)
+    val tertiary = TonalPalette.fromHueAndChroma(hct.hue + 60.0, if (neutralSeed) hct.chroma else 24.0)
     val neutral = TonalPalette.fromHueAndChroma(hct.hue, if (neutralSeed) hct.chroma else 10.0)
     val variant = TonalPalette.fromHueAndChroma(hct.hue, if (neutralSeed) hct.chroma else 16.0)
     fun TonalPalette.color(level: Int) = Color(tone(level))
@@ -209,6 +273,13 @@ internal fun m3ColorScheme(seed: Color, dark: Boolean): ColorScheme {
             surfaceContainerHighest = neutral.color(26), surfaceTint = primary.color(80),
             inverseSurface = neutral.color(90), inverseOnSurface = neutral.color(20),
             inversePrimary = primary.color(40),
+            // Fixed roles are mode-invariant by contract (MaterialDynamicColors: 90/80/10/30).
+            primaryFixed = primary.color(90), primaryFixedDim = primary.color(80),
+            onPrimaryFixed = primary.color(10), onPrimaryFixedVariant = primary.color(30),
+            secondaryFixed = secondary.color(90), secondaryFixedDim = secondary.color(80),
+            onSecondaryFixed = secondary.color(10), onSecondaryFixedVariant = secondary.color(30),
+            tertiaryFixed = tertiary.color(90), tertiaryFixedDim = tertiary.color(80),
+            onTertiaryFixed = tertiary.color(10), onTertiaryFixedVariant = tertiary.color(30),
         )
     } else {
         lightColorScheme(
@@ -228,6 +299,13 @@ internal fun m3ColorScheme(seed: Color, dark: Boolean): ColorScheme {
             surfaceContainerHighest = neutral.color(86), surfaceTint = primary.color(40),
             inverseSurface = neutral.color(20), inverseOnSurface = neutral.color(95),
             inversePrimary = primary.color(80),
+            // Same fixed tones as the dark branch — the "fixed" contract is mode-invariant.
+            primaryFixed = primary.color(90), primaryFixedDim = primary.color(80),
+            onPrimaryFixed = primary.color(10), onPrimaryFixedVariant = primary.color(30),
+            secondaryFixed = secondary.color(90), secondaryFixedDim = secondary.color(80),
+            onSecondaryFixed = secondary.color(10), onSecondaryFixedVariant = secondary.color(30),
+            tertiaryFixed = tertiary.color(90), tertiaryFixedDim = tertiary.color(80),
+            onTertiaryFixed = tertiary.color(10), onTertiaryFixedVariant = tertiary.color(30),
         )
     }
 }

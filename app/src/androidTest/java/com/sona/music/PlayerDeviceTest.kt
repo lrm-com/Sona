@@ -214,9 +214,9 @@ class PlayerDeviceTest {
         }
         compose.onNodeWithTag("player-pager").performTouchInput { swipeRight() }
         compose.onNodeWithText("保持亮屏").assertIsDisplayed()
-        compose.onNodeWithContentDescription("偏好音质").performClick()
-        compose.onNodeWithText("偏好音质").assertIsDisplayed()
-        captureDeviceScreen("player-quality-sheet")
+        compose.onNodeWithContentDescription("倍速 1×").performClick()
+        compose.onNodeWithText("倍速").assertIsDisplayed()
+        captureDeviceScreen("player-speed-sheet")
         compose.runOnIdle { assertTrue(fixture.sheet.visible); assertEquals(0f, fixture.sheet.offsetPx, 0.5f) }
         // Select and synchronize the actual dialog window, not an accessibility root
         // (UiAutomation.rootInActiveWindow may remain null on API 30). Still send a real
@@ -225,9 +225,9 @@ class PlayerDeviceTest {
             .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
             .perform(androidx.test.espresso.action.ViewActions.pressKey(android.view.KeyEvent.KEYCODE_BACK))
         compose.waitUntil(5_000) {
-            compose.onAllNodesWithText("偏好音质").fetchSemanticsNodes().isEmpty()
+            compose.onAllNodesWithText("倍速").fetchSemanticsNodes().isEmpty()
         }
-        compose.onNodeWithText("偏好音质").assertDoesNotExist()
+        compose.onNodeWithText("倍速").assertDoesNotExist()
         compose.runOnIdle { assertTrue(fixture.sheet.visible); assertEquals(0, fixture.toggles) }
     }
 

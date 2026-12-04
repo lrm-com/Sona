@@ -35,6 +35,14 @@ internal fun PageLoadEffects(
             page.playlistDetails.load { client.playlistCollectionMetadata(requireNotNull(page.playlist)) }
         }
     }
+    LaunchedEffect(page.id, accountEpoch, page.charts.revision, networkOnline) {
+        if (page.screen != OverlayScreen.CHARTS) return@LaunchedEffect
+        // 榜单列表暂无离线缓存：离线时直接失败，交给错误态重试。
+        page.charts.load {
+            if (!networkOnline) error("设备离线，榜单暂不可用")
+            client.loadRankLists()
+        }
+    }
     LaunchedEffect(page.id, accountEpoch, page.artist.revision, networkOnline) {
         if (page.screen == OverlayScreen.ARTIST && networkOnline) {
             page.artist.load { client.resolveArtist(requireNotNull(page.seedSong)) }
@@ -70,6 +78,12 @@ internal fun PageLoadEffects(
             OverlayScreen.ARTIST, OverlayScreen.ALBUM -> {
                 val identitySong = page.seedSong
                 val sort = page.artistSort
+                // The artist songs endpoint needs the resolved id, and a FAILED load never
+                // restarts on its own (RetainedLoad.begin only accepts IDLE/CANCELLED) — wait
+                // for the resolver instead of failing on the first frame. The effect keys on
+                // `artist`, so it reruns the moment resolution lands. Offline still proceeds:
+                // the cache path returns before it ever needs the artist.
+                if (page.screen == OverlayScreen.ARTIST && artist == null && networkOnline) return@LaunchedEffect
                 if (identitySong != null) {
                     val identity = if (page.screen == OverlayScreen.ARTIST)
                         "artist:${identitySong.artistId.takeIf { it > 0 } ?: identitySong.id}:$sort"
@@ -87,6 +101,20 @@ internal fun PageLoadEffects(
                         withContext(Dispatchers.IO) { offline.savePageSongs(identity, songs) }
                         songs
                     }
+                }
+            }
+            OverlayScreen.CHART -> {
+                val rank = requireNotNull(page.rank)
+                val identity = "rank:${rank.rankId}"
+                page.songs.load { publish ->
+                    val cached = withContext(Dispatchers.IO) { offline.loadPageSongs(identity) }
+                    cached?.let(publish)
+                    if (!networkOnline) return@load cached ?: error("设备离线，榜单内容尚未缓存")
+                    val songs = loadPagedSongs(30, publish) { number, size ->
+                        client.loadRankSongPage(rank.rankId, number, size)
+                    }
+                    withContext(Dispatchers.IO) { offline.savePageSongs(identity, songs) }
+                    songs
                 }
             }
             OverlayScreen.RECOMMEND -> if (userId != null) {
@@ -112,6 +140,8 @@ internal fun PageLoadEffects(
     LaunchedEffect(page.id, accountEpoch, artist, page.collectionTab, page.albums.revision, networkOnline) {
         if (page.screen != OverlayScreen.ARTIST || page.collectionTab != CollectionTab.ALBUMS) return@LaunchedEffect
         val seedSong = page.seedSong ?: return@LaunchedEffect
+        // Same wait-for-resolver gate as the songs load above.
+        if (artist == null && networkOnline) return@LaunchedEffect
         val artistCacheKey = "artist_albums:${seedSong.artistId.takeIf { it > 0 } ?: seedSong.id}"
         page.albums.load { publish ->
             val cached = withContext(Dispatchers.IO) { offline.loadPageSongs(artistCacheKey) }

@@ -1,8 +1,5 @@
 package com.sona.music.ui.screens
 
-import com.sona.music.ui.state.LocalSongSelection
-import com.sona.music.ui.components.SongSelectionToolbar
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
@@ -20,7 +17,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Leaderboard
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Person
@@ -67,6 +66,7 @@ fun HomeScreen(
     onRefresh: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenPlaylist: (Playlist) -> Unit,
+    onOpenCharts: () -> Unit,
     onOpenProfile: () -> Unit,
     radioContent: @Composable () -> Unit,
 ) {
@@ -105,7 +105,7 @@ fun HomeScreen(
                 contentPadding = PaddingValues(bottom = 16.dp),
             ) {
         item {
-            if (LocalSongSelection.current?.state?.active == true) SongSelectionToolbar() else Row(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
@@ -126,6 +126,8 @@ fun HomeScreen(
                 Box(
                     modifier = Modifier
                         .size(48.dp)
+                        // 涟漪随圆形裁剪（方形 Box 上的 clickable 会画出圆角矩形波纹）。
+                        .clip(CircleShape)
                         .clickable(onClick = onOpenProfile),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -161,7 +163,46 @@ fun HomeScreen(
         }
         items(songs.take(4).size) { index ->
             val song = songs[index]
-            SongRow(song, onClick = { onPlaySong(song) }, onMore = { onMoreSong(song) })
+            SongRow(song, onClick = { onPlaySong(song) }, onMore = { onMoreSong(song) }, auxio = true)
+        }
+        item(key = "charts-entry") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenCharts)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.Leaderboard,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text("排行榜", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "飙升榜 · TOP500 · 新歌榜",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Icon(
+                    Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         item { SectionHeader("精选歌单") }
         item {
@@ -181,7 +222,7 @@ fun HomeScreen(
         if (trending.isNotEmpty()) item { SectionHeader("更多推荐") }
         items(trending.size) { index ->
             val song = trending[index]
-            SongRow(song, onClick = { onPlaySong(song) }, onMore = { onMoreSong(song) })
+            SongRow(song, onClick = { onPlaySong(song) }, onMore = { onMoreSong(song) }, auxio = true)
         }
             }
         }

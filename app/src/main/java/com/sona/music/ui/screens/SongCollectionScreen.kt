@@ -2,22 +2,21 @@ package com.sona.music.ui.screens
 
 import com.sona.music.ui.state.LocalSongSelection
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Sort
-import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
@@ -57,7 +56,7 @@ fun SongCollectionScreen(
     albumsLoading: Boolean = false,
     albumsError: String? = null,
     albumCount: Int = 0,
-    albumView: AlbumView = AlbumView.GRID,
+    albumView: AlbumView = AlbumView.LIST,
     onAlbumViewChange: (AlbumView) -> Unit = {},
     artistSort: ArtistSongSort = ArtistSongSort.HOT,
     onArtistSortChange: (ArtistSongSort) -> Unit = {},
@@ -80,6 +79,14 @@ fun SongCollectionScreen(
     val albumGridState = rememberLazyListState()
     val albumRowsState = rememberLazyListState()
     val sharedHeader = rememberSharedHeaderState()
+    // Full-page in-detail search (方案A): query lives on page.filter, this only flips the shell.
+    var pageSearch by rememberSaveable { mutableStateOf(false) }
+    // Same as PlaylistDetailScreen: exiting search must clear page.filter or the
+    // main list stays filtered behind the closed search shell.
+    BackHandler(enabled = pageSearch) {
+        pageSearch = false
+        onSearchQueryChange("")
+    }
     val showAlbums = isArtist && tab == CollectionTab.ALBUMS
     val activeList = when {
         !showAlbums -> songsState
@@ -91,7 +98,6 @@ fun SongCollectionScreen(
     val density = androidx.compose.ui.platform.LocalDensity.current
     val albumWidthDp = with(density) { albumWidth.toDp().value }
     val albumColumns = albumGridColumnCount(albumWidthDp)
-    var showSort by remember { mutableStateOf(false) }
     DetailArtworkTheme(artwork) {
         val background = MaterialTheme.colorScheme.background
         val rows: @Composable () -> Unit = {
@@ -143,13 +149,75 @@ fun SongCollectionScreen(
                             }
                         } else {
                             SongListItems(songs, { onPlaySong(songs[it]) }, onMoreSong,
-                                showAlbumColumn = false, showDuration = false, highlightIndex = highlight, showAlbumSubtitle = false, cardStyle = true)
+                                showAlbumColumn = false, showDuration = false, highlightIndex = highlight, showAlbumSubtitle = false)
                         }
                     },
                 )
             }
         }
-        if (isArtist) {
+        if (pageSearch) {
+            // 空查询只显示占位（不再把全部内容倒出来）；输入后同时给出歌曲与专辑两个
+            // 分组——不再受当前标签页限制（歌单/专辑页没有专辑分组，只有歌曲）。
+            val typed = searchQuery.isNotBlank()
+            val matchedAlbums = if (isArtist) albums else emptyList()
+            DetailSearchPage(
+                query = searchQuery,
+                onQueryChange = onSearchQueryChange,
+                placeholder = if (isArtist) "在歌曲与专辑中搜索" else "在歌曲中搜索",
+                summary = when {
+                    !typed -> if (isArtist) "同时搜索歌曲与专辑" else "搜索本页歌曲"
+                    songs.isEmpty() && matchedAlbums.isEmpty() -> "没有匹配的结果"
+                    else -> "找到 ${songs.size} 首歌曲" +
+                        (if (isArtist) " · ${matchedAlbums.size} 张专辑" else "")
+                },
+                onExit = {
+                    pageSearch = false
+                    onSearchQueryChange("")
+                },
+            ) {
+                when {
+                    !typed -> SearchPromptHint(if (isArtist) "歌曲与专辑都会被搜索" else "搜索本页歌曲")
+                    songs.isEmpty() && matchedAlbums.isEmpty() -> Box(
+                        Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) { ListEmptyState("没有找到相关内容", "换个关键词，或稍后再来看看") }
+                    else -> {
+                        val searchListState = rememberLazyListState()
+                        val highlight = songs.indexOfFirst { it.id == currentSongId }
+                        LazyColumn(
+                            state = searchListState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(vertical = 4.dp),
+                        ) {
+                            if (songs.isNotEmpty()) {
+                                item(key = "search-songs-header") {
+                                    Text(
+                                        "歌曲",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                                    )
+                                }
+                                SongListItems(songs, { onPlaySong(songs[it]) }, onMoreSong,
+                                    showAlbumColumn = false, showDuration = false,
+                                    highlightIndex = highlight, showAlbumSubtitle = false)
+                            }
+                            if (matchedAlbums.isNotEmpty()) {
+                                item(key = "search-albums-header") {
+                                    Text(
+                                        "专辑",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                                    )
+                                }
+                                albumListItems(matchedAlbums, onOpenAlbum)
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (isArtist) {
             SharedDetailHeaderLayout(
                 state = sharedHeader,
                 header = { height, progress ->
@@ -161,29 +229,11 @@ fun SongCollectionScreen(
                 chrome = {
                     Row(Modifier.fillMaxWidth().height(48.dp).background(background), verticalAlignment = Alignment.CenterVertically) {
                         SonaCategoryTabs(listOf("歌曲", "专辑"), tab.ordinal, { onTabChange(CollectionTab.entries[it]) }, Modifier.weight(1f))
-                        if (showAlbums) {
-                            IconButton(onClick = { onAlbumViewChange(if (albumView == AlbumView.GRID) AlbumView.LIST else AlbumView.GRID) }) {
-                                Icon(if (albumView == AlbumView.GRID) Icons.Rounded.ViewList else Icons.Rounded.GridView,
-                                    contentDescription = if (albumView == AlbumView.GRID) "切换为专辑列表" else "切换为专辑网格")
-                            }
-                        } else Box {
-                            IconButton(onClick = { showSort = true }) { Icon(Icons.Rounded.Sort, "歌曲排序") }
-                            DropdownMenu(expanded = showSort, onDismissRequest = { showSort = false }) {
-                                ArtistSongSort.entries.forEach { sort ->
-                                    DropdownMenuItem(
-                                        text = { Text((if (sort == artistSort) "✓ " else "") + if (sort == ArtistSongSort.NEW) "最新" else "热门") },
-                                        onClick = { showSort = false; if (sort != artistSort) onArtistSortChange(sort) },
-                                    )
-                                }
-                            }
-                        }
                     }
                 },
                 topBar = { progress ->
                     DetailTopBar(activeList, title, onBack, collapseProgress = progress,
-                        searchQuery = searchQuery, onSearchQueryChange = onSearchQueryChange,
-                        searchPlaceholder = if (showAlbums) "在专辑中搜索" else "在歌曲中搜索",
-                        actions = { DetailOverflowMenu(onRefresh) })
+                        searchQuery = searchQuery, onSearch = { pageSearch = true })
                 },
                 content = rows,
             )
@@ -203,15 +253,14 @@ fun SongCollectionScreen(
                 chrome = {},
                 topBar = { progress ->
                     DetailTopBar(songsState, title, onBack, collapseProgress = progress,
-                        searchQuery = searchQuery, onSearchQueryChange = onSearchQueryChange,
-                        searchPlaceholder = "在专辑中搜索", actions = { DetailOverflowMenu(onRefresh) })
+                        searchQuery = searchQuery, onSearch = { pageSearch = true })
                 },
             ) {
                 DetailListView(
                     songs, isLoading, isLoadingMore, hasMore, error,
                     content = { highlight ->
                         SongListItems(songs, { onPlaySong(songs[it]) }, onMoreSong,
-                            showAlbumColumn = false, showDuration = false, highlightIndex = highlight, cardStyle = true)
+                            showAlbumColumn = false, showDuration = false, highlightIndex = highlight)
                     },
                     listState = songsState, currentSongId = currentSongId, onRetry = onRetry,
                     showColumnHeader = false, showAlbumColumn = false, showDuration = false,

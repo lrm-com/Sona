@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.Person
@@ -47,6 +48,8 @@ fun SongActionSheet(
     onAlbum: () -> Unit,
     onProperties: () -> Unit,
     onShare: () -> Unit,
+    // 仅在自建歌单页面内出现（EchoMusic /playlist/tracks/del 的前端入口）。
+    onRemoveFromPlaylist: (() -> Unit)? = null,
 ) {
     Column(
         Modifier
@@ -88,6 +91,7 @@ fun SongActionSheet(
         SongAction(Icons.Rounded.QueuePlayNext, "下一首播放", onPlayNext)
         SongAction(Icons.Rounded.PlaylistAdd, "加入播放列表", onAddToQueue)
         SongAction(Icons.Rounded.LibraryAdd, "添加到歌单", onAddToPlaylist)
+        if (onRemoveFromPlaylist != null) SongAction(Icons.Rounded.Delete, "从歌单移除", onRemoveFromPlaylist)
         SongAction(Icons.Rounded.Person, "查看艺术家", onArtist)
         SongAction(Icons.Rounded.Album, "查看专辑", onAlbum)
         SongAction(Icons.Rounded.Info, "歌曲属性", onProperties)

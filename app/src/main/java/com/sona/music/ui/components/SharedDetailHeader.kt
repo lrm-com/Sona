@@ -1,8 +1,8 @@
 package com.sona.music.ui.components
 
 import androidx.compose.animation.core.AnimationState
-import androidx.compose.animation.core.animateDecay
-import androidx.compose.animation.core.exponentialDecay
+import androidx.compose.animation.core.animateTo
+import com.sona.music.ui.theme.SonaUi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.rememberScrollableState
@@ -77,8 +77,7 @@ internal fun SharedDetailHeaderLayout(
         val headerHeight = minOf(440.dp, maxHeight * 0.58f).coerceAtLeast(topBarHeight + 64.dp)
         var aboveChromeHeight by remember { mutableIntStateOf(0) }
         val limit = (with(density) { (headerHeight - topBarHeight).toPx() } + aboveChromeHeight).coerceAtLeast(0f)
-        val decay = remember { exponentialDecay<Float>() }
-        val connection = remember(state, limit, decay) {
+        val connection = remember(state, limit) {
             object : NestedScrollConnection {
                 override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
                     if (available.y < 0f) Offset(0f, state.scroll(available.y, limit)) else Offset.Zero
@@ -89,7 +88,20 @@ internal fun SharedDetailHeaderLayout(
                 private suspend fun fling(velocity: Float): Float {
                     var last = 0f
                     var remaining = 0f
-                    AnimationState(initialValue = 0f, initialVelocity = velocity).animateDecay(decay) {
+                    // Spring settle instead of a bare exponential decay: the header eases into
+                    // place with an elastic finish (M3 Expressive spatial spring). The target
+                    // keeps the decay's energy-proportional travel (friction 1 stops after
+                    // ≈ |velocity| px) clamped to the room left, so a gentle flick still only
+                    // nudges the header; the bound check below clamps at fully
+                    // expanded/collapsed, so overshoot can never leave the header.
+                    val capacity = (if (velocity < 0f) limit - state.fraction * limit else state.fraction * limit)
+                        .coerceAtLeast(0f)
+                    val distance = minOf(capacity, abs(velocity))
+                    val target = if (velocity < 0f) -distance else distance
+                    AnimationState(initialValue = 0f, initialVelocity = velocity).animateTo(
+                        targetValue = target,
+                        animationSpec = SonaUi.expressiveSpatialSpring,
+                    ) {
                         val delta = value - last
                         last = value
                         if (abs(delta - state.scroll(delta, limit)) > 0.5f) {

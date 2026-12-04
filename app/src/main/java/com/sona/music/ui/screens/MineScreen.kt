@@ -2,11 +2,8 @@ package com.sona.music.ui.screens
 
 import com.sona.music.ui.components.nameActions
 import com.sona.music.ui.components.AccountProfileCard
-import androidx.compose.material.icons.rounded.Refresh
-
 import com.sona.music.ui.theme.SonaUi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,7 +22,6 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.automirrored.rounded.Logout
@@ -78,8 +74,6 @@ fun MineScreen(
     onSettings: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenPlaylist: (Playlist) -> Unit,
-    onRefresh: (() -> Unit)? = null,
-    onImportPlaylist: (() -> Unit)? = null,
 ) {
     var selectedPlaylistTab by rememberSaveable { mutableIntStateOf(0) }
     val specialPlaylists = playlists.filter {
@@ -105,12 +99,7 @@ fun MineScreen(
                     }
                 },
                 actions = {
-                    if (loggedIn && onImportPlaylist != null) androidx.compose.material3.IconButton(onClick = onImportPlaylist) {
-                        Icon(Icons.Rounded.PlaylistAdd, contentDescription = "导入歌单链接")
-                    }
-                    if (loggedIn && onRefresh != null) androidx.compose.material3.IconButton(onClick = onRefresh, enabled = !isLoading) {
-                        Icon(Icons.Rounded.Refresh, "刷新个人资料")
-                    }
+                    // 刷新 / 导入歌单 moved to the bottom tools pill (PageToolsFab).
                     androidx.compose.material3.IconButton(onClick = onSettings) {
                         Icon(Icons.Rounded.Settings, contentDescription = "设置")
                     }
@@ -219,7 +208,11 @@ fun MineScreen(
         }
         if (loggedIn) item {
             Row(
-                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenHistory).padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)
+                    .clip(SonaUi.cardShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .nameActions("播放历史") { onOpenHistory() }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -282,9 +275,6 @@ fun MineScreen(
             items(specialPlaylists.size) { index ->
                 PlaylistRow(specialPlaylists[index], onOpenPlaylist)
             }
-            if (specialPlaylists.isNotEmpty() && regularCreatedPlaylists.isNotEmpty()) item {
-                HorizontalDivider(Modifier.padding(start = 87.dp, end = 16.dp, top = 4.dp, bottom = 4.dp))
-            }
             items(regularCreatedPlaylists.size) { index ->
                 PlaylistRow(regularCreatedPlaylists[index], onOpenPlaylist)
             }
@@ -314,8 +304,12 @@ private fun EmptyPlaylistTab(message: String) {
 @Composable
 private fun PlaylistRow(playlist: Playlist, onOpenPlaylist: (Playlist) -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().nameActions(playlist.title) { onOpenPlaylist(playlist) }
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 2.dp)
+            .clip(SonaUi.cardShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .nameActions(playlist.title) { onOpenPlaylist(playlist) }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PlaylistArtwork(playlist, Modifier.size(58.dp))

@@ -2,6 +2,7 @@ package com.sona.music.ui.screens
 
 import com.sona.music.ui.state.LocalSongSelection
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
@@ -31,8 +32,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -48,6 +52,8 @@ import com.sona.music.ui.components.rememberSharedHeaderState
 import com.sona.music.ui.components.DetailOverflowMenu
 import com.sona.music.ui.components.DetailListView
 import com.sona.music.ui.components.DetailTopBar
+import com.sona.music.ui.components.DetailSearchPage
+import com.sona.music.ui.components.SearchPromptHint
 import com.sona.music.ui.components.ExpandableText
 import com.sona.music.ui.components.DetailArtworkTheme
 import com.sona.music.ui.components.ImmersiveCoverHeader
@@ -81,6 +87,14 @@ fun PlaylistDetailScreen(
 ) {
     val listState = rememberLazyListState()
     val sharedHeader = rememberSharedHeaderState()
+    // Full-page in-detail search (方案A): query lives on page.filter, this only flips the shell.
+    var pageSearch by rememberSaveable { mutableStateOf(false) }
+    // Leaving search must clear the filter too: the query lives upstream on page.filter,
+    // so flipping only the shell kept the main list filtered after exit.
+    BackHandler(enabled = pageSearch) {
+        pageSearch = false
+        onSearchQueryChange("")
+    }
     val collectionLabel = when {
         collectionBusy -> "正在同步收藏…"
         !collectionKnown -> "检查收藏状态"
@@ -96,7 +110,35 @@ fun PlaylistDetailScreen(
             isLiked -> Icons.Rounded.Favorite
             else -> Icons.Rounded.MusicNote
         }
-        SharedDetailHeaderLayout(
+        if (pageSearch) {
+            // 空查询占位（现状会把整份歌单倒进搜索页）；输入关键词后才展示过滤结果。
+            val typed = searchQuery.isNotBlank()
+            DetailSearchPage(
+                query = searchQuery,
+                onQueryChange = onSearchQueryChange,
+                placeholder = "在歌单中搜索",
+                summary = when {
+                    !typed -> "搜索本歌单歌曲"
+                    songs.isEmpty() -> "没有匹配的歌曲"
+                    else -> "找到 ${songs.size} 首歌曲"
+                },
+                onExit = {
+                    pageSearch = false
+                    onSearchQueryChange("")
+                },
+            ) {
+                if (!typed) SearchPromptHint("搜索本歌单歌曲")
+                else DetailListView(
+                    songs = songs, isLoading = isLoading, isLoadingMore = isLoadingMore, hasMore = hasMore,
+                    error = error, onRetry = onRetry,
+                    content = { SongListItems(songs, { index -> onPlaySong(songs[index]) }, onMoreSong,
+                        showAlbumColumn = false, showDuration = false, highlightIndex = it) },
+                    modifier = Modifier.fillMaxSize(), listState = listState, currentSongId = currentSongId,
+                    emptyText = "没有匹配的歌曲",
+                    showColumnHeader = false, showAlbumColumn = false, showDuration = false,
+                )
+            }
+        } else SharedDetailHeaderLayout(
             state = sharedHeader,
             header = { height, progress ->
                 ImmersiveCoverHeader(fallbackIcon = fallbackIcon, collapseProgress = progress, headerHeight = height) {
@@ -117,22 +159,24 @@ fun PlaylistDetailScreen(
                             Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                             Text("播放")
                         }
-                        if (collectionVisible) TextButton(onClick = onCollection, enabled = !collectionBusy) {
-                            Icon(if (collected) Icons.Rounded.Star else Icons.Rounded.StarBorder, contentDescription = null)
-                            Text(collectionLabel)
-                        }
                     }
                 }
             },
             chrome = {},
             topBar = { progress ->
                 DetailTopBar(listState, playlist.title, onBack, collapseProgress = progress,
-                    searchQuery = searchQuery, onSearchQueryChange = onSearchQueryChange,
-                    searchPlaceholder = "在歌单中搜索",
+                    searchQuery = searchQuery, onSearch = { pageSearch = true },
                     actions = {
-                        DetailOverflowMenu(onRetry, onOpenSort, "排序 · $sortLabel",
-                            extraLabel = if (collectionVisible) { if (collected) "取消收藏歌单" else collectionLabel } else null,
-                            extraEnabled = !collectionBusy, onExtra = onCollection)
+                        // 收藏歌单是本页主操作：保留在顶栏（忙碌态禁用）。删除已移入
+                        // 右下角页面工具 FAB，顶栏其余按钮只留返回/搜索。
+                        if (collectionVisible) {
+                            IconButton(onClick = onCollection, enabled = !collectionBusy) {
+                                Icon(
+                                    if (collected) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                    contentDescription = collectionLabel,
+                                )
+                            }
+                        }
                     })
             },
         ) {
@@ -140,7 +184,7 @@ fun PlaylistDetailScreen(
                 songs = songs, isLoading = isLoading, isLoadingMore = isLoadingMore, hasMore = hasMore,
                 error = error, onRetry = onRetry,
                 content = { SongListItems(songs, { index -> onPlaySong(songs[index]) }, onMoreSong,
-                    showAlbumColumn = false, showDuration = false, highlightIndex = it, cardStyle = true) },
+                    showAlbumColumn = false, showDuration = false, highlightIndex = it) },
                 modifier = Modifier.fillMaxSize(), listState = listState, currentSongId = currentSongId,
                 emptyText = "这个歌单暂时没有可显示的歌曲",
                 showColumnHeader = false, showAlbumColumn = false, showDuration = false,
@@ -149,6 +193,7 @@ fun PlaylistDetailScreen(
             )
         }
     }
+
 }
 
 @Composable

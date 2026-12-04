@@ -25,7 +25,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
-import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -33,6 +32,7 @@ import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Timer
@@ -77,7 +77,8 @@ internal fun FullControls(
     onQueue: () -> Unit,
     playbackMode: PlaybackMode,
     onCyclePlaybackMode: () -> Unit,
-    onOpenQuality: () -> Unit,
+    onOpenSpeed: () -> Unit,
+    playbackSpeed: Float,
     onOpenSleepTimer: () -> Unit,
     onOpenSongInfo: () -> Unit,
     canSeek: Boolean,
@@ -101,7 +102,13 @@ internal fun FullControls(
                 tint = if (playbackMode == PlaybackMode.SEQUENCE) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
             )
             PlayerIcon(Icons.Rounded.Timer, "自动关闭", onOpenSleepTimer)
-            PlayerIcon(Icons.Rounded.HighQuality, "偏好音质", onOpenQuality)
+            PlayerIcon(
+                Icons.Rounded.Speed,
+                "倍速 ${formatPlaybackSpeed(playbackSpeed)}",
+                onOpenSpeed,
+                tint = if (playbackSpeed == 1f) MaterialTheme.colorScheme.onSurfaceVariant
+                else MaterialTheme.colorScheme.primary,
+            )
             PlayerIcon(Icons.AutoMirrored.Rounded.QueueMusic, "播放列表", onQueue)
             PlayerIcon(Icons.Rounded.Info, "歌曲信息", onOpenSongInfo)
         }

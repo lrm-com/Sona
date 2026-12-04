@@ -9,6 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sona.music.data.BatchAddReport
@@ -34,7 +36,9 @@ internal fun AddToPlaylistSheet(
             }
         }
         HorizontalDivider()
-        LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth()) {
+        // Sheet opens fully expanded (skipPartiallyExpanded upstream), so the list fills
+        // the space between header and footer instead of collapsing into them.
+        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 !isLoggedIn -> item { TextButton(onClick = onLogin, modifier = Modifier.padding(16.dp)) { Text("登录后添加到歌单") } }
                 playlists.isEmpty() && libraryLoading -> item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { SonaCircularProgressIndicator() } }
@@ -42,7 +46,10 @@ internal fun AddToPlaylistSheet(
                 else -> items(playlists, key = { it.listId }) { playlist ->
                     Row(Modifier.fillMaxWidth().nameActions(playlist.title, enabled = !isLoading, onClick = { onAdd(playlist) })
                         .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        PlaylistArtwork(playlist, Modifier.size(48.dp))
+                        // 56dp 圆角方形封面（外层统一裁剪，比 artworkShape 的 12% 更圆）。
+                        Box(Modifier.size(56.dp).clip(RoundedCornerShape(percent = 24))) {
+                            PlaylistArtwork(playlist, Modifier.fillMaxSize(), clipCorners = false)
+                        }
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                             Text(playlist.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(if (pendingPlaylistId == playlist.id && report?.retry?.isNotEmpty() == true && !isLoading)

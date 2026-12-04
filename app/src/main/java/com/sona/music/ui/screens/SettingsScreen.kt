@@ -8,6 +8,26 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.sona.music.BuildConfig
 import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -19,12 +39,14 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
@@ -32,6 +54,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Circle
+import androidx.compose.material.icons.rounded.CropSquare
+import androidx.compose.material.icons.rounded.RoundedCorner
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.MusicNote
@@ -47,15 +72,14 @@ import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -77,6 +101,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.sona.music.data.SeedTheme
+import com.sona.music.data.ShapeScale
 import com.sona.music.data.FloatingLyricsColor
 import com.sona.music.data.AudioEffectMode
 import com.sona.music.data.AudioQuality
@@ -84,6 +109,7 @@ import com.sona.music.data.SonaSettings
 import com.sona.music.data.ThemeColorSource
 import com.sona.music.data.ThemeMode
 import com.sona.music.ui.theme.SonaUi
+import com.sona.music.ui.theme.m3ColorScheme
 import com.sona.music.ui.components.SectionHeader
 import com.sona.music.ui.components.SettingRow
 
@@ -101,6 +127,8 @@ fun SettingsScreen(
     var showQualitySheet by remember { mutableStateOf(false) }
     var showEffectSheet by remember { mutableStateOf(false) }
     var showSeedSheet by remember { mutableStateOf(false) }
+    var seedAnchorWidth by remember { mutableIntStateOf(0) }
+    var seedAnchorHeight by remember { mutableIntStateOf(0) }
     val colorSources = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         ThemeColorSource.entries
     } else {
@@ -131,9 +159,16 @@ fun SettingsScreen(
         item { SectionHeader("外观") }
         item {
             SettingsCard {
+                // m3e image-9: 显示模式 + 圆角程度 merge into one row — two groups of
+                // icon buttons on the right keep both pickers one tap away.
+                val themeLabel = when (settings.themeMode) {
+                    ThemeMode.SYSTEM -> "系统"
+                    ThemeMode.LIGHT -> "浅色"
+                    ThemeMode.DARK -> "深色"
+                }
                 SettingRow(
-                    title = "显示模式",
-                    subtitle = "跟随系统、浅色或深色",
+                    title = "显示模式与圆角",
+                    subtitle = "$themeLabel · ${settings.shapeScale.label}",
                     leading = {
                         Icon(
                             when (settings.themeMode) {
@@ -144,29 +179,74 @@ fun SettingsScreen(
                             contentDescription = null,
                         )
                     },
-                    trailing = {},
+                    trailing = {
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                ThemeMode.entries.forEach { mode ->
+                                    val selected = settings.themeMode == mode
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (selected) MaterialTheme.colorScheme.primaryContainer
+                                                else Color.Transparent,
+                                            )
+                                            .clickable { onUpdate { it.copy(themeMode = mode) } },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            when (mode) {
+                                                ThemeMode.SYSTEM -> Icons.Rounded.Android
+                                                ThemeMode.LIGHT -> Icons.Rounded.LightMode
+                                                ThemeMode.DARK -> Icons.Rounded.DarkMode
+                                            },
+                                            contentDescription = when (mode) {
+                                                ThemeMode.SYSTEM -> "系统"
+                                                ThemeMode.LIGHT -> "浅色"
+                                                ThemeMode.DARK -> "深色"
+                                            },
+                                            tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                ShapeScale.entries.forEach { scale ->
+                                    val selected = settings.shapeScale == scale
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (selected) MaterialTheme.colorScheme.primaryContainer
+                                                else Color.Transparent,
+                                            )
+                                            .clickable { onUpdate { it.copy(shapeScale = scale) } },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            when (scale) {
+                                                ShapeScale.SQUARE -> Icons.Rounded.CropSquare
+                                                ShapeScale.ROUND -> Icons.Rounded.RoundedCorner
+                                                ShapeScale.FULL -> Icons.Rounded.Circle
+                                            },
+                                            contentDescription = scale.label,
+                                            tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
                 )
-                SingleChoiceSegmentedButtonRow(
-                    modifier = Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 10.dp),
-                ) {
-                    ThemeMode.entries.forEachIndexed { index, mode ->
-                        SegmentedButton(
-                            modifier = Modifier.weight(1f),
-                            selected = settings.themeMode == mode,
-                            onClick = { onUpdate { it.copy(themeMode = mode) } },
-                            shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size),
-                            icon = {},
-                            label = {
-                                Text(when (mode) {
-                                    ThemeMode.SYSTEM -> "系统"
-                                    ThemeMode.LIGHT -> "浅色"
-                                    ThemeMode.DARK -> "深色"
-                                }, maxLines = 1)
-                            },
-                        )
-                    }
-                }
-                SettingsCardDivider()
                 SettingRow(
                     title = "AMOLED 纯黑背景",
                     subtitle = "仅深色模式生效 · 不影响详情页与完整播放页",
@@ -178,57 +258,170 @@ fun SettingsScreen(
                         )
                     },
                 )
-                SettingsCardDivider()
+                var showColorMenu by remember { mutableStateOf(false) }
                 SettingRow(
                     title = "主题色",
                     subtitle = when (activeColorSource) {
-                        ThemeColorSource.MONET -> "莫奈取色 · 读取系统壁纸"
-                        ThemeColorSource.MANUAL -> "手动选择配色"
-                        ThemeColorSource.COVER -> "跟随当前播放的专辑封面"
+                        ThemeColorSource.MONET -> "跟随系统"
+                        ThemeColorSource.MANUAL -> "手动 · ${settings.seedTheme.zh}"
+                        ThemeColorSource.COVER -> "跟随封面"
                     },
                     leading = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
-                    trailing = {},
-                )
-                SingleChoiceSegmentedButtonRow(
-                    modifier = Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 6.dp),
-                ) {
-                    colorSources.forEachIndexed { index, source ->
-                        SegmentedButton(
-                            modifier = Modifier.weight(1f),
-                            selected = activeColorSource == source,
-                            onClick = { onUpdate { it.copy(themeColorSource = source) } },
-                            shape = SegmentedButtonDefaults.itemShape(index, colorSources.size),
-                            icon = {},
-                            label = { Text(source.label) },
-                        )
-                    }
-                }
-                if (activeColorSource == ThemeColorSource.MANUAL) {
-                    SettingsCardDivider()
-                    SettingRow(
-                        title = "色彩方案",
-                        leading = { Icon(Icons.Rounded.Palette, contentDescription = null) },
-                        trailing = {
+                    trailing = {
+                        Box {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text(
-                                    settings.seedTheme.label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
                                 Box(
                                     Modifier
                                         .size(22.dp)
                                         .clip(CircleShape)
-                                        .background(Color(settings.seedTheme.argb)),
+                                        .background(MaterialTheme.colorScheme.primary),
                                 )
                                 Icon(Icons.Rounded.ChevronRight, contentDescription = null)
                             }
-                        },
-                        onClick = { showSeedSheet = true },
-                    )
+                            DropdownMenu(
+                                expanded = showColorMenu,
+                                onDismissRequest = { showColorMenu = false },
+                            ) {
+                                listOf(
+                                    ThemeColorSource.MANUAL,
+                                    ThemeColorSource.COVER,
+                                    ThemeColorSource.MONET,
+                                ).filter { it in colorSources }.forEach { source ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                when (source) {
+                                                    ThemeColorSource.MANUAL -> "手动"
+                                                    ThemeColorSource.COVER -> "跟随封面"
+                                                    ThemeColorSource.MONET -> "跟随系统"
+                                                },
+                                            )
+                                        },
+                                        onClick = {
+                                            onUpdate { it.copy(themeColorSource = source) }
+                                            showColorMenu = false
+                                        },
+                                        trailingIcon = if (activeColorSource == source) {
+                                            { Icon(Icons.Rounded.Check, contentDescription = null) }
+                                        } else {
+                                            null
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    onClick = { showColorMenu = true },
+                )
+                // m3e origin: the 色彩方案 row grows in below the 主题色 row (expand from
+                // the top edge), and the seed picker pops out anchored below this
+                // exact row instead of a centered dialog window.
+                AnimatedVisibility(
+                    visible = activeColorSource == ThemeColorSource.MANUAL,
+                    enter = expandVertically(
+                        expandFrom = Alignment.Top,
+                        animationSpec = spring(dampingRatio = 1.1f, stiffness = 220f),
+                    ) + fadeIn(tween(160)),
+                    exit = shrinkVertically(
+                        shrinkTowards = Alignment.Top,
+                        animationSpec = spring(dampingRatio = 1.1f, stiffness = 220f),
+                    ) + fadeOut(tween(120)),
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        Box(
+                            Modifier.fillMaxWidth().onGloballyPositioned { coords ->
+                                seedAnchorWidth = coords.size.width
+                                seedAnchorHeight = coords.size.height
+                            },
+                        ) {
+                            SettingRow(
+                                title = "色彩方案",
+                                leading = { Icon(Icons.Rounded.Palette, contentDescription = null) },
+                                trailing = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            settings.seedTheme.zh,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Box(
+                                            Modifier
+                                                .size(22.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(settings.seedTheme.argb)),
+                                        )
+                                        Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+                                    }
+                                },
+                                onClick = { showSeedSheet = true },
+                            )
+                            if (showSeedSheet) {
+                                var draftSeed by remember(showSeedSheet, settings.seedTheme) {
+                                    mutableStateOf(settings.seedTheme)
+                                }
+                                var seedPopupShown by remember { mutableStateOf(false) }
+                                LaunchedEffect(Unit) { seedPopupShown = true }
+                                val popupScale by animateFloatAsState(
+                                    if (seedPopupShown) 1f else 0.92f,
+                                    spring(dampingRatio = 1.1f, stiffness = 400f),
+                                    label = "seedPopupScale",
+                                )
+                                val popupAlpha by animateFloatAsState(
+                                    if (seedPopupShown) 1f else 0f,
+                                    tween(140),
+                                    label = "seedPopupAlpha",
+                                )
+                                val density = LocalDensity.current
+                                // The anchor Box now spans the full list width (the card shell
+                                // is gone); inset the popup by the row gutter so it lines up
+                                // with the 色彩方案 row container. Row bounds arrive one layout
+                                // pass after the popup's first frame — never force width(0).
+                                val gutterPx = with(density) { 12.dp.roundToPx() }
+                                val anchorWidth = if (seedAnchorWidth > gutterPx * 2) {
+                                    Modifier.width(with(density) { (seedAnchorWidth - gutterPx * 2).toDp() })
+                                } else {
+                                    Modifier
+                                }
+                                Popup(
+                                    onDismissRequest = { showSeedSheet = false },
+                                    offset = IntOffset(gutterPx, seedAnchorHeight),
+                                    properties = PopupProperties(
+                                        focusable = true,
+                                        dismissOnBackPress = true,
+                                        dismissOnClickOutside = true,
+                                    ),
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(SonaUi.listItemRadius),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        tonalElevation = 6.dp,
+                                        modifier = anchorWidth.graphicsLayer {
+                                            transformOrigin = TransformOrigin(0f, 0f)
+                                            scaleX = popupScale
+                                            scaleY = popupScale
+                                            alpha = popupAlpha
+                                        },
+                                    ) {
+                                        SeedThemeSheet(
+                                            selected = draftSeed,
+                                            onSelect = { draftSeed = it },
+                                            onCancel = { showSeedSheet = false },
+                                            onConfirm = {
+                                                onUpdate { it.copy(seedTheme = draftSeed) }
+                                                showSeedSheet = false
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -245,7 +438,6 @@ fun SettingsScreen(
                     trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
                     onClick = { showQualitySheet = true },
                 )
-                SettingsCardDivider()
                 SettingRow(
                     title = "音效",
                     subtitle = settings.audioEffect.label,
@@ -253,7 +445,6 @@ fun SettingsScreen(
                     trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
                     onClick = { showEffectSheet = true },
                 )
-                SettingsCardDivider()
                 SettingRow(
                     title = "播放页保持亮屏",
                     subtitle = "仅完整播放页在前台时生效，暂停时也保持亮屏",
@@ -265,7 +456,6 @@ fun SettingsScreen(
                         )
                     },
                 )
-                SettingsCardDivider()
                 SettingRow(
                     title = "波浪进度条",
                     subtitle = "播放时流动，暂停时平滑收拢",
@@ -277,7 +467,6 @@ fun SettingsScreen(
                         )
                     },
                 )
-                SettingsCardDivider()
                 SettingRow(
                     title = "沉浸式播放器",
                     subtitle = "封面与歌词优先，仅保留核心播放控制",
@@ -289,7 +478,6 @@ fun SettingsScreen(
                         )
                     },
                 )
-                SettingsCardDivider()
                 SettingRow(
                     title = "缓存管理",
                     subtitle = "上限 ${settings.cacheLimitMb} MB",
@@ -297,7 +485,6 @@ fun SettingsScreen(
                     trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
                     onClick = onOpenCache,
                 )
-                SettingsCardDivider()
                 SettingRow(
                     title = "每日概念会员",
                     subtitle = "登录后每天尝试领取一次",
@@ -325,7 +512,6 @@ fun SettingsScreen(
                         )
                     },
                 )
-                SettingsCardDivider()
                 SettingRow(
                     title = "蓝牙歌词",
                     subtitle = "通过媒体信息发送当前歌词；车机显示效果因设备而异",
@@ -337,7 +523,6 @@ fun SettingsScreen(
                         )
                     },
                 )
-                SettingsCardDivider()
                 SettingRow(
                     title = "桌面歌词",
                     subtitle = if (settings.floatingLyricsEnabled) "轻触歌词打开控制栏；右侧 × 或播放通知可关闭" else "显示在其他应用上层，需要授予悬浮窗权限",
@@ -359,77 +544,78 @@ fun SettingsScreen(
                             },
                         )
                     },
-                )
-                if (settings.floatingLyricsEnabled) {
-                    Column(Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text("字号", style = MaterialTheme.typography.bodyMedium)
-                            Text("${settings.floatingLyricsFontSize} sp", style = MaterialTheme.typography.labelLarge)
-                        }
-                        Slider(
-                            value = settings.floatingLyricsFontSize.toFloat(),
-                            onValueChange = { value ->
-                                val size = value.toInt().coerceIn(14, 32)
-                                onUpdate { it.copy(floatingLyricsFontSize = size) }
-                            },
-                            valueRange = 14f..32f,
-                            steps = 17,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Text("文字颜色", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
-                        Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            FloatingLyricsColor.themeOptions.forEach { color ->
-                                Column(
-                                    modifier = Modifier.clickable { onUpdate { it.copy(floatingLyricsColor = color) } }
-                                        .padding(vertical = 4.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    Box(
-                                        Modifier.size(34.dp).clip(CircleShape).background(Color(color.argb))
-                                            .border(
-                                                if (settings.floatingLyricsColor == color) 3.dp else 1.dp,
-                                                if (settings.floatingLyricsColor == color) MaterialTheme.colorScheme.primary
-                                                else MaterialTheme.colorScheme.outlineVariant,
-                                                CircleShape,
-                                            ),
-                                        contentAlignment = Alignment.Center,
+                ) {
+                    if (settings.floatingLyricsEnabled) {
+                        Column(Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text("字号", style = MaterialTheme.typography.bodyMedium)
+                                Text("${settings.floatingLyricsFontSize} sp", style = MaterialTheme.typography.labelLarge)
+                            }
+                            Slider(
+                                value = settings.floatingLyricsFontSize.toFloat(),
+                                onValueChange = { value ->
+                                    val size = value.toInt().coerceIn(14, 32)
+                                    onUpdate { it.copy(floatingLyricsFontSize = size) }
+                                },
+                                valueRange = 14f..32f,
+                                steps = 17,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Text("文字颜色", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                FloatingLyricsColor.themeOptions.forEach { color ->
+                                    Column(
+                                        modifier = Modifier.clickable { onUpdate { it.copy(floatingLyricsColor = color) } }
+                                            .padding(vertical = 4.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
                                     ) {
-                                        if (settings.floatingLyricsColor == color) Icon(
-                                            androidx.compose.material.icons.Icons.Rounded.Check,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(16.dp),
-                                        )
+                                        Box(
+                                            Modifier.size(34.dp).clip(CircleShape).background(Color(color.argb))
+                                                .border(
+                                                    if (settings.floatingLyricsColor == color) 3.dp else 1.dp,
+                                                    if (settings.floatingLyricsColor == color) MaterialTheme.colorScheme.primary
+                                                    else MaterialTheme.colorScheme.outlineVariant,
+                                                    CircleShape,
+                                                ),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            if (settings.floatingLyricsColor == color) Icon(
+                                                androidx.compose.material.icons.Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                        Text(color.label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                     }
-                                    Text(color.label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                 }
                             }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text("居中对齐", style = MaterialTheme.typography.bodyMedium)
-                            Switch(
-                                checked = settings.floatingLyricsCentered,
-                                onCheckedChange = { centered -> onUpdate { it.copy(floatingLyricsCentered = centered) } },
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text("居中对齐", style = MaterialTheme.typography.bodyMedium)
+                                Switch(
+                                    checked = settings.floatingLyricsCentered,
+                                    onCheckedChange = { centered -> onUpdate { it.copy(floatingLyricsCentered = centered) } },
+                                )
+                            }
+                            Text(
+                                "轻触歌词打开控制栏；使用 × 关闭桌面歌词，也可通过播放通知关闭。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 2.dp),
                             )
                         }
-                        Text(
-                            "轻触歌词打开控制栏；使用 × 关闭桌面歌词，也可通过播放通知关闭。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
                     }
                 }
             }
@@ -462,7 +648,8 @@ fun SettingsScreen(
     }
 
     if (showEffectSheet) {
-        ModalBottomSheet(onDismissRequest = { showEffectSheet = false }) {
+        ModalBottomSheet(onDismissRequest = { showEffectSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             SettingsEffectSheet(
                 selected = settings.audioEffect,
                 availableAudioEffects = availableAudioEffects,
@@ -474,42 +661,13 @@ fun SettingsScreen(
         }
     }
 
-    if (showSeedSheet) {
-        var draftSeed by remember(showSeedSheet, settings.seedTheme) { mutableStateOf(settings.seedTheme) }
-        Dialog(onDismissRequest = { showSeedSheet = false }) {
-            Surface(
-                shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 6.dp,
-            ) {
-                SeedThemeSheet(
-                    selected = draftSeed,
-                    onSelect = { draftSeed = it },
-                    onCancel = { showSeedSheet = false },
-                    onConfirm = {
-                        onUpdate { it.copy(seedTheme = draftSeed) }
-                        showSeedSheet = false
-                    },
-                )
-            }
-        }
-    }
 }
 
 @Composable
 private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        shape = SonaUi.cardShape,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-    ) {
-        Column(content = content)
-    }
-}
-
-@Composable
-private fun SettingsCardDivider() {
-    HorizontalDivider(modifier = Modifier.padding(start = 56.dp, end = 16.dp))
+    // image-8: each SettingRow carries its own rounded container + gap; the shared
+    // card shell and hairline dividers are gone.
+    Column(content = content)
 }
 
 @Composable
@@ -522,58 +680,69 @@ private fun SeedThemeSheet(
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp)) {
         Text("色彩方案", style = MaterialTheme.typography.headlineSmall)
         Text(
-            selected.label,
+            selected.zh,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
         )
-        SeedTheme.entries.chunked(4).forEach { row ->
+        // Picker rows in the reference style: a diagonally split two-tone disc (seed ∩
+        // its derived primary), the Chinese scheme name, and six role dots
+        // (primary/secondary/tertiary + their containers) instead of a radio.
+        SeedTheme.entries.forEach { seed ->
+            val isSelected = selected == seed
+            val scheme = remember(seed) { m3ColorScheme(Color(seed.argb), dark = false) }
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    // image-14: gapped rounded row containers; selected = full-row tint.
+                    .padding(vertical = 4.dp)
+                    .clip(RoundedCornerShape(SonaUi.listItemRadius))
+                    .background(
+                        if (isSelected) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                    )
+                    .clickable { onSelect(seed) }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                row.forEach { seed ->
-                    val isSelected = selected == seed
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { onSelect(seed) }
-                            .padding(vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(CircleShape)
-                                .background(Color(seed.argb))
-                                .border(
-                                    width = if (isSelected) 3.dp else 0.dp,
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                    shape = CircleShape,
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (isSelected) {
-                                Icon(
-                                    Icons.Rounded.Check,
-                                    contentDescription = "已选",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            }
+                Box(Modifier.size(40.dp).clip(CircleShape)) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        drawRect(Color(seed.argb))
+                        val light = Path().apply {
+                            moveTo(size.width, 0f)
+                            lineTo(size.width, size.height)
+                            lineTo(0f, size.height)
+                            close()
                         }
-                        Text(
-                            seed.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 6.dp),
+                        drawPath(light, scheme.primary)
+                    }
+                }
+                Text(
+                    seed.zh,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f).padding(start = 16.dp),
+                )
+                // image-14: overlapping tonal dots — solid primary first, tints after,
+                // each ringed in surface so the stack reads as separate chips.
+                Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+                    listOf(
+                        scheme.primary, scheme.primaryContainer,
+                        scheme.secondary, scheme.secondaryContainer,
+                        scheme.tertiary, scheme.tertiaryContainer,
+                    ).forEach { dot ->
+                        Box(
+                            Modifier
+                                .size(14.dp)
+                                .clip(CircleShape)
+                                .background(dot)
+                                .border(1.dp, MaterialTheme.colorScheme.surface, CircleShape),
                         )
                     }
                 }
-                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
         Row(

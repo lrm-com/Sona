@@ -9,9 +9,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReadingPaletteAndMotionTest {
-    @Test fun incomingPageIsVisibleBeforeOutgoingPageCanExposeTheWindow() {
-        for (ms in 0..300) {
-            assertTrue("coverage at $ms ms", PageMotion.coverageAt(ms) > 0.9f)
+    @Test fun fadeThroughLeavesBeforeItArrives() {
+        // M3 fade-through phases: the outgoing page covers fully at the start…
+        assertEquals(1f, PageMotion.coverageAt(0), 0.01f)
+        // …clears out by the 90ms handoff (the sequential crossover intentionally dips)…
+        assertTrue("handoff", PageMotion.coverageAt(PageMotion.fadeThroughExitMillis) < 0.05f)
+        // …and the incoming page fully covers by the 300ms spec budget.
+        assertTrue("settled", PageMotion.coverageAt(PageMotion.totalMillis) > 0.99f)
+        // After the handoff coverage only rises — never dips again mid-arrival.
+        var previous = 0f
+        for (ms in PageMotion.fadeThroughEnterDelayMillis..PageMotion.totalMillis) {
+            val coverage = PageMotion.coverageAt(ms)
+            assertTrue("coverage at $ms ms", coverage >= previous - 0.001f)
+            previous = coverage
         }
     }
 

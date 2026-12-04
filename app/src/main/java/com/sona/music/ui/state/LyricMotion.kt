@@ -33,9 +33,44 @@ internal class LyricPlaybackClock {
 
 internal data class LyricDepth(val alpha: Float, val scale: Float, val blurStep: Int)
 
-/** Stagger only nearby rows; distant lazy items do not accumulate long-running delays. */
-internal fun lyricStaggerDelayMs(index: Int, activeIndex: Int): Long =
-    kotlin.math.abs(index - activeIndex).coerceAtMost(6) * 28L
+/**
+ * AMLL's stagger cascade (`lyric-player/index.ts` setTransform loop): walking the visible
+ * lines top→bottom, each line starts its position spring `baseDelay` (50ms) after the
+ * previous one; at/below the focus line the step decays by ×1/1.05 so the wave eases out
+ * downward. Lines above the focus keep the constant 50ms step.
+ *
+ * @param visibleIndices visible line indices in visual (ascending) order.
+ * @return per-line start delay in ms.
+ */
+internal fun lyricStaggerCascadeDelays(visibleIndices: List<Int>, activeIndex: Int): Map<Int, Long> {
+    var delayMs = 0.0
+    var baseMs = 50.0
+    val delays = LinkedHashMap<Int, Long>(visibleIndices.size)
+    for (index in visibleIndices) {
+        delays[index] = delayMs.toLong()
+        delayMs += baseMs
+        if (index >= activeIndex) baseMs /= 1.05
+    }
+    return delays
+}
+
+/**
+ * AMLL's interval spring policy (`getPosYSpringPolicy`), now used for each line's own
+ * position spring inside the stagger wave: the gap to the next line, clamped to
+ * 100–800ms, maps onto stiffness 170–220 on a ratio^0.2 curve (short gaps snap, long
+ * gaps glide). Its damping coefficient `c = sqrt(k) * 2.2` is a constant Compose
+ * dampingRatio of 1.1 across the whole band, because
+ * `ratio = c / (2 * sqrt(k)) = 2.2 / 2 = 1.1`.
+ *
+ * @return `stiffness to dampingRatio` for `spring(...)`.
+ */
+internal fun intervalSpringPolicy(gapMs: Long): Pair<Float, Float> {
+    val gap = gapMs.coerceIn(100L, 800L)
+    val t = (gap - 100L) / 700f
+    // java.lang.Math: the kotlin.math.pow reference failed to resolve in this toolchain.
+    val stiffness = 170f + Math.pow(1.0 - t.toDouble(), 0.2).toFloat() * 50f
+    return stiffness to 1.1f
+}
 
 internal fun lyricDepth(distance: Float, active: Boolean, browsing: Boolean, fade: Boolean, distant: Boolean, blur: Boolean): LyricDepth {
     if (active) return LyricDepth(1f, 1f, 0)

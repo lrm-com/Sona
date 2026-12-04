@@ -3,9 +3,6 @@ package com.sona.music.ui.components
 import com.sona.music.ui.state.LocalSongSelection
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Close
@@ -16,13 +13,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
@@ -70,7 +65,8 @@ fun rememberDetailCollapse(listState: LazyListState, headerHeight: Dp = 440.dp):
     }.value
 }
 
-/** One compact top bar. Search replaces the title rather than adding a permanent row. */
+/** One compact top bar. The search action hands off to the page's full-page search mode
+ * ([DetailSearchPage]) instead of docking a text field inside the bar. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun DetailTopBar(
@@ -81,21 +77,17 @@ fun DetailTopBar(
     headerHeight: Dp = 440.dp,
     collapseProgress: Float? = null,
     searchQuery: String? = null,
-    onSearchQueryChange: ((String) -> Unit)? = null,
-    searchPlaceholder: String = "在当前页面搜索",
+    onSearch: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    if (LocalSongSelection.current?.state?.active == true) { SongSelectionToolbar(); return }
-    var searching by rememberSaveable { mutableStateOf(false) }
-    val keyboard = LocalSoftwareKeyboardController.current
-    val focus = LocalFocusManager.current
-    val requester = remember { FocusRequester() }
-    fun closeSearch() { searching = false; focus.clearFocus(); keyboard?.hide() }
-    BackHandler(searching) { closeSearch() }
-    LaunchedEffect(searching) { if (searching) requester.requestFocus() }
+    if (LocalSongSelection.current?.state?.active == true) {
+        // Paint the status bar solid while selecting (the selection bar insets its own content).
+        Box(modifier.background(MaterialTheme.colorScheme.background)) { SongSelectionToolbar() }
+        return
+    }
     val progress = (collapseProgress ?: rememberDetailCollapse(listState, headerHeight)).coerceIn(0f, 1f)
-    val inRatio = if (searching) 1f else ((progress - 0.25f) / 0.45f).coerceIn(0f, 1f)
-    val bgRatio = if (searching) 1f else ((progress - 0.38f) / 0.32f).coerceIn(0f, 1f)
+    val inRatio = ((progress - 0.25f) / 0.45f).coerceIn(0f, 1f)
+    val bgRatio = ((progress - 0.38f) / 0.32f).coerceIn(0f, 1f)
     val background = MaterialTheme.colorScheme.background
     val contentColor = lerp(Color.White, MaterialTheme.colorScheme.onSurface, maxOf((progress * 2f).coerceIn(0f, 1f), bgRatio))
     val smallOffset = with(LocalDensity.current) { 6.dp.toPx() }
@@ -105,48 +97,23 @@ fun DetailTopBar(
             expandedHeight = 56.dp,
             windowInsets = WindowInsets(0, 0, 0, 0),
             title = {
-                if (searching && onSearchQueryChange != null) {
-                    BasicTextField(
-                        value = searchQuery.orEmpty(), onValueChange = onSearchQueryChange,
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = contentColor),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRequester(requester)
-                            .testTag("detail-search-input"),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); focus.clearFocus() }),
-                        decorationBox = { field ->
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
-                                if (searchQuery.isNullOrEmpty()) Text(searchPlaceholder,
-                                    style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                field()
-                            }
-                        },
-                    )
-                } else Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = contentColor,
+                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = contentColor,
                     modifier = Modifier.graphicsLayer { alpha = inRatio; translationY = smallOffset * (1f - inRatio) })
             },
             navigationIcon = {
-                IconButton(onClick = { if (searching) closeSearch() else onBack() }) {
-                    Icon(if (searching) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = if (searching) "收起页内搜索" else "返回", tint = contentColor)
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = contentColor)
                 }
             },
             actions = {
-                if (searching) {
-                    if (!searchQuery.isNullOrEmpty()) IconButton(onClick = { onSearchQueryChange?.invoke("") }) {
-                        Icon(Icons.Rounded.Clear, "清除页内搜索", tint = contentColor)
+                if (onSearch != null) IconButton(onClick = onSearch, modifier = Modifier.semantics {
+                    stateDescription = if (searchQuery.isNullOrBlank()) "未筛选" else "已筛选：$searchQuery"
+                }) {
+                    BadgedBox(badge = { if (!searchQuery.isNullOrBlank()) Badge() }) {
+                        Icon(Icons.Rounded.Search, "页内搜索", tint = contentColor)
                     }
-                } else {
-                    if (onSearchQueryChange != null) IconButton(onClick = { searching = true }, modifier = Modifier.semantics {
-                        stateDescription = if (searchQuery.isNullOrBlank()) "未筛选" else "已筛选：$searchQuery"
-                    }) {
-                        BadgedBox(badge = { if (!searchQuery.isNullOrBlank()) Badge() }) {
-                            Icon(Icons.Rounded.Search, "页内搜索", tint = contentColor)
-                        }
-                    }
-                    actions()
                 }
+                actions()
             },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent,
                 titleContentColor = contentColor, navigationIconContentColor = contentColor, actionIconContentColor = contentColor),
@@ -154,15 +121,115 @@ fun DetailTopBar(
     }
 }
 
+/**
+ * Full-page in-detail search (方案A): the page swaps its immersive layout for a Material 3
+ * SearchBar, a result-count row, and the same list filtered live underneath. The query
+ * itself lives on the overlay page (`page.filter`), so closing search keeps the filter and
+ * the original list keeps its scroll position (both screens reuse the same LazyListState).
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun DetailSearchPage(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholder: String,
+    summary: String,
+    onExit: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { requester.requestFocus() }
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding(),
+    ) {
+        SearchBar(
+            inputField = {
+                SearchBarDefaults.InputField(
+                    query = query,
+                    onQueryChange = onQueryChange,
+                    onSearch = { keyboard?.hide(); focus.clearFocus() },
+                    expanded = false,
+                    onExpandedChange = {},
+                    placeholder = { Text(placeholder, maxLines = 1) },
+                    leadingIcon = {
+                        IconButton(onClick = onExit) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "收起页内搜索")
+                        }
+                    },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) IconButton(onClick = { onQueryChange("") }) {
+                            Icon(Icons.Rounded.Clear, contentDescription = "清除页内搜索")
+                        }
+                    },
+                    modifier = Modifier.focusRequester(requester).testTag("detail-search-input"),
+                )
+            },
+            expanded = false,
+            onExpandedChange = {},
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            content = {},
+        )
+        Text(
+            summary,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+        )
+        Box(Modifier.weight(1f).fillMaxWidth(), content = { content() })
+    }
+}
+
+/**
+ * 空查询占位：页内搜索在输入关键词前不展示任何内容（歌单/专辑/艺术家通用），
+ * 输入后由调用方渲染结果（艺术家页同时列出歌曲与专辑两个分组）。
+ */
+@Composable
+fun SearchPromptHint(subtitle: String, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = 32.dp),
+        ) {
+            Icon(
+                Icons.Rounded.Search,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(40.dp),
+            )
+            Text(
+                "输入关键词开始搜索",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(top = 14.dp),
+            )
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+}
+
 @Composable
 internal fun DetailOverflowMenu(
-    onRefresh: () -> Unit,
+    onRefresh: (() -> Unit)? = null,
     onSort: (() -> Unit)? = null,
     sortLabel: String = "排序",
     extraLabel: String? = null,
     extraEnabled: Boolean = true,
     onExtra: (() -> Unit)? = null,
 ) {
+    // Bulk tools (多选/排序/刷新/加入歌单) live in the bottom tools pill; the ⋮ keeps only
+    // page-specific items (e.g. 收藏歌单) and disappears entirely when there are none.
+    if (onRefresh == null && onSort == null && (extraLabel == null || onExtra == null)) return
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }) { Icon(Icons.Rounded.MoreVert, "更多详情操作") }
@@ -170,7 +237,7 @@ internal fun DetailOverflowMenu(
             onSort?.let { action -> DropdownMenuItem(text = { Text(sortLabel) }, onClick = { expanded = false; action() }) }
             if (extraLabel != null && onExtra != null) DropdownMenuItem(
                 text = { Text(extraLabel) }, enabled = extraEnabled, onClick = { expanded = false; onExtra() })
-            DropdownMenuItem(text = { Text("刷新") }, onClick = { expanded = false; onRefresh() })
+            onRefresh?.let { action -> DropdownMenuItem(text = { Text("刷新") }, onClick = { expanded = false; action() }) }
         }
     }
 }

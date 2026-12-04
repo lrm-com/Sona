@@ -30,7 +30,7 @@ class AppNavigationSeekTest {
     private fun mount() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val settings = SettingsRepository(context)
-        settings.update { it.copy(themeMode = ThemeMode.DARK) }
+        settings.update { it.copy(themeMode = ThemeMode.DARK, onboarded = true) }
         val session = SessionRepository(context, context.getSharedPreferences("test_secrets", Context.MODE_PRIVATE)).also { it.clearSession() }
         val queue = PlaybackQueueRepository(context)
         queue.save(listOf(Song("restored", "冷启动定位测试", "艺人", "专辑", "03:00", 0)), "restored")
@@ -102,13 +102,33 @@ class AppNavigationSeekTest {
         compose.onNodeWithTag("player-pager").assertIsDisplayed()
         compose.mainClock.autoAdvance = false
         compose.onNodeWithContentDescription("下滑或点按收起播放页").performClick()
-        compose.mainClock.advanceTimeBy(80)
+        // Grab mid-dismiss (the close spring runs ~300ms; 100ms matches the proven
+        // sharedCover twin so both interruptions hit the same sheet region).
+        compose.mainClock.advanceTimeBy(100)
         // The first mini player remains under the shield; the second is the interrupt target.
-        compose.onAllNodesWithTag("mini-player")[1].assertIsDisplayed().performTouchInput { click(center) }
+        // The sheet renders above the shield mini (z -1), so interruption is the designed
+        // grab: a vertical drag from the mini's position is caught by the sheet overlay.
+        compose.onAllNodesWithTag("mini-player")[1].assertIsDisplayed().performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(0f, -500f), delayMillis = 120)
+            up()
+        }
         compose.mainClock.advanceTimeBy(2000)
         compose.mainClock.autoAdvance = true
-        val pager = compose.onNodeWithTag("player-pager").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        assertTrue("Reopening must cancel the in-flight dismiss animation: $pager", pager.top < 500f)
+        // Report the exact end state on failure: null = sheet fully closed (dismiss won),
+        // large top = sheet stuck near its closed offset (interruption cancelled the
+        // animation but never settled it back open).
+        val header = runCatching {
+            compose.onNodeWithTag("player-header").fetchSemanticsNode().boundsInRoot
+        }.getOrNull()
+        val pager = runCatching {
+            compose.onNodeWithTag("player-pager").fetchSemanticsNode().boundsInRoot
+        }.getOrNull()
+        assertTrue(
+            "Grabbing the mini must cancel the in-flight dismiss and reopen the sheet: " +
+                "header=$header pager=$pager",
+            header != null && pager != null && header.top < 500f && pager.top < 500f,
+        )
         compose.onNodeWithContentDescription("下滑或点按收起播放页").performClick()
         compose.onNodeWithTag("mini-player").assertIsDisplayed()
     }
@@ -139,7 +159,11 @@ class AppNavigationSeekTest {
         compose.mainClock.advanceTimeBy(100)
         val closing = compose.onNodeWithTag("shared-player-cover").assertExists().fetchSemanticsNode().boundsInRoot
         assertTrue("Cover should move toward the mini player during close: $expanded / $closing", closing.center.y > expanded.center.y)
-        compose.onAllNodesWithTag("mini-player")[1].performTouchInput { click(center) }
+        compose.onAllNodesWithTag("mini-player")[1].performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(0f, -500f), delayMillis = 120)
+            up()
+        }
         compose.mainClock.advanceTimeBy(80)
         val reopening = compose.onNodeWithTag("shared-player-cover").assertExists().fetchSemanticsNode().boundsInRoot
         assertTrue("Cover should return toward the player after interruption: $closing / $reopening", reopening.center.y < closing.center.y)

@@ -14,22 +14,23 @@ enum class ThemeColorSource(val label: String) {
 }
 enum class LyricAnimationMode { AUTO, OFF }
 enum class FloatingLyricsColor(val argb: Int, val label: String) {
-    SKY(com.sona.music.data.SeedTheme.SKY.argb.toInt(), "海空蓝"),
-    MINT(com.sona.music.data.SeedTheme.MINT.argb.toInt(), "薄荷绿"),
-    ROSE(com.sona.music.data.SeedTheme.ROSE.argb.toInt(), "玫瑰红"),
-    VIOLET(com.sona.music.data.SeedTheme.VIOLET.argb.toInt(), "紫藤"),
-    JADE(com.sona.music.data.SeedTheme.JADE.argb.toInt(), "青玉"),
-    CYAN(com.sona.music.data.SeedTheme.CYAN.argb.toInt(), "湖青"),
-    BLUE(com.sona.music.data.SeedTheme.BLUE.argb.toInt(), "晴蓝"),
-    INDIGO(com.sona.music.data.SeedTheme.INDIGO.argb.toInt(), "靛蓝"),
-    GRAPE(com.sona.music.data.SeedTheme.GRAPE.argb.toInt(), "葡萄紫"),
-    MAGENTA(com.sona.music.data.SeedTheme.MAGENTA.argb.toInt(), "品红"),
-    CORAL(com.sona.music.data.SeedTheme.CORAL.argb.toInt(), "珊瑚"),
-    AMBER(com.sona.music.data.SeedTheme.AMBER.argb.toInt(), "琥珀"),
-    OLIVE(com.sona.music.data.SeedTheme.OLIVE.argb.toInt(), "橄榄"),
-    FOREST(com.sona.music.data.SeedTheme.FOREST.argb.toInt(), "森林"),
-    SLATE(com.sona.music.data.SeedTheme.SLATE.argb.toInt(), "石板"),
-    CLAY(com.sona.music.data.SeedTheme.CLAY.argb.toInt(), "陶土"),
+    // Literal values: this picker is independent of the theme seed presets below.
+    SKY(0xFF0B6BA8.toInt(), "海空蓝"),
+    MINT(0xFF00997A.toInt(), "薄荷绿"),
+    ROSE(0xFFC2185B.toInt(), "玫瑰红"),
+    VIOLET(0xFF7B4DE0.toInt(), "紫藤"),
+    JADE(0xFF0B8F73.toInt(), "青玉"),
+    CYAN(0xFF00838F.toInt(), "湖青"),
+    BLUE(0xFF2F63E0.toInt(), "晴蓝"),
+    INDIGO(0xFF4A5BC9.toInt(), "靛蓝"),
+    GRAPE(0xFF8B3FD1.toInt(), "葡萄紫"),
+    MAGENTA(0xFFC9268C.toInt(), "品红"),
+    CORAL(0xFFD9534F.toInt(), "珊瑚"),
+    AMBER(0xFFC46B00.toInt(), "琥珀"),
+    OLIVE(0xFF778500.toInt(), "橄榄"),
+    FOREST(0xFF2F8F45.toInt(), "森林"),
+    SLATE(0xFF4C6072.toInt(), "石板"),
+    CLAY(0xFFA75F3F.toInt(), "陶土"),
     WHITE(0xFFFFFFFF.toInt(), "白色"),
     GREEN(0xFF00B967.toInt(), "绿"),
     RED(0xFFE53935.toInt(), "红");
@@ -77,35 +78,37 @@ val AudioEffectMode.canGenerateFromOriginal: Boolean
         AudioEffectMode.SURNAY,
         AudioEffectMode.DJ,
     )
-enum class SeedTheme(val argb: Long, val label: String) {
-    SKY(0xFF0B6BA8, "海空蓝"),
-    MINT(0xFF00997A, "薄荷绿"),
-    ROSE(0xFFC2185B, "玫瑰红"),
-    VIOLET(0xFF7B4DE0, "紫藤"),
-    JADE(0xFF0B8F73, "青玉"),
-    CYAN(0xFF00838F, "湖青"),
-    BLUE(0xFF2F63E0, "晴蓝"),
-    INDIGO(0xFF4A5BC9, "靛蓝"),
-    GRAPE(0xFF8B3FD1, "葡萄紫"),
-    MAGENTA(0xFFC9268C, "品红"),
-    CORAL(0xFFD9534F, "珊瑚"),
-    AMBER(0xFFC46B00, "琥珀"),
-    OLIVE(0xFF778500, "橄榄"),
-    FOREST(0xFF2F8F45, "森林"),
-    SLATE(0xFF4C6072, "石板"),
-    CLAY(0xFFA75F3F, "陶土"),
+/** m3e-canvas baseline seed set: seven schemes; `zh` is the display name in the picker. */
+enum class SeedTheme(val argb: Long, val label: String, val zh: String) {
+    PURPLE(0xFF6750A4, "Purple", "紫"),
+    BLUE(0xFF0061A4, "Blue", "蓝"),
+    GREEN(0xFF3F6833, "Green", "绿"),
+    CORAL(0xFFA32E1F, "Coral", "珊瑚"),
+    AMBER(0xFF8F5600, "Amber", "琥珀"),
+    TEAL(0xFF00696E, "Teal", "青色"),
+    MONO(0xFF777777, "Mono", "单色"),
+}
+
+/** 圆角程度: scales every shared SonaUi radius (m3e scaleR semantics; artwork excluded). */
+enum class ShapeScale(val factor: Float, val label: String) {
+    SQUARE(0.35f, "方形"),
+    ROUND(1f, "圆角"),
+    FULL(1.6f, "全圆"),
 }
 
 data class SonaSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val themeColorSource: ThemeColorSource = ThemeColorSource.MONET,
-    val seedTheme: SeedTheme = SeedTheme.SKY,
+    val seedTheme: SeedTheme = SeedTheme.PURPLE,
+    val shapeScale: ShapeScale = ShapeScale.ROUND,
     val amoledBackground: Boolean = false,
     val cacheLimitMb: Int = 1024,
     val autoClaimVip: Boolean = true,
     val playbackMode: PlaybackMode = PlaybackMode.LIST_LOOP,
     val audioQuality: AudioQuality = AudioQuality.HIGH,
     val audioEffect: AudioEffectMode = AudioEffectMode.ORIGINAL,
+    /** 全局播放倍速，0.5×–2.0×；FM 电台同受其影响（peak 模式不与倍速混用）。 */
+    val playbackSpeed: Float = 1f,
     val immersivePlayer: Boolean = false,
     val keepScreenOn: Boolean = false,
     val lyricFontSize: Int = 24,
@@ -120,6 +123,8 @@ data class SonaSettings(
     val showTranslationLyrics: Boolean = true,
     val showRomanizedLyrics: Boolean = false,
     val hideLyricControls: Boolean = false,
+    /** 歌词行过滤正则：匹配到的行被隐藏（通知/悬浮歌词同步）；空串＝不过滤。 */
+    val lyricFilterRegex: String = "",
     val showNotificationLyrics: Boolean = false,
     val showBluetoothLyrics: Boolean = false,
     val floatingLyricsEnabled: Boolean = false,
@@ -128,6 +133,8 @@ data class SonaSettings(
     val floatingLyricsCentered: Boolean = true,
     val floatingLyricsLocked: Boolean = false,
     val wavyProgress: Boolean = true,
+    /** 首次启动引导页（条款/个性化/默认项）完成后置真。 */
+    val onboarded: Boolean = false,
 )
 
 class SettingsRepository(context: Context) {
@@ -143,12 +150,14 @@ class SettingsRepository(context: Context) {
             .putString("theme_color_source", next.themeColorSource.name)
             .putBoolean("dynamic_color", next.themeColorSource == ThemeColorSource.MONET)
             .putString("seed_theme", next.seedTheme.name)
+            .putString("shape_scale", next.shapeScale.name)
             .putBoolean("amoled_background", next.amoledBackground)
             .putInt("cache_limit_mb", next.cacheLimitMb)
             .putBoolean("auto_claim_vip", next.autoClaimVip)
             .putString("playback_mode", next.playbackMode.name)
             .putString("audio_quality", next.audioQuality.name)
             .putString("audio_effect", next.audioEffect.name)
+            .putFloat("playback_speed", next.playbackSpeed.coerceIn(0.5f, 2f))
             .putBoolean("immersive_player", next.immersivePlayer)
             .putBoolean("keep_screen_on", next.keepScreenOn)
             .putInt("lyric_font_size", next.lyricFontSize)
@@ -163,6 +172,7 @@ class SettingsRepository(context: Context) {
             .putBoolean("show_translation_lyrics", next.showTranslationLyrics)
             .putBoolean("show_romanized_lyrics", next.showRomanizedLyrics)
             .putBoolean("hide_lyric_controls", next.hideLyricControls)
+            .putString("lyric_filter_regex", next.lyricFilterRegex)
             .putBoolean("show_notification_lyrics", next.showNotificationLyrics)
             .putBoolean("show_bluetooth_lyrics", next.showBluetoothLyrics)
             .putBoolean("floating_lyrics_enabled", next.floatingLyricsEnabled)
@@ -171,6 +181,7 @@ class SettingsRepository(context: Context) {
             .putBoolean("floating_lyrics_centered", next.floatingLyricsCentered)
             .putBoolean("floating_lyrics_locked", next.floatingLyricsLocked)
             .putBoolean("wavy_progress", next.wavyProgress)
+            .putBoolean("onboarded", next.onboarded)
             .apply()
     }
 
@@ -222,7 +233,8 @@ class SettingsRepository(context: Context) {
                 else -> ThemeColorSource.MANUAL
             },
         ),
-        seedTheme = enumValueOrDefault(preferences.getString("seed_theme", null), SeedTheme.SKY),
+        seedTheme = enumValueOrDefault(preferences.getString("seed_theme", null), SeedTheme.PURPLE),
+        shapeScale = enumValueOrDefault(preferences.getString("shape_scale", null), ShapeScale.ROUND),
         amoledBackground = preferences.getBoolean("amoled_background", false),
         cacheLimitMb = preferences.getInt("cache_limit_mb", 1024).coerceIn(256, 8192),
         autoClaimVip = preferences.getBoolean("auto_claim_vip", true),
@@ -232,6 +244,7 @@ class SettingsRepository(context: Context) {
         ),
         audioQuality = enumValueOrDefault(preferences.getString("audio_quality", null), AudioQuality.HIGH),
         audioEffect = enumValueOrDefault(preferences.getString("audio_effect", null), AudioEffectMode.ORIGINAL),
+        playbackSpeed = preferences.getFloat("playback_speed", 1f).coerceIn(0.5f, 2f),
         immersivePlayer = preferences.getBoolean("immersive_player", false),
         keepScreenOn = preferences.getBoolean("keep_screen_on", false),
         lyricFontSize = preferences.getInt("lyric_font_size", 24),
@@ -249,6 +262,7 @@ class SettingsRepository(context: Context) {
         showTranslationLyrics = preferences.getBoolean("show_translation_lyrics", true),
         showRomanizedLyrics = preferences.getBoolean("show_romanized_lyrics", false),
         hideLyricControls = preferences.getBoolean("hide_lyric_controls", false),
+        lyricFilterRegex = preferences.getString("lyric_filter_regex", null).orEmpty(),
         showNotificationLyrics = preferences.getBoolean("show_notification_lyrics", false),
         showBluetoothLyrics = preferences.getBoolean("show_bluetooth_lyrics", false),
         floatingLyricsEnabled = preferences.getBoolean("floating_lyrics_enabled", false),
@@ -263,6 +277,7 @@ class SettingsRepository(context: Context) {
         floatingLyricsCentered = preferences.getBoolean("floating_lyrics_centered", true),
         floatingLyricsLocked = preferences.getBoolean("floating_lyrics_locked", false),
         wavyProgress = preferences.getBoolean("wavy_progress", true),
+        onboarded = preferences.getBoolean("onboarded", false),
     )
 
     private inline fun <reified T : Enum<T>> enumValueOrDefault(value: String?, fallback: T): T =
