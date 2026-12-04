@@ -47,7 +47,9 @@ class CompactDetailLayoutTest {
         val categoryHeight = with(compose.density) { 48.dp.toPx() }
         assertEquals("Only the category row remains between title and list", categoryHeight, body.top - bar.bottom, 2f)
         compose.onNodeWithContentDescription("页内搜索").performClick()
-        compose.onNodeWithTag("detail-search-input").assert(hasEditableText(""))
+        // 空 query 时 trailing 清除钮不渲染（DetailSearchPage: if (query.isNotEmpty())），
+        // 比直接读文本更贴近产品行为，也避开此 Compose 版本缺失的 hasEditableText。
+        compose.onNodeWithContentDescription("清除页内搜索").assertDoesNotExist()
     }
 
     @Test fun artistIntroductionIsSharedAboveBothTabs() {
