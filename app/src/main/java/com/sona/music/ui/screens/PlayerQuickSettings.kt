@@ -18,6 +18,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -38,6 +39,7 @@ import com.sona.music.data.AudioEffectMode
 import com.sona.music.data.AudioQuality
 import com.sona.music.data.SonaSettings
 import com.sona.music.playback.PlaybackAudioInfo
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
@@ -89,6 +91,47 @@ internal fun QualityQuickSettings(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+        }
+    }
+}
+
+/** 倍速档位：0.5×–2.0×。 */
+internal val PlaybackSpeedOptions = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+
+internal fun formatPlaybackSpeed(speed: Float): String =
+    if (speed % 1f == 0f) "${speed.toInt()}×" else "${speed}×"
+
+@Composable
+internal fun SpeedQuickSettings(
+    current: Float,
+    onSelect: (Float) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
+        Text("倍速", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 4.dp))
+        Text(
+            "当前 ${formatPlaybackSpeed(current)}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 4.dp),
+        )
+        PlaybackSpeedOptions.forEach { speed ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable { onSelect(speed) },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(
+                    selected = abs(speed - current) < 0.01f,
+                    onClick = { onSelect(speed) },
+                )
+                Text(
+                    formatPlaybackSpeed(speed),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
             }
         }
     }
@@ -302,6 +345,26 @@ internal fun LyricQuickSettings(
             title = "隐藏歌词界面控制面板",
             checked = settings.hideLyricControls,
             onCheckedChange = { enabled -> onUpdate { it.copy(hideLyricControls = enabled) } },
+        )
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        val filterInvalid = settings.lyricFilterRegex.isNotBlank() &&
+            runCatching { Regex(settings.lyricFilterRegex) }.isFailure
+        OutlinedTextField(
+            value = settings.lyricFilterRegex,
+            onValueChange = { regex -> onUpdate { it.copy(lyricFilterRegex = regex) } },
+            label = { Text("过滤规则（正则）") },
+            placeholder = { Text("翻译|罗马音|\\[") },
+            supportingText = {
+                Text(
+                    when {
+                        filterInvalid -> "正则无效，暂不过滤"
+                        else -> "匹配到的歌词行会被隐藏；留空则不过滤"
+                    },
+                )
+            },
+            isError = filterInvalid,
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
         )
         Text(
             "歌词源 · 酷狗",

@@ -129,10 +129,11 @@ fun PlayerScreen(
     var showQualitySettings by remember { mutableStateOf(false) }
     var showEffectSettings by remember { mutableStateOf(false) }
     var showSleepTimer by remember { mutableStateOf(false) }
+    var showSpeedSettings by remember { mutableStateOf(false) }
 
     PlayerKeepScreenOn(settings.keepScreenOn, foreground)
     val resumed = rememberPlayerResumed()
-    val canDrag = gesturesEnabled && !showLyricSettings && !showQualitySettings && !showEffectSettings && !showSleepTimer
+    val canDrag = gesturesEnabled && !showLyricSettings && !showQualitySettings && !showEffectSettings && !showSleepTimer && !showSpeedSettings
     val nestedDismiss = rememberPlayerDismissConnection(canDrag, sheetOffset, onSheetDrag, onSheetDragEnd)
     val dragModifier = Modifier.draggable(
         state = rememberDraggableState { if (canDrag) onSheetDrag(it) },
@@ -206,7 +207,7 @@ fun PlayerScreen(
                     song = song, isPlaying = isPlaying, positionMs = positionMs, durationMs = durationMs,
                     onToggle = onTogglePlaying, onSeek = onSeek, onPrevious = onPrevious, onNext = onNext,
                     onQueue = onQueue, playbackMode = settings.playbackMode, onCyclePlaybackMode = onCyclePlaybackMode,
-                    onOpenQuality = { showQualitySettings = true }, onOpenSleepTimer = { showSleepTimer = true },
+                    onOpenSpeed = { showSpeedSettings = true }, playbackSpeed = settings.playbackSpeed, onOpenSleepTimer = { showSleepTimer = true },
                     onOpenSongInfo = onOpenSongActions,
                     canSeek = canSeek,
                     radioModeLabel = radioModeLabel, modeEnabled = modeEnabled, canPrevious = canPrevious,
@@ -235,6 +236,15 @@ fun PlayerScreen(
                         onSelectAudioQuality(it)
                     },
                 )
+            }
+        }
+        if (showSpeedSettings) {
+            ModalBottomSheet(onDismissRequest = { showSpeedSettings = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+                SpeedQuickSettings(current = settings.playbackSpeed, onSelect = { speed ->
+                    showSpeedSettings = false
+                    onUpdateSettings { it.copy(playbackSpeed = speed) }
+                })
             }
         }
         if (showSleepTimer) {

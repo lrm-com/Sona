@@ -107,6 +107,8 @@ data class SonaSettings(
     val playbackMode: PlaybackMode = PlaybackMode.LIST_LOOP,
     val audioQuality: AudioQuality = AudioQuality.HIGH,
     val audioEffect: AudioEffectMode = AudioEffectMode.ORIGINAL,
+    /** 全局播放倍速，0.5×–2.0×；FM 电台同受其影响（peak 模式不与倍速混用）。 */
+    val playbackSpeed: Float = 1f,
     val immersivePlayer: Boolean = false,
     val keepScreenOn: Boolean = false,
     val lyricFontSize: Int = 24,
@@ -121,6 +123,8 @@ data class SonaSettings(
     val showTranslationLyrics: Boolean = true,
     val showRomanizedLyrics: Boolean = false,
     val hideLyricControls: Boolean = false,
+    /** 歌词行过滤正则：匹配到的行被隐藏（通知/悬浮歌词同步）；空串＝不过滤。 */
+    val lyricFilterRegex: String = "",
     val showNotificationLyrics: Boolean = false,
     val showBluetoothLyrics: Boolean = false,
     val floatingLyricsEnabled: Boolean = false,
@@ -153,6 +157,7 @@ class SettingsRepository(context: Context) {
             .putString("playback_mode", next.playbackMode.name)
             .putString("audio_quality", next.audioQuality.name)
             .putString("audio_effect", next.audioEffect.name)
+            .putFloat("playback_speed", next.playbackSpeed.coerceIn(0.5f, 2f))
             .putBoolean("immersive_player", next.immersivePlayer)
             .putBoolean("keep_screen_on", next.keepScreenOn)
             .putInt("lyric_font_size", next.lyricFontSize)
@@ -167,6 +172,7 @@ class SettingsRepository(context: Context) {
             .putBoolean("show_translation_lyrics", next.showTranslationLyrics)
             .putBoolean("show_romanized_lyrics", next.showRomanizedLyrics)
             .putBoolean("hide_lyric_controls", next.hideLyricControls)
+            .putString("lyric_filter_regex", next.lyricFilterRegex)
             .putBoolean("show_notification_lyrics", next.showNotificationLyrics)
             .putBoolean("show_bluetooth_lyrics", next.showBluetoothLyrics)
             .putBoolean("floating_lyrics_enabled", next.floatingLyricsEnabled)
@@ -238,6 +244,7 @@ class SettingsRepository(context: Context) {
         ),
         audioQuality = enumValueOrDefault(preferences.getString("audio_quality", null), AudioQuality.HIGH),
         audioEffect = enumValueOrDefault(preferences.getString("audio_effect", null), AudioEffectMode.ORIGINAL),
+        playbackSpeed = preferences.getFloat("playback_speed", 1f).coerceIn(0.5f, 2f),
         immersivePlayer = preferences.getBoolean("immersive_player", false),
         keepScreenOn = preferences.getBoolean("keep_screen_on", false),
         lyricFontSize = preferences.getInt("lyric_font_size", 24),
@@ -255,6 +262,7 @@ class SettingsRepository(context: Context) {
         showTranslationLyrics = preferences.getBoolean("show_translation_lyrics", true),
         showRomanizedLyrics = preferences.getBoolean("show_romanized_lyrics", false),
         hideLyricControls = preferences.getBoolean("hide_lyric_controls", false),
+        lyricFilterRegex = preferences.getString("lyric_filter_regex", null).orEmpty(),
         showNotificationLyrics = preferences.getBoolean("show_notification_lyrics", false),
         showBluetoothLyrics = preferences.getBoolean("show_bluetooth_lyrics", false),
         floatingLyricsEnabled = preferences.getBoolean("floating_lyrics_enabled", false),

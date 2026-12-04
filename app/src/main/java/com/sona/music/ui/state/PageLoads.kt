@@ -35,6 +35,14 @@ internal fun PageLoadEffects(
             page.playlistDetails.load { client.playlistCollectionMetadata(requireNotNull(page.playlist)) }
         }
     }
+    LaunchedEffect(page.id, accountEpoch, page.charts.revision, networkOnline) {
+        if (page.screen != OverlayScreen.CHARTS) return@LaunchedEffect
+        // 榜单列表暂无离线缓存：离线时直接失败，交给错误态重试。
+        page.charts.load {
+            if (!networkOnline) error("设备离线，榜单暂不可用")
+            client.loadRankLists()
+        }
+    }
     LaunchedEffect(page.id, accountEpoch, page.artist.revision, networkOnline) {
         if (page.screen == OverlayScreen.ARTIST && networkOnline) {
             page.artist.load { client.resolveArtist(requireNotNull(page.seedSong)) }
@@ -93,6 +101,20 @@ internal fun PageLoadEffects(
                         withContext(Dispatchers.IO) { offline.savePageSongs(identity, songs) }
                         songs
                     }
+                }
+            }
+            OverlayScreen.CHART -> {
+                val rank = requireNotNull(page.rank)
+                val identity = "rank:${rank.rankId}"
+                page.songs.load { publish ->
+                    val cached = withContext(Dispatchers.IO) { offline.loadPageSongs(identity) }
+                    cached?.let(publish)
+                    if (!networkOnline) return@load cached ?: error("设备离线，榜单内容尚未缓存")
+                    val songs = loadPagedSongs(30, publish) { number, size ->
+                        client.loadRankSongPage(rank.rankId, number, size)
+                    }
+                    withContext(Dispatchers.IO) { offline.savePageSongs(identity, songs) }
+                    songs
                 }
             }
             OverlayScreen.RECOMMEND -> if (userId != null) {

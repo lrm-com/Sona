@@ -1562,6 +1562,81 @@ class KugouDirectClient(
 
     private enum class SignType { WEB, ANDROID, NONE }
 
+    /** 排行榜列表（m.kugou.com/rank/list，兼容 KuGouMusicApi rank_list 的经典响应）。 */
+    suspend fun loadRankLists(): List<KugouRank> = withContext(Dispatchers.IO) {
+        val response = plainGet("http://m.kugou.com/rank/list", mapOf("json" to "true"))
+        val list = response.optJSONObject("rank")?.optJSONArray("list") ?: return@withContext emptyList()
+        (0 until list.length()).mapNotNull { index ->
+            val record = list.optJSONObject(index) ?: return@mapNotNull null
+            val rankId = firstLong(record, "rankid", "id").takeIf { it > 0 } ?: return@mapNotNull null
+            val name = firstString(record, "rankname", "name", "title").ifBlank { return@mapNotNull null }
+            KugouRank(
+                rankId = rankId,
+                name = name,
+                intro = firstString(record, "intro", "description")
+                    .replace(Regex("\\s+"), " ")
+                    .trim(),
+                updateFrequency = firstString(record, "update_frequency", "updateFrequency", "frequency"),
+                coverUrl = firstString(record, "imgurl", "banner7url", "bannerurl", "img")
+                    .takeIf(String::isNotBlank)
+                    ?.replace("{size}", "480"),
+            )
+        }
+    }
+
+    /** 榜内歌曲分页（m.kugou.com/rank/info，每页 30 条，total 驱动翻页）。 */
+    suspend fun loadRankSongPage(rankId: Long, page: Int, pageSize: Int = 30): SongPage =
+        withContext(Dispatchers.IO) {
+            val response = plainGet(
+                "http://m.kugou.com/rank/info/",
+                mapOf(
+                    "rankid" to rankId.toString(),
+                    "page" to page.toString(),
+                    "json" to "true",
+                ),
+            )
+            val songsRoot = response.optJSONObject("songs") ?: error("榜单响应缺少 songs")
+            val list = songsRoot.optJSONArray("list") ?: return@withContext SongPage(emptyList(), false)
+            val total = songsRoot.optLong("total", 0L)
+            val records = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+            val songs = records.mapNotNull(::mapRankSong)
+            val hasMore = if (total > 0) page * pageSize < total else records.size >= pageSize
+            SongPage(songs, hasMore)
+        }
+
+    /** m.kugou.com 是明文 HTTP，但 network_security_config 已为 kugou.com 域放行。 */
+    private fun plainGet(url: String, params: Map<String, String>): JSONObject {
+        val httpUrl = url.toHttpUrl().newBuilder()
+            .apply { params.forEach { (key, value) -> addQueryParameter(key, value) } }
+            .build()
+        val request = Request.Builder()
+            .url(httpUrl)
+            .header(
+                "User-Agent",
+                "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Mobile Safari/537.36",
+            )
+            .build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful || body.isBlank()) error("HTTP ${response.code}")
+            return JSONObject(body)
+        }
+    }
+
+    /**
+     * rank/info 的 duration 是秒，而 mapSong 的兜底分支（timelen/timelength/duration）
+     * 按毫秒除以 1000 —— 先把秒归一成 timelength(ms)，避免榜单曲目时长显示成 0:00。
+     */
+    private fun mapRankSong(record: JSONObject): com.sona.music.model.Song? {
+        val seconds = record.optLong("duration", 0L)
+        val normalized = if (seconds in 1..86_400 && !record.has("timelength") && !record.has("timelen")) {
+            JSONObject(record.toString()).put("timelength", seconds * 1000L)
+        } else {
+            record
+        }
+        return mapSong(normalized)
+    }
+
     private fun request(
         baseUrl: String,
         path: String,

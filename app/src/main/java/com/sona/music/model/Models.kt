@@ -34,6 +34,16 @@ data class LyricLine(
     val wordsEstimated: Boolean = false,
 )
 
+/**
+ * 按正则隐藏歌词行（匹配主文本的行整行消失，翻译/罗马音随行隐藏）。
+ * 空规则或无效正则 → 原样返回，界面把无效规则标注为“暂不过滤”。
+ */
+fun filterLyricLines(lines: List<LyricLine>, regex: String): List<LyricLine> {
+    if (regex.isBlank() || lines.isEmpty()) return lines
+    val filter = runCatching { Regex(regex) }.getOrNull() ?: return lines
+    return lines.filterNot { filter.containsMatchIn(it.text) }
+}
+
 data class LyricWord(
     val text: String,
     val startOffsetMs: Long,

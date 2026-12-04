@@ -10,6 +10,18 @@ def annotation(level, title, message):
     print(f"::{level} title={title}::{escaped}")
 
 
+def failure_candidates(text):
+    """Gradle `FAILED` markers, Kotlin compiler errors, and lowercase failed/crashed
+    instrumentation lines (e.g. ``Process crashed.``, ``Tests on ... failed:``)."""
+    hits = []
+    for line in text.splitlines():
+        low = line.lower()
+        if line.startswith(("e: ", "error: ")) or " FAILED" in line \
+                or "failed" in low or "crash" in low:
+            hits.append(line)
+    return hits
+
+
 count = failures = skipped = 0
 for path in pathlib.Path("app/build/outputs/androidTest-results/connected").rglob("TEST-*.xml"):
     suite = ET.parse(path).getroot()
@@ -26,8 +38,8 @@ for name in ("assemble.log", "instrumentation.log"):
     if path.exists():
         text = path.read_text(errors="replace")
         if "BUILD SUCCESSFUL" not in text:
-            errors = [line for line in text.splitlines() if line.startswith(("e: ", "error: ")) or " FAILED" in line]
-            annotation("error", name, "\n".join(errors) or "\n".join(text.splitlines()[-60:]))
+            errors = failure_candidates(text)
+            annotation("error", name, "\n".join(errors[-120:]) or "\n".join(text.splitlines()[-60:]))
             if name == "instrumentation.log" and not count:
                 # A booted emulator can fail before any testcase (installation/runner/UTP).
                 # A bare "connectedDebugAndroidTest FAILED" is not actionable when the
@@ -38,6 +50,14 @@ for name in ("assemble.log", "instrumentation.log"):
                 context += [line for line in lines if any(marker in line for marker in
                     ("Caused by:", "INSTALL_FAILED", "Test run failed", "DeviceException", "No tests found"))]
                 annotation("error", "Instrumentation startup failure", "\n".join(context))
+        elif name == "instrumentation.log" and not count:
+            # Suite-level fallback: the build reported success but no TEST-*.xml survived
+            # (API36 previously published nothing actionable in this state). Surface any
+            # failed/crashed markers so the check names at least one concrete line.
+            errors = failure_candidates(text)
+            if errors:
+                annotation("error", "Instrumentation suite failure (no test XML)",
+                           "\n".join(errors[-120:]))
 
 # The emulator action's boot log is otherwise only available on the separate log CDN.
 if not count:

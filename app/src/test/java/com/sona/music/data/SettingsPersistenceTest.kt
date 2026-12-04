@@ -73,4 +73,19 @@ class SettingsPersistenceTest {
         assertFalse(repository.settings.value.lyricFade)
         assertFalse(repository.settings.value.lyricDistant)
     }
+
+    @Test fun playbackSpeedAndLyricFilterRegexRoundTripWithClampedDefaults() {
+        val repository = SettingsRepository(context)
+        assertEquals(1f, repository.settings.value.playbackSpeed, 0f)
+        assertEquals("", repository.settings.value.lyricFilterRegex)
+        repository.update { it.copy(playbackSpeed = 1.5f, lyricFilterRegex = "翻译|\\[") }
+        val restored = SettingsRepository(context).settings.value
+        assertEquals(1.5f, restored.playbackSpeed, 0f)
+        assertEquals("翻译|\\[", restored.lyricFilterRegex)
+        // 存储侧夹取：越界倍速写入后读回仍是合法范围。
+        repository.update { it.copy(playbackSpeed = 9f) }
+        assertEquals(2f, SettingsRepository(context).settings.value.playbackSpeed, 0f)
+        repository.update { it.copy(playbackSpeed = 0.1f) }
+        assertEquals(0.5f, SettingsRepository(context).settings.value.playbackSpeed, 0f)
+    }
 }

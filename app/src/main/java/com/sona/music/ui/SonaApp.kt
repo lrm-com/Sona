@@ -113,6 +113,7 @@ import com.sona.music.data.isOwnOrSystemPlaylist
 import com.sona.music.data.KugouAuthExpiredException
 import com.sona.music.data.KugouDirectClient
 import com.sona.music.data.KugouArtistDetail
+import com.sona.music.data.KugouRank
 import com.sona.music.data.ArtistSongSort
 import com.sona.music.data.PagedSongLoader
 import com.sona.music.data.OfflineContentRepository
@@ -128,6 +129,7 @@ import com.sona.music.data.SessionRepository
 import com.sona.music.data.SettingsRepository
 import com.sona.music.data.ThemeColorSource
 import com.sona.music.model.LyricLine
+import com.sona.music.model.filterLyricLines
 import com.sona.music.model.Playlist
 import com.sona.music.model.PlaylistKind
 import com.sona.music.model.Song
@@ -164,6 +166,8 @@ import com.sona.music.ui.screens.PlaylistDetailScreen
 import com.sona.music.ui.screens.PlaylistLinkImportDialog
 import com.sona.music.ui.screens.RecommendKind
 import com.sona.music.ui.screens.RecommendScreen
+import com.sona.music.ui.screens.ChartsScreen
+import com.sona.music.ui.screens.ChartDetailScreen
 import com.sona.music.ui.screens.SearchCategory
 import com.sona.music.ui.screens.SearchScreen
 import com.sona.music.ui.screens.SettingsScreen
@@ -236,6 +240,9 @@ fun SonaApp(
     val seekState = remember { PlaybackSeekState() }
     var playbackResolveJob by remember { mutableStateOf<Job?>(null) }
     var playbackRequestGeneration by remember { mutableIntStateOf(0) }
+    // Bumped when a resolve job ends WITHOUT handing playback to the service (failure or
+    // cancellation), so the timeline sync below gets another chance after a skip.
+    var playbackResolveSettled by remember { mutableIntStateOf(0) }
     val showPlayerSheet = playerSheet.visible
     var currentSong by remember { mutableStateOf<Song?>(null) }
     val isPlaying by SonaPlaybackService.isPlaying.collectAsStateWithLifecycle()
@@ -255,6 +262,11 @@ fun SonaApp(
     val sleepWaitingForTrackEnd by SonaPlaybackService.sleepWaitingForTrackEnd.collectAsStateWithLifecycle()
     val sleepFinishCurrent by SonaPlaybackService.sleepFinishCurrent.collectAsStateWithLifecycle()
     val playbackError by SonaPlaybackService.playbackError.collectAsStateWithLifecycle()
+
+    // 倍速：设置一变就落到正在跑的播放器上；服务重建时 onCreate 会再应用一次。
+    LaunchedEffect(settings.playbackSpeed) {
+        SonaPlaybackService.setPlaybackSpeed(settings.playbackSpeed)
+    }
     var showQueue by rememberSaveable { mutableStateOf(false) }
     val snackHostState = remember { SnackbarHostState() }
     val bottomBarHeightPx = remember { mutableIntStateOf(0) }
@@ -298,6 +310,10 @@ fun SonaApp(
     var propertiesSong by remember { mutableStateOf<Song?>(null) }
     var artistChoiceSong by remember { mutableStateOf<Song?>(null) }
     var lyrics by remember { mutableStateOf(emptyList<LyricLine>()) }
+    // 界面与通知共用的“过滤后歌词”：按设置里的正则隐藏匹配行；规则无效/为空时即原文。
+    val displayLyrics = remember(lyrics, settings.lyricFilterRegex) {
+        filterLyricLines(lyrics, settings.lyricFilterRegex)
+    }
     var lyricsSongId by remember { mutableStateOf<String?>(null) }
     var lyricsLoading by remember { mutableStateOf(false) }
     var lyricsError by remember { mutableStateOf<String?>(null) }
@@ -325,10 +341,11 @@ fun SonaApp(
         playlist: Playlist? = null,
         seedSong: Song? = null,
         recommend: RecommendKind? = null,
+        rank: KugouRank? = null,
     ) {
         navForwards = true
         if (playerSheet.visible) playerSheet.hideImmediately()
-        navigation.push(PageEntry(target, playlist, seedSong, recommend ?: RecommendKind.DAILY))
+        navigation.push(PageEntry(target, playlist, seedSong, recommend ?: RecommendKind.DAILY, rank))
             ?.let { pageStateHolder.removeState(it.id) }
     }
 
@@ -567,7 +584,6 @@ fun SonaApp(
         if (!networkOnline) {
             if (lyricsSongId != song.id) {
                 lyrics = emptyList()
-                SonaPlaybackService.publishLyrics(song.id, emptyList())
                 lyricsSongId = song.id
             }
             lyricsLoading = false
@@ -578,14 +594,16 @@ fun SonaApp(
         lyricsLoading = true
         lyricsError = null
         lyrics = emptyList()
-        SonaPlaybackService.publishLyrics(song.id, emptyList())
         cancellableResult { kugouClient.loadLyrics(song) }
-            .onSuccess { lines ->
-                lyrics = lines
-                SonaPlaybackService.publishLyrics(song.id, lines)
-            }
+            .onSuccess { lines -> lyrics = lines }
             .onFailure { lyricsError = it.message ?: "Lyrics load failed" }
         lyricsLoading = false
+    }
+
+    // 通知/悬浮歌词与界面共用过滤结果；换歌或改过滤规则时重发。
+    LaunchedEffect(lyrics, lyricsSongId, settings.lyricFilterRegex) {
+        val id = lyricsSongId ?: return@LaunchedEffect
+        SonaPlaybackService.publishLyrics(id, displayLyrics)
     }
 
     LaunchedEffect(currentSong?.id, currentSong?.artists, networkOnline) {
@@ -669,7 +687,11 @@ fun SonaApp(
         persistQueue()
         playbackResolveJob?.cancel()
         val requestGeneration = ++playbackRequestGeneration
-        playbackResolveJob = scope.launch {
+        // The optimistic currentSong above must not stick when this request never reaches
+        // the service: failures restore from the timeline, and any non-handoff completion
+        // (failure OR cancellation) re-arms the timeline sync via playbackResolveSettled.
+        var handedOffToService = false
+        val resolveJob = scope.launch {
             val preferredQuality = (qualityOverride ?: settings.audioQuality).apiValue
             val preferredEffect = (effectOverride ?: settings.audioEffect).apiValue
             val cachedAudio = withContext(Dispatchers.IO) {
@@ -711,6 +733,7 @@ fun SonaApp(
                 currentSong = playableSong
                 queue.indexOfFirst { it.id == cleanSong.id }.takeIf { it >= 0 }?.let { queue[it] = playableSong }
                 persistQueue()
+                handedOffToService = true
                 ContextCompat.startForegroundService(
                     context,
                     Intent(context, SonaPlaybackService::class.java)
@@ -737,11 +760,22 @@ fun SonaApp(
                     client = kugouClient,
                 )
             } else {
+                // Fix A: this request never reaches the service — roll the optimistic
+                // currentSong back to whatever is actually playing (may be null on a
+                // first-play failure, which keeps the attempted song selected).
+                val serviceSongId = SonaPlaybackService.timelineSongId.value
+                val restored = serviceSongId?.let { id -> queue.firstOrNull { it.id == id } }
+                if (restored != null && currentSong?.id == cleanSong.id) {
+                    seekState.select(restored.id)
+                    currentSong = restored
+                }
                 snack(
                     if (resolveAuthExpired) "登录已过期，请重新登录" else "网络不可用，且此歌曲没有完整缓存",
                 )
             }
         }
+        resolveJob.invokeOnCompletion { if (!handedOffToService) playbackResolveSettled++ }
+        playbackResolveJob = resolveJob
     }
 
     fun showSongActions(song: Song, source: List<Song>, playlist: Playlist? = null) {
@@ -979,6 +1013,10 @@ fun SonaApp(
         navigateTo(OverlayScreen.PLAYLIST, playlist = playlist)
     }
 
+    fun openChart(rank: KugouRank) {
+        navigateTo(OverlayScreen.CHART, rank = rank)
+    }
+
     fun openArtistName(song: Song, artist: String) {
         openCollection(song.copy(artist = artist, artistId = songArtistIdentities(song).singleOrNull {
             it.name.equals(artist, true) && it.id > 0
@@ -1037,7 +1075,10 @@ fun SonaApp(
 
     // The service is the single owner of automatic advancement. Observing it must not
     // issue a second play request (especially a second random choice in shuffle mode).
-    LaunchedEffect(timelineSongId, loadedSong) {
+    // playbackResolveSettled re-keys this after a resolve job ends without a handoff, so a
+    // sync skipped while the job was active (e.g. the queue advanced mid-resolve) runs once
+    // the job settles instead of being lost forever.
+    LaunchedEffect(timelineSongId, loadedSong, playbackResolveSettled) {
         val loadedId = timelineSongId ?: return@LaunchedEffect
         if (playbackResolveJob?.isActive != true) {
             val actual = loadedSong?.takeIf { it.id == loadedId } ?: queue.firstOrNull { it.id == loadedId }
@@ -1153,7 +1194,7 @@ fun SonaApp(
             OverlayScreen.ARTIST -> if (collectionTab == CollectionTab.SONGS) visibleCollectionSongs else emptyList()
             OverlayScreen.ALBUM -> visibleCollectionSongs
             OverlayScreen.HISTORY -> sortedHistorySongs
-            OverlayScreen.RECOMMEND -> recommendSongs
+            OverlayScreen.RECOMMEND, OverlayScreen.CHART -> recommendSongs
             OverlayScreen.SEARCH -> if (targetPage.search.category == SearchCategory.SONGS)
                 targetPage.search.active.result.snapshot.data?.songs.orEmpty() else emptyList()
             OverlayScreen.NONE -> (homeSongs.take(4) + homeSongs.drop(4).take(2).ifEmpty { homeSongs.takeLast(2) }).distinctBy { it.id }
@@ -1161,7 +1202,7 @@ fun SonaApp(
         }
         val selectionAllowed = targetOverlay in setOf(
             OverlayScreen.PLAYLIST, OverlayScreen.ALBUM, OverlayScreen.ARTIST,
-            OverlayScreen.SEARCH, OverlayScreen.HISTORY, OverlayScreen.RECOMMEND,
+            OverlayScreen.SEARCH, OverlayScreen.HISTORY, OverlayScreen.RECOMMEND, OverlayScreen.CHART,
         ) && (targetOverlay != OverlayScreen.ARTIST || collectionTab == CollectionTab.SONGS) &&
             (targetOverlay != OverlayScreen.SEARCH || targetPage.search.category == SearchCategory.SONGS)
         val selectionContext = if (selectionAllowed) SongSelectionContext(targetPage.selection, selectable) {
@@ -1172,7 +1213,8 @@ fun SonaApp(
                 OverlayScreen.NONE -> homeReloadKey++
                 OverlayScreen.MINE, OverlayScreen.HISTORY -> userLibraryReloadKey++
                 OverlayScreen.SEARCH -> targetPage.search.active.result.invalidate()
-                OverlayScreen.PLAYLIST, OverlayScreen.ALBUM, OverlayScreen.ARTIST, OverlayScreen.RECOMMEND -> targetPage.refresh()
+                OverlayScreen.PLAYLIST, OverlayScreen.ALBUM, OverlayScreen.ARTIST, OverlayScreen.RECOMMEND,
+                OverlayScreen.CHART -> targetPage.refresh()
                 else -> Unit
             }
         }
@@ -1405,6 +1447,34 @@ fun SonaApp(
                     onLogin = { navigateTo(OverlayScreen.LOGIN) },
                 )
             }
+            OverlayScreen.CHARTS -> PlaybackInset {
+                ChartsScreen(
+                    ranks = targetPage.charts.snapshot.data.orEmpty(),
+                    isLoading = targetPage.charts.snapshot.initialLoading,
+                    error = targetPage.charts.snapshot.error,
+                    onBack = ::navigateBack,
+                    onRefresh = { targetPage.charts.invalidate() },
+                    onOpenChart = { openChart(it) },
+                )
+            }
+            OverlayScreen.CHART -> PlaybackInset {
+                val rank = requireNotNull(targetPage.rank)
+                ChartDetailScreen(
+                    rank = rank,
+                    songs = recommendSongs,
+                    isLoading = songLoad.initialLoading,
+                    error = recommendError,
+                    onBack = ::navigateBack,
+                    onRefresh = { targetPage.songs.invalidate() },
+                    onPlaySong = { play(it, recommendSongs, rank.name) },
+                    onMoreSong = { showSongActions(it, recommendSongs) },
+                    onPlayAll = {
+                        recommendSongs.firstOrNull()?.let { song ->
+                            play(song, recommendSongs, rank.name)
+                        }
+                    },
+                )
+            }
             OverlayScreen.NONE -> PlaybackInset {
                 HomeScreen(
                     songs = homeSongs,
@@ -1419,6 +1489,7 @@ fun SonaApp(
                     onOpenPlaylist = {
                         openPlaylist(it)
                     },
+                    onOpenCharts = { navigateTo(OverlayScreen.CHARTS) },
                     onOpenProfile = { navigateTo(OverlayScreen.MINE) },
                     radioContent = {
                         PersonalRadioCard(radioState, playing = radioPlayback && isPlaying && radioState.current?.song?.id == timelineSongId,
@@ -1480,7 +1551,7 @@ fun SonaApp(
                 } else null,
                 onRefresh = when (targetOverlay) {
                     OverlayScreen.PLAYLIST, OverlayScreen.ALBUM, OverlayScreen.ARTIST,
-                    OverlayScreen.RECOMMEND, OverlayScreen.HISTORY -> retryOfflinePage
+                    OverlayScreen.RECOMMEND, OverlayScreen.HISTORY, OverlayScreen.CHART -> retryOfflinePage
                     // Same reload the top bar used; gated on login like the old button.
                     OverlayScreen.MINE -> if (loggedIn) retryOfflinePage else null
                     else -> null
@@ -1537,7 +1608,7 @@ fun SonaApp(
                         isPlaying = isPlaying,
                         positionMs = shownPositionMs(),
                         durationMs = shownDurationMs,
-                        lyrics = lyrics,
+                        lyrics = displayLyrics,
                         lyricsLoading = lyricsLoading,
                         lyricsError = lyricsError,
                         playbackSourceLabel = playbackSourceLabel,

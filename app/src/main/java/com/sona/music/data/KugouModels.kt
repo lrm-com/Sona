@@ -47,6 +47,15 @@ data class KugouHomeFeed(
     val usedFallback: Boolean,
 )
 
+/** 酷狗排行榜条目（m.kugou.com/rank/list）。 */
+data class KugouRank(
+    val rankId: Long,
+    val name: String,
+    val intro: String,
+    val updateFrequency: String,
+    val coverUrl: String?,
+)
+
 data class KugouUserLibrary(
     val account: KugouAccount,
     val playlists: List<com.sona.music.model.Playlist>,
