@@ -694,13 +694,18 @@ private fun SeedThemeSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    // image-14: gapped rounded row containers; selected = full-row tint.
+                    .padding(vertical = 4.dp)
                     .clip(RoundedCornerShape(SonaUi.listItemRadius))
                     .background(
-                        if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                        else Color.Transparent,
+                        if (isSelected) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
                     )
                     .clickable { onSelect(seed) }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(40.dp).clip(CircleShape)) {
@@ -721,7 +726,9 @@ private fun SeedThemeSheet(
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f).padding(start = 16.dp),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                // image-14: overlapping tonal dots — solid primary first, tints after,
+                // each ringed in surface so the stack reads as separate chips.
+                Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
                     listOf(
                         scheme.primary, scheme.primaryContainer,
                         scheme.secondary, scheme.secondaryContainer,
