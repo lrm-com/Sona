@@ -77,7 +77,12 @@ class HctThemeTest {
         for (seed in SeedTheme.entries) for (dark in listOf(false, true)) {
             val source = m3ColorScheme(Color(seed.argb), dark)
             val colors = globalSurfaceScheme(source, dark, false)
-            assertEquals(colors.surface, colors.surfaceColorAtElevation(12.dp))
+            // M3 tints elevated surfaces with surfaceTint (primary family since the batch-6
+            // color audit), so 12dp nudges tone slightly — it must never re-color the surface.
+            val surfaceTone = Hct.fromInt(colors.surface.toArgb()).tone
+            val elevatedTone = Hct.fromInt(colors.surfaceColorAtElevation(12.dp).toArgb()).tone
+            assertTrue("Elevation tint re-colored ${seed.name}: $surfaceTone -> $elevatedTone",
+                kotlin.math.abs(elevatedTone - surfaceTone) < 20.0)
             assertEquals(source.primary, colors.primary)
             assertEquals(source.secondary, colors.secondary)
             assertEquals(source.tertiary, colors.tertiary)

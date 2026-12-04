@@ -104,7 +104,13 @@ class AppNavigationSeekTest {
         compose.onNodeWithContentDescription("下滑或点按收起播放页").performClick()
         compose.mainClock.advanceTimeBy(80)
         // The first mini player remains under the shield; the second is the interrupt target.
-        compose.onAllNodesWithTag("mini-player")[1].assertIsDisplayed().performTouchInput { click(center) }
+        // The sheet renders above the shield mini (z -1), so interruption is the designed
+        // grab: a vertical drag from the mini's position is caught by the sheet overlay.
+        compose.onAllNodesWithTag("mini-player")[1].assertIsDisplayed().performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(0f, -500f), delayMillis = 120)
+            up()
+        }
         compose.mainClock.advanceTimeBy(2000)
         compose.mainClock.autoAdvance = true
         val pager = compose.onNodeWithTag("player-pager").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
@@ -139,7 +145,11 @@ class AppNavigationSeekTest {
         compose.mainClock.advanceTimeBy(100)
         val closing = compose.onNodeWithTag("shared-player-cover").assertExists().fetchSemanticsNode().boundsInRoot
         assertTrue("Cover should move toward the mini player during close: $expanded / $closing", closing.center.y > expanded.center.y)
-        compose.onAllNodesWithTag("mini-player")[1].performTouchInput { click(center) }
+        compose.onAllNodesWithTag("mini-player")[1].performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(0f, -500f), delayMillis = 120)
+            up()
+        }
         compose.mainClock.advanceTimeBy(80)
         val reopening = compose.onNodeWithTag("shared-player-cover").assertExists().fetchSemanticsNode().boundsInRoot
         assertTrue("Cover should return toward the player after interruption: $closing / $reopening", reopening.center.y < closing.center.y)

@@ -64,6 +64,8 @@ class ArtistReturnDeviceTest {
         val albums = List(60) { seed.copy(id = "album-$it", albumId = it + 1L,
             title = "专辑 %03d".format(it), album = "专辑 %03d".format(it)) }
         val artist = PageEntry(OverlayScreen.ARTIST, seedSong = seed)
+        // 产品默认已是平铺行列表；本测试的锚点顺序仍按“先网格、后行列表”编排。
+        artist.albumView = AlbumView.GRID
         val navigation = PageBackStack().apply { push(artist) }
         val requests = mutableMapOf<Long, Int>()
         compose.setContent {
@@ -104,10 +106,12 @@ class ArtistReturnDeviceTest {
         assertEquals(tabTop, tab("歌曲").fetchSemanticsNode().boundsInRoot.top, 1f)
         compose.onNodeWithTag("detail-list").performTouchInput { swipeUp(durationMillis = 500) }
         val gridAnchor = visibleAnchor("专辑")
-        compose.onNodeWithContentDescription("切换为专辑列表").performClick()
+        // 视图切换钮已按定稿移入 SonaApp 的 PageToolsFab；本测试只挂 SongCollectionScreen，
+        // 因此直接驱动 albumView 状态（与 FAB 的 onExtra 写入同一状态）。
+        compose.runOnIdle { artist.albumView = AlbumView.LIST }
         compose.onNodeWithTag("detail-list").performTouchInput { swipeUp(durationMillis = 500) }
         val rowAnchor = visibleAnchor("专辑")
-        compose.onNodeWithContentDescription("切换为专辑网格").performClick()
+        compose.runOnIdle { artist.albumView = AlbumView.GRID }
         assertAnchor(gridAnchor)
         val artistRequests = requests[artist.id]
         captureDeviceScreen("artist-album-grid")
@@ -122,7 +126,7 @@ class ArtistReturnDeviceTest {
         }
         assertAnchor(gridAnchor)
         assertEquals(tabTop, tab("歌曲").fetchSemanticsNode().boundsInRoot.top, 1f)
-        compose.onNodeWithContentDescription("切换为专辑列表").performClick()
+        compose.runOnIdle { artist.albumView = AlbumView.LIST }
         assertAnchor(rowAnchor)
         tab("歌曲").performClick()
         assertAnchor(songAnchor)

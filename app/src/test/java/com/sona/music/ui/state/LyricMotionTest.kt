@@ -99,8 +99,9 @@ class LyricMotionTest {
         val mid = intervalSpringPolicy(450L)
         assertEquals(220f, fast.first, 0.01f)
         assertEquals(170f, slow.first, 0.01f)
-        assertEquals(170f, intervalSpringPolicy(0L).first, 0.01f)
-        assertEquals(220f, intervalSpringPolicy(5_000L).first, 0.01f)
+        // Clamped ends: 0 snaps at the 100ms floor (220), 5000 glides at the 800ms cap (170).
+        assertEquals(220f, intervalSpringPolicy(0L).first, 0.01f)
+        assertEquals(170f, intervalSpringPolicy(5_000L).first, 0.01f)
         assertTrue("midpoint between the band ends", mid.first in 170f..220f)
         assertTrue(mid.first < fast.first && mid.first > slow.first)
         // damping = sqrt(k) * 2.2 ⇒ Compose dampingRatio is 1.1 everywhere.

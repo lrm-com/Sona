@@ -24,7 +24,7 @@ class CompactDetailLayoutTest {
     @get:Rule val compose = createComposeRule()
     private val songs = List(60) { Song("$it", "歌曲 $it", "艺术家", "专辑", "3:00", 0) }
 
-    @Test fun artistSearchIsOnDemandAndClosingItKeepsTheFilterWithoutPinningAnotherRow() {
+    @Test fun artistSearchIsOnDemandAndClosingItClearsTheFilterWithoutPinningAnotherRow() {
         val query = mutableStateOf("")
         compose.setContent {
             MaterialTheme { Box(Modifier.size(360.dp, 700.dp)) {
@@ -38,14 +38,16 @@ class CompactDetailLayoutTest {
         compose.onNodeWithTag("detail-search-input").performTextInput("保留关键词")
         compose.onNodeWithContentDescription("收起页内搜索").performClick()
         compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
-        compose.runOnIdle { assertEquals("保留关键词", query.value) }
+        // 定稿 plan item 2：收起页内搜索必须清空 query（与 PlaylistDetailScreen 对齐），
+        // 否则关闭的搜索壳背后留着隐藏过滤。
+        compose.runOnIdle { assertEquals("", query.value) }
         repeat(3) { compose.onNodeWithTag("detail-list").performTouchInput { swipeUp() } }
         val bar = compose.onNodeWithTag("detail-top-bar").fetchSemanticsNode().boundsInRoot
         val body = compose.onNodeWithTag("detail-list").fetchSemanticsNode().boundsInRoot
         val categoryHeight = with(compose.density) { 48.dp.toPx() }
         assertEquals("Only the category row remains between title and list", categoryHeight, body.top - bar.bottom, 2f)
         compose.onNodeWithContentDescription("页内搜索").performClick()
-        compose.onNodeWithTag("detail-search-input").assertTextContains("保留关键词")
+        compose.onNodeWithTag("detail-search-input").assert(hasEditableText(""))
     }
 
     @Test fun artistIntroductionIsSharedAboveBothTabs() {
@@ -71,7 +73,7 @@ class CompactDetailLayoutTest {
         compose.setContent {
             MaterialTheme { Box(Modifier.size(360.dp, 700.dp)) {
                 SongCollectionScreen(SongCollectionKind.ARTIST, songs.first(), songs, false, null,
-                    tab = CollectionTab.ALBUMS, albums = albums,
+                    tab = CollectionTab.ALBUMS, albums = albums, albumView = AlbumView.GRID,
                     onBack = {}, onPlaySong = {}, onMoreSong = {}, onPlayAll = {})
             } }
         }
