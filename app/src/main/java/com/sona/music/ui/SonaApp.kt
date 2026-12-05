@@ -18,7 +18,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -54,7 +53,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -161,6 +159,8 @@ import com.sona.music.ui.screens.HistoryScreen
 import com.sona.music.ui.screens.LoginScreen
 import com.sona.music.ui.screens.MineScreen
 import com.sona.music.ui.screens.OnboardingScreen
+import com.sona.music.ui.components.SonaSplashScreen
+import com.sona.music.ui.components.rememberPlayerMotionEnabled
 import com.sona.music.ui.screens.PlayerScreen
 import com.sona.music.ui.screens.PlaylistDetailScreen
 import com.sona.music.ui.screens.PlaylistLinkImportDialog
@@ -213,6 +213,10 @@ fun SonaApp(
 ) {
     val settings by settingsRepository.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    // 开屏动画：只在本次冷启动展示一次（rememberSaveable 跨旋转保留，回前台不重播）。
+    // 放在最前，让下面的启动数据加载与动效并行预热。
+    var splashDone by rememberSaveable { mutableStateOf(false) }
+    val launchMotion = rememberPlayerMotionEnabled()
     val networkMonitor = remember(context) { NetworkMonitor(context) }
     val networkOnline by networkMonitor.online.collectAsStateWithLifecycle()
     DisposableEffect(networkMonitor) { onDispose { networkMonitor.close() } }
@@ -1089,6 +1093,16 @@ fun SonaApp(
                 persistQueue()
             }
         }
+    }
+
+    // 开屏：冷启动的前 1.25s 展示品牌标志 + 点亮动效，之后进入主界面或引导页。
+    // 与 Android 12+ 的系统 splash 共用同一标志/底色，冷启动第一帧不会白闪。
+    // 系统动画关闭或省电模式（rememberPlayerMotionEnabled()==false）时直接跳过。
+    if (!splashDone) {
+        SonaTheme(settings, coverSeedColor) {
+            SonaSplashScreen(enabled = launchMotion, onFinished = { splashDone = true })
+        }
+        return
     }
 
     // 首次启动：条款/个性化/默认项引导页；完成前不挂载主界面（数据加载照常预热）。

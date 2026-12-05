@@ -36,7 +36,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -49,6 +48,8 @@ import com.sona.music.model.Song
 import com.sona.music.model.Playlist
 import com.sona.music.ui.components.PlaylistTile
 import com.sona.music.ui.components.SectionHeader
+import com.sona.music.ui.theme.GroupPosition
+import com.sona.music.ui.theme.SonaUi
 import com.sona.music.ui.components.SonaCircularProgressIndicator
 import com.sona.music.ui.components.SongRow
 import java.time.LocalDate
@@ -163,20 +164,30 @@ fun HomeScreen(
         }
         items(songs.take(4).size) { index ->
             val song = songs[index]
-            SongRow(song, onClick = { onPlaySong(song) }, onMore = { onMoreSong(song) }, auxio = true)
+            SongRow(
+                song,
+                onClick = { onPlaySong(song) },
+                onMore = { onMoreSong(song) },
+                auxio = true,
+                rowPosition = GroupPosition.of(index, songs.take(4).size),
+            )
         }
         item(key = "charts-entry") {
+            // m3e 分段列表里的一行：与上下歌曲行同样的外侧大圆角容器，不再是"裸行"。
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = SonaUi.groupedItemGap / 2)
+                    .clip(SonaUi.groupedShape(GroupPosition.SINGLE))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .clickable(onClick = onOpenCharts)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -222,7 +233,13 @@ fun HomeScreen(
         if (trending.isNotEmpty()) item { SectionHeader("更多推荐") }
         items(trending.size) { index ->
             val song = trending[index]
-            SongRow(song, onClick = { onPlaySong(song) }, onMore = { onMoreSong(song) }, auxio = true)
+            SongRow(
+                song,
+                onClick = { onPlaySong(song) },
+                onMore = { onMoreSong(song) },
+                auxio = true,
+                rowPosition = GroupPosition.of(index, trending.size),
+            )
         }
             }
         }

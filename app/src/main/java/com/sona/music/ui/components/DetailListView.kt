@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
+import com.sona.music.ui.theme.GroupPosition
 import com.sona.music.ui.theme.SonaUi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +31,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LocationSearching
@@ -276,7 +276,7 @@ fun LazyListScope.SongListItems(
     auxio: Boolean = true,
 ) {
     items(songs.size, key = { "song-$it" }) { index ->
-        // 圆角行容器在 SongRow 内部（image-8 样式），这里只叠定位高亮描边。
+        // 圆角行容器在 SongRow 内部，这里只叠定位高亮描边。
         HighlightSongRow(highlighted = index == highlightIndex) {
             SongRow(
                 song = songs[index],
@@ -285,6 +285,8 @@ fun LazyListScope.SongListItems(
                 showDuration = showDuration,
                 showAlbumSubtitle = showAlbumSubtitle,
                 auxio = auxio,
+                // m3e 分段列表：首行上大、末行下大、中间四角小。
+                rowPosition = GroupPosition.of(index, songs.size),
                 onClick = { onClick(index) },
                 onMore = { onMore(songs[index]) },
             )
@@ -347,7 +349,7 @@ fun SongListSearchField(
         placeholder = { Text(placeholder) },
         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
         singleLine = true,
-        shape = RoundedCornerShape(28.dp),
+        shape = SonaUi.groupedShape(GroupPosition.SINGLE),
         colors = TextFieldDefaults.colors(
             focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,

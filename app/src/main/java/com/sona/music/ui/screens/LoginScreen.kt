@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -46,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.KeyboardType
@@ -59,6 +59,8 @@ import com.sona.music.ui.components.SonaCircularProgressIndicator
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.sona.music.ui.theme.GroupPosition
+import com.sona.music.ui.theme.SonaUi
 
 private enum class LoginMethod(val label: String) {
     CONCEPT_QR("概念版扫码"),
@@ -305,7 +307,7 @@ private fun SmsLogin(client: KugouDirectClient, onLogin: () -> Unit) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable(enabled = !busy) { submitLogin(account.userId) },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = SonaUi.groupedShape(GroupPosition.SINGLE),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
                         Row(
@@ -372,7 +374,8 @@ private fun QrLoginContent(
         Box(
             modifier = Modifier
                 .size(208.dp)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(8.dp)),
+                .clip(SonaUi.groupedShape(GroupPosition.SINGLE))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
         ) {
             when {

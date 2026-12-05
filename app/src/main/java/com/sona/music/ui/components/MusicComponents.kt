@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
+import com.sona.music.ui.theme.GroupPosition
 import com.sona.music.ui.theme.SonaUi
 import com.sona.music.model.Playlist
 import com.sona.music.model.PlaylistKind
@@ -289,6 +290,8 @@ fun SongRow(
     showAlbumSubtitle: Boolean = true,
     // Auxio 同款：圆角方形封面 + 标题/歌手两行，无序号、无专辑/时长列（首页除外）。
     auxio: Boolean = false,
+    // 在分组列表里的位置：决定本行四角取外圈大圆角还是内圈小圆角。
+    rowPosition: GroupPosition = GroupPosition.SINGLE,
 ) {
     val selection = LocalSongSelection.current?.state
     val selecting = selection?.active == true
@@ -303,9 +306,10 @@ fun SongRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            // image-8 列表样式：每行一个圆角容器、行间留缝（靠在一起、但分开）。
-            .padding(horizontal = 12.dp, vertical = 2.dp)
-            .clip(SonaUi.cardShape)
+            // m3e 分段列表：相邻行内侧小圆角贴合、组首组末外侧大圆角。
+            // 行间只留 1dp 发丝缝（m3e 的分段列表是一条连续的面），靠形状而非大缝隙分组。
+            .padding(horizontal = 16.dp, vertical = SonaUi.groupedRowGap / 2)
+            .clip(SonaUi.groupedShape(rowPosition))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .nameActions(
                 listOfNotNull(song.title, song.artist, song.album.takeIf { subtitleAlbum })
@@ -313,6 +317,7 @@ fun SongRow(
                 onClick = { if (selecting) selection?.toggle(song) else onClick() },
                 onLongClick = { showProperties = true },
                 longClickLabel = "歌曲属性",
+                grouped = true,
             )
             .semantics { if (selectionAction != null) customActions = listOf(selectionAction) }
             .padding(horizontal = 12.dp, vertical = if (auxio) 10.dp else 7.dp),
@@ -387,10 +392,11 @@ fun SongListColumnHeader(
     background: Color = MaterialTheme.colorScheme.background,
 ) {
     Row(
+        // 行本身已是 16dp 外边距（见 SongRow），列头必须用同一基准才能对齐。
         modifier = modifier
             .fillMaxWidth()
             .background(background)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 28.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -490,10 +496,11 @@ fun ExpandableText(
 }
 
 /**
- * Connected-card list item: transparent on its section card (rows read as one unit
- * divided by hairlines), a 72dp minimum row height, and a 40dp tonal circle around the
- * leading icon. m3e press emphasis scales the row slightly under the finger and springs
- * it back on release.
+ * m3e 分段列表里的设置行：同一 `SettingsCard` 里的相邻行只隔 2dp，内侧小圆角贴合、
+ * 整组外侧大圆角（[com.sona.music.ui.theme.GroupPosition]）。72dp 最小行高 + 40dp 色调图标底，
+ * 按压缩放只作用于行容器本身，行缝不跟着抖。
+ *
+ * [position] 决定本行的四个角取外侧还是内侧半径；调用方用 `GroupPosition.of(index, count)`。
  */
 @Composable
 fun SettingRow(
@@ -502,26 +509,26 @@ fun SettingRow(
     leading: @Composable () -> Unit,
     trailing: @Composable () -> Unit = {},
     onClick: (() -> Unit)? = null,
+    position: GroupPosition = GroupPosition.SINGLE,
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.97f else 1f,
+        targetValue = if (pressed) 0.98f else 1f,
         animationSpec = spring(dampingRatio = 1.1f, stiffness = 600f),
         label = "settingPressScale",
     )
     val rowModifier = Modifier
         .fillMaxWidth()
-        // image-8 列表样式：每行一个圆角容器、行间留缝（与 SongRow 同款）；
-        // padding 在最外层，按压缩放只作用于容器本身，行缝不跟着抖。
-        .padding(horizontal = 12.dp, vertical = 2.dp)
-        .heightIn(min = 72.dp)
+        // 外侧 16dp 页边距；行与行之间只留 SonaUi.groupedItemGap（2dp），
+        // 让整组读作一块圆角板，而不是一串独立卡片。
+        .padding(horizontal = 16.dp, vertical = SonaUi.groupedItemGap / 2)
         .graphicsLayer {
             scaleX = pressScale
             scaleY = pressScale
         }
-        .clip(SonaUi.cardShape)
+        .clip(SonaUi.groupedShape(position))
         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
         .then(
             if (onClick != null) {
@@ -563,7 +570,8 @@ fun SettingRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .heightIn(min = 72.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             content = rowContent,

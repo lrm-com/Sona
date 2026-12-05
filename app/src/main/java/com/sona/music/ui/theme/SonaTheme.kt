@@ -69,7 +69,14 @@ fun SonaTheme(settings: SonaSettings, coverSeedColor: Int? = null, artworkSystem
     }
     // 圆角程度: push the shape scale into the shared SonaUi tokens before content composes.
     SideEffect { SonaUi.setShapeScale(settings.shapeScale.factor) }
-    MaterialExpressiveTheme(colorScheme = animateColorScheme(colors), typography = SonaTypography) {
+    // material3 组件（Button/Card/Sheet/Menu/TextField…）本来拿的是基线 Shapes，和 SonaUi
+    // 的自定义圆角是两套值。把 dial 后的同一套半径传进去，dial 才会作用于所有组件。
+    val shapes = remember(settings.shapeScale) { sonaShapes(settings.shapeScale.factor) }
+    MaterialExpressiveTheme(
+        colorScheme = animateColorScheme(colors),
+        shapes = shapes,
+        typography = SonaTypography,
+    ) {
         CompositionLocalProvider(
             LocalContentColor provides MaterialTheme.colorScheme.onBackground,
             LocalCoverThemeSeed provides if (settings.themeColorSource == ThemeColorSource.COVER) coverSeedColor else null,

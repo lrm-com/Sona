@@ -24,6 +24,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.sona.music.BuildConfig
 import com.sona.music.R
+import com.sona.music.ui.theme.GroupPosition
+import com.sona.music.ui.theme.SonaUi
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -39,7 +41,7 @@ internal fun AboutScreen(onBack: () -> Unit) {
         ) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(28.dp),
+                shape = SonaUi.groupedShape(GroupPosition.SINGLE),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
             ) {
                 Column(
@@ -51,7 +53,7 @@ internal fun AboutScreen(onBack: () -> Unit) {
                         painter = painterResource(R.drawable.ic_sona_brand),
                         contentDescription = "Sona 标志",
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(104.dp).clip(RoundedCornerShape(24.dp)),
+                        modifier = Modifier.size(104.dp).clip(SonaUi.groupedShape(GroupPosition.SINGLE)),
                     )
                     Text("Sona", style = MaterialTheme.typography.headlineMedium)
                     Text("听见热爱", style = MaterialTheme.typography.titleMedium,
@@ -97,7 +99,7 @@ internal fun AboutScreen(onBack: () -> Unit) {
             )
 
             Text("开源组件", style = MaterialTheme.typography.titleMedium)
-            Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(
+            Card(shape = SonaUi.groupedShape(GroupPosition.SINGLE), colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             )) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -127,7 +129,7 @@ private fun AboutLinkCard(
 ) {
     Card(
         onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
+        shape = SonaUi.groupedShape(GroupPosition.SINGLE),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Row(

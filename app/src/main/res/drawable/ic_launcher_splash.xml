@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  系统 splash（Android 12+ windowSplashScreenAnimatedIcon）使用的前景图：
+  与启动图标同一前景层，保证"系统 splash → Compose SonaSplashScreen"标志一致、不跳变。
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/ic_launcher_foreground" />
+</layer-list>

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Leaderboard
@@ -36,6 +35,8 @@ import coil.compose.AsyncImage
 import com.sona.music.data.KugouRank
 import com.sona.music.model.Song
 import com.sona.music.ui.components.SonaCircularProgressIndicator
+import com.sona.music.ui.theme.GroupPosition
+import com.sona.music.ui.theme.SonaUi
 import com.sona.music.ui.components.SongRow
 import com.sona.music.ui.state.LocalSongSelection
 import com.sona.music.ui.components.SongSelectionToolbar
@@ -144,6 +145,7 @@ fun ChartDetailScreen(
                         song = song,
                         showIndex = index + 1,
                         auxio = true,
+                        rowPosition = GroupPosition.of(index, songs.size),
                         onClick = { onPlaySong(song) },
                         onMore = { onMoreSong(song) },
                     )
@@ -161,13 +163,13 @@ private fun ChartCover(rank: KugouRank, modifier: Modifier = Modifier) {
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = modifier
-                .clip(RoundedCornerShape(14.dp))
+                .clip(SonaUi.coverShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         )
     } else {
         Box(
             modifier = modifier
-                .clip(RoundedCornerShape(14.dp))
+                .clip(SonaUi.coverShape)
                 .background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center,
         ) {

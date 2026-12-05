@@ -9,13 +9,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sona.music.data.BatchAddReport
 import com.sona.music.model.Playlist
 import com.sona.music.model.Song
+import com.sona.music.ui.theme.SonaUi
 
 @Composable
 internal fun AddToPlaylistSheet(
@@ -46,8 +46,8 @@ internal fun AddToPlaylistSheet(
                 else -> items(playlists, key = { it.listId }) { playlist ->
                     Row(Modifier.fillMaxWidth().nameActions(playlist.title, enabled = !isLoading, onClick = { onAdd(playlist) })
                         .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        // 56dp 圆角方形封面（外层统一裁剪，比 artworkShape 的 12% 更圆）。
-                        Box(Modifier.size(56.dp).clip(RoundedCornerShape(percent = 24))) {
+                        // 56dp 圆角方形封面：跟主题的 coverShape 一致（外层统一裁剪）。
+                        Box(Modifier.size(56.dp).clip(SonaUi.coverShape)) {
                             PlaylistArtwork(playlist, Modifier.fillMaxSize(), clipCorners = false)
                         }
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {

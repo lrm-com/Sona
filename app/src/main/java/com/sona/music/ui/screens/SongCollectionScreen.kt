@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sona.music.data.ArtistSongSort
 import com.sona.music.model.Song
+import com.sona.music.ui.theme.GroupPosition
 import com.sona.music.ui.theme.SonaUi
 import com.sona.music.ui.components.*
 
@@ -326,7 +327,11 @@ private fun LazyListScope.albumGridItems(
 
 private fun LazyListScope.albumListItems(albums: List<Song>, onOpenAlbum: (Song) -> Unit) {
     items(albums.size, key = { "album-${albums[it].id}" }) { index ->
-        AlbumRow(album = albums[index], onClick = { onOpenAlbum(albums[index]) })
+        AlbumRow(
+            album = albums[index],
+            position = GroupPosition.of(index, albums.size),
+            onClick = { onOpenAlbum(albums[index]) },
+        )
     }
 }
 
@@ -358,9 +363,16 @@ private fun AlbumCard(album: Song, onClick: () -> Unit, modifier: Modifier = Mod
 }
 
 @Composable
-private fun AlbumRow(album: Song, onClick: () -> Unit) {
+private fun AlbumRow(album: Song, position: GroupPosition, onClick: () -> Unit) {
+    // m3e 分段列表：组首上大、组末下大、中间四角小；行间 1dp 发丝缝。
     Row(
-        modifier = Modifier.fillMaxWidth().nameActions(album.title, onClick).padding(horizontal = 16.dp, vertical = 7.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = SonaUi.groupedRowGap / 2)
+            .clip(SonaUi.groupedShape(position))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .nameActions(album.title, onClick, grouped = true)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AlbumArtwork(

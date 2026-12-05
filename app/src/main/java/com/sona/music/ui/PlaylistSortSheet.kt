@@ -1,13 +1,13 @@
 package com.sona.music.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.sona.music.ui.components.ChoiceRow
+import com.sona.music.ui.theme.GroupPosition
 import com.sona.music.ui.state.PlaylistSort
 import com.sona.music.ui.state.SortDirection
 
@@ -25,14 +25,13 @@ internal fun PlaylistSortSheet(
     val currentDirection = SortDirection.valueOf(pendingDirection)
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text("排序", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 4.dp))
-        PlaylistSort.entries.forEach { sort ->
-            Row(
-                modifier = Modifier.fillMaxWidth().clickable { pendingSort = sort.name }.padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(selected = currentSort == sort, onClick = { pendingSort = sort.name })
-                Text(sort.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 12.dp))
-            }
+        PlaylistSort.entries.forEachIndexed { index, sort ->
+            ChoiceRow(
+                title = sort.label,
+                selected = currentSort == sort,
+                position = GroupPosition.of(index, PlaylistSort.entries.size),
+                onClick = { pendingSort = sort.name },
+            )
         }
         Text(
             "顺序",

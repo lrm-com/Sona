@@ -62,6 +62,7 @@ import coil.request.ImageRequest
 import com.sona.music.data.RadioMode
 import com.sona.music.data.RadioState
 import com.sona.music.data.RadioTrack
+import com.sona.music.ui.theme.SonaUi
 
 internal val RadioCoverLoaded = SemanticsPropertyKey<Boolean>("RadioCoverLoaded")
 
@@ -199,7 +200,8 @@ private fun RadioInfoPanel(
     state: RadioState, playing: Boolean, spec: RadioLayout, colors: RadioPalette, motion: Boolean,
     onMode: (RadioMode) -> Unit, onPlay: () -> Unit, onDislike: () -> Unit, onLogin: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(if (spec.wide) 28.dp else 24.dp)
+    // 面板圆角跟随『圆角程度』dial（宽版取 extraLarge 28dp，窄版取 large 24dp）。
+    val shape = RoundedCornerShape(SonaUi.radius(if (spec.wide) 28.dp else 24.dp))
     val density = LocalDensity.current
     val largeText = density.fontScale > 1.3f
     val captionHeight = with(density) { (if (spec.wide) 22.sp else 20.sp).toDp() } * if (largeText) 2 else 1
@@ -211,13 +213,13 @@ private fun RadioInfoPanel(
         .border(1.dp, colors.border, shape).testTag("radio-info-panel").padding(spec.panelPadding),
         verticalArrangement = Arrangement.SpaceBetween) {
         Row(Modifier.widthIn(max = if (spec.wide) maxOf(156.dp, spec.panelWidth * .72f) else spec.panelWidth)
-            .fillMaxWidth().clip(RoundedCornerShape(50)).background(colors.tabRail).testTag("radio-mode-tabs")) {
+            .fillMaxWidth().clip(SonaUi.pillShape).background(colors.tabRail).testTag("radio-mode-tabs")) {
             RadioMode.entries.forEach { mode ->
                 Box(Modifier.weight(1f).heightIn(min = 48.dp)
                     .selectable(selected = state.mode == mode, enabled = loggedIn && !state.busy,
                         role = Role.Tab, onClick = { onMode(mode) })
                     .padding(4.dp)
-                    .clip(RoundedCornerShape(50))
+                    .clip(SonaUi.pillShape)
                     .background(if (state.mode == mode) colors.selectedTab else Color.Transparent)
                     .padding(horizontal = 2.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
                     Text(mode.label, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold,

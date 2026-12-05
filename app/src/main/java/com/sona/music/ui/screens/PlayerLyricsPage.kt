@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -330,11 +329,11 @@ internal fun LyricsPage(
                             onSeek(lyricActivationTime(line))
                         }
                         .heightIn(min = 48.dp)
-                        .animateContentSize(
-                            animationSpec = if (settings.lyricStaggeredScroll) {
-                                spring(dampingRatio = 1.1f, stiffness = 200f)
-                            } else spring(stiffness = Spring.StiffnessMediumLow),
-                        )
+                        // 注意顺序：`animateContentSize` 必须挂在两个 graphicsLayer **之后**。
+                        // 它每帧改变的是布局尺寸，而由它包裹的 graphicsLayer 会随之被
+                        // 重新测量、并把 renderEffect 层裁到新的边界上 —— 行在交错波里被
+                        // 钉在原位时尺寸还在变，于是先被"原位置"切一刀、下一帧又恢复。
+                        // 挂在最外层后，尺寸动画只影响外层布局，不影响行自身的绘制边界。
                         // Two stacked layers: the OUTER one owns only the wave transform
                         // (translation/scale) and is never promoted to an offscreen buffer,
                         // so a held line is never clipped to where it originally laid out —
@@ -385,7 +384,12 @@ internal fun LyricsPage(
                             val inactiveAlpha = if (state.followPlayback) minOf(depth.alpha, 0.48f) else depth.alpha
                             alpha = inactiveAlpha + (1f - inactiveAlpha) * focusAmount
                             renderEffect = blurEffects[if (active) 0 else (depth.blurStep * (1f - focusAmount)).roundToInt()]
-                        },
+                        }
+                        .animateContentSize(
+                            animationSpec = if (settings.lyricStaggeredScroll) {
+                                spring(dampingRatio = 1.1f, stiffness = 200f)
+                            } else spring(stiffness = Spring.StiffnessMediumLow),
+                        ),
                     horizontalAlignment = lineAlignment,
                 ) {
                     AnimatedVisibility(
@@ -503,7 +507,7 @@ internal fun LyricSourceRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+            Modifier.weight(1f).heightIn(min = 48.dp).clip(SonaUi.controlShape)
                 .clickable(onClick = onOpenSettings).padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),

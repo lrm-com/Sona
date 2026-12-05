@@ -30,6 +30,7 @@ import com.sona.music.ui.components.PlaylistTile
 import com.sona.music.ui.components.SonaCategoryTabs
 import com.sona.music.ui.components.SonaCircularProgressIndicator
 import com.sona.music.ui.components.SongRow
+import com.sona.music.ui.theme.GroupPosition
 
 enum class SearchCategory(val label: String) {
     SONGS("歌曲"), PLAYLISTS("歌单"), ALBUMS("专辑"), ARTISTS("歌手"),
@@ -147,13 +148,30 @@ fun SearchScreen(
             }
             when (category) {
                 SearchCategory.SONGS -> items(results.size, key = { "song-$it-${results[it].id}" }) { index ->
-                    SongRow(results[index], onClick = { onPlaySong(results[index]) }, showIndex = index + 1, auxio = true, onMore = { onMoreSong(results[index]) })
+                    SongRow(
+                        results[index],
+                        onClick = { onPlaySong(results[index]) },
+                        showIndex = index + 1,
+                        auxio = true,
+                        rowPosition = GroupPosition.of(index, results.size),
+                        onMore = { onMoreSong(results[index]) },
+                    )
                 }
                 SearchCategory.ALBUMS -> items(albumResults.size, key = { "album-$it-${albumResults[it].id}" }) { index ->
-                    SongRow(albumResults[index].copy(album = "专辑"), onClick = { onOpenAlbum(albumResults[index]) }, auxio = true)
+                    SongRow(
+                        albumResults[index].copy(album = "专辑"),
+                        onClick = { onOpenAlbum(albumResults[index]) },
+                        auxio = true,
+                        rowPosition = GroupPosition.of(index, albumResults.size),
+                    )
                 }
                 SearchCategory.ARTISTS -> items(artistResults.size, key = { "artist-$it-${artistResults[it].id}" }) { index ->
-                    SongRow(artistResults[index].copy(album = "艺术家"), onClick = { onOpenArtist(artistResults[index]) }, auxio = true)
+                    SongRow(
+                        artistResults[index].copy(album = "艺术家"),
+                        onClick = { onOpenArtist(artistResults[index]) },
+                        auxio = true,
+                        rowPosition = GroupPosition.of(index, artistResults.size),
+                    )
                 }
                 SearchCategory.PLAYLISTS -> items((playlistResults.size + 1) / 2, key = { "playlist-row-$it" }) { index ->
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

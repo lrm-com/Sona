@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      开屏/系统的窗口底色。Compose 层的 SonaSplashScreen 用 colorScheme.background 绘制，
+      这里给尚未进入 Compose 的窗口一个同族的浅色底，避免白闪。深色主题见 values-night。
+    -->
+    <color name="sona_launch_background">#FBF8FF</color>
+</resources>

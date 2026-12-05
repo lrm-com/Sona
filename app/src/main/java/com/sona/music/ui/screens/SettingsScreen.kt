@@ -19,7 +19,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -32,6 +31,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,7 +39,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -77,7 +76,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Slider
@@ -97,9 +95,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.sona.music.data.SeedTheme
 import com.sona.music.data.ShapeScale
 import com.sona.music.data.FloatingLyricsColor
@@ -108,9 +104,12 @@ import com.sona.music.data.AudioQuality
 import com.sona.music.data.SonaSettings
 import com.sona.music.data.ThemeColorSource
 import com.sona.music.data.ThemeMode
+import com.sona.music.ui.theme.GroupPosition
 import com.sona.music.ui.theme.SonaUi
 import com.sona.music.ui.theme.m3ColorScheme
 import com.sona.music.ui.components.SectionHeader
+import com.sona.music.ui.components.ChoiceRow
+import com.sona.music.ui.components.GroupedItem
 import com.sona.music.ui.components.SettingRow
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -167,6 +166,7 @@ fun SettingsScreen(
                     ThemeMode.DARK -> "深色"
                 }
                 SettingRow(
+                    position = GroupPosition.FIRST,
                     title = "显示模式与圆角",
                     subtitle = "$themeLabel · ${settings.shapeScale.label}",
                     leading = {
@@ -248,6 +248,7 @@ fun SettingsScreen(
                     },
                 )
                 SettingRow(
+                    position = GroupPosition.MIDDLE,
                     title = "AMOLED 纯黑背景",
                     subtitle = "仅深色模式生效 · 不影响详情页与完整播放页",
                     leading = { Icon(Icons.Rounded.DarkMode, contentDescription = null) },
@@ -260,6 +261,11 @@ fun SettingsScreen(
                 )
                 var showColorMenu by remember { mutableStateOf(false) }
                 SettingRow(
+                    position = if (activeColorSource == ThemeColorSource.MANUAL) {
+                        GroupPosition.MIDDLE
+                    } else {
+                        GroupPosition.LAST
+                    },
                     title = "主题色",
                     subtitle = when (activeColorSource) {
                         ThemeColorSource.MONET -> "跟随系统"
@@ -338,6 +344,7 @@ fun SettingsScreen(
                             },
                         ) {
                             SettingRow(
+                                position = GroupPosition.LAST,
                                 title = "色彩方案",
                                 leading = { Icon(Icons.Rounded.Palette, contentDescription = null) },
                                 trailing = {
@@ -429,6 +436,7 @@ fun SettingsScreen(
         item {
             SettingsCard {
                 SettingRow(
+                    position = GroupPosition.FIRST,
                     title = "在线播放音质",
                     subtitle = buildString {
                         append("偏好 ").append(settings.audioQuality.label)
@@ -439,6 +447,7 @@ fun SettingsScreen(
                     onClick = { showQualitySheet = true },
                 )
                 SettingRow(
+                    position = GroupPosition.MIDDLE,
                     title = "音效",
                     subtitle = settings.audioEffect.label,
                     leading = { Icon(Icons.Rounded.GraphicEq, contentDescription = null) },
@@ -446,6 +455,7 @@ fun SettingsScreen(
                     onClick = { showEffectSheet = true },
                 )
                 SettingRow(
+                    position = GroupPosition.MIDDLE,
                     title = "播放页保持亮屏",
                     subtitle = "仅完整播放页在前台时生效，暂停时也保持亮屏",
                     leading = { Icon(Icons.Rounded.WbSunny, contentDescription = null) },
@@ -457,6 +467,7 @@ fun SettingsScreen(
                     },
                 )
                 SettingRow(
+                    position = GroupPosition.MIDDLE,
                     title = "波浪进度条",
                     subtitle = "播放时流动，暂停时平滑收拢",
                     leading = { Icon(Icons.Rounded.Waves, contentDescription = null) },
@@ -468,6 +479,7 @@ fun SettingsScreen(
                     },
                 )
                 SettingRow(
+                    position = GroupPosition.MIDDLE,
                     title = "沉浸式播放器",
                     subtitle = "封面与歌词优先，仅保留核心播放控制",
                     leading = { Icon(Icons.Rounded.Fullscreen, contentDescription = null) },
@@ -479,6 +491,7 @@ fun SettingsScreen(
                     },
                 )
                 SettingRow(
+                    position = GroupPosition.MIDDLE,
                     title = "缓存管理",
                     subtitle = "上限 ${settings.cacheLimitMb} MB",
                     leading = { Icon(Icons.Rounded.Storage, contentDescription = null) },
@@ -486,6 +499,7 @@ fun SettingsScreen(
                     onClick = onOpenCache,
                 )
                 SettingRow(
+                    position = GroupPosition.LAST,
                     title = "每日概念会员",
                     subtitle = "登录后每天尝试领取一次",
                     leading = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
@@ -502,6 +516,7 @@ fun SettingsScreen(
         item {
             SettingsCard {
                 SettingRow(
+                    position = GroupPosition.FIRST,
                     title = "通知栏歌词",
                     subtitle = "标题显示当前歌词，副行显示艺术家 · 歌曲标题",
                     leading = { Icon(Icons.Rounded.MusicNote, contentDescription = null) },
@@ -513,6 +528,7 @@ fun SettingsScreen(
                     },
                 )
                 SettingRow(
+                    position = GroupPosition.MIDDLE,
                     title = "蓝牙歌词",
                     subtitle = "通过媒体信息发送当前歌词；车机显示效果因设备而异",
                     leading = { Icon(Icons.Rounded.Bluetooth, contentDescription = null) },
@@ -524,6 +540,7 @@ fun SettingsScreen(
                     },
                 )
                 SettingRow(
+                    position = GroupPosition.LAST,
                     title = "桌面歌词",
                     subtitle = if (settings.floatingLyricsEnabled) "轻触歌词打开控制栏；右侧 × 或播放通知可关闭" else "显示在其他应用上层，需要授予悬浮窗权限",
                     leading = { Icon(Icons.Rounded.MusicNote, contentDescription = null) },
@@ -663,13 +680,23 @@ fun SettingsScreen(
 
 }
 
+/**
+ * 一个分段列表组：内部行只隔 2dp，整组上下各留 8dp 与相邻组分开。
+ * 行本身的外侧大圆角 / 内侧小圆角由 [SettingRow] 的 `position` 决定。
+ */
 @Composable
 private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
-    // image-8: each SettingRow carries its own rounded container + gap; the shared
-    // card shell and hairline dividers are gone.
-    Column(content = content)
+    Column(Modifier.padding(vertical = 8.dp), content = content)
 }
 
+/**
+ * 色彩方案选择（参考图三的紧凑布局）：
+ *  - 左侧 36dp 双色圆（种子色 / 派生 primary 对角切分）+ 名称，整行可点；
+ *  - 右侧是 5 个**互不重叠**的色调圆点（primary / primaryContainer / secondary /
+ *    secondaryContainer / tertiary），比之前 6 个 14dp 叠环更清楚，也不会糊成一团；
+ *  - 行高 56dp、相邻行只留 2dp，选中行用 secondaryContainer 铺满整行并显示勾选；
+ *  - 列表可滚动，小屏 / 大字号不会把"确定"挤出屏幕。
+ */
 @Composable
 private fun SeedThemeSheet(
     selected: SeedTheme,
@@ -677,80 +704,118 @@ private fun SeedThemeSheet(
     onCancel: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp)) {
-        Text("色彩方案", style = MaterialTheme.typography.headlineSmall)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp)) {
+        Text("色彩方案", style = MaterialTheme.typography.titleLarge)
         Text(
-            selected.zh,
+            "手动配色以种子色生成整套色调",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
+            modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
         )
-        // Picker rows in the reference style: a diagonally split two-tone disc (seed ∩
-        // its derived primary), the Chinese scheme name, and six role dots
-        // (primary/secondary/tertiary + their containers) instead of a radio.
-        SeedTheme.entries.forEach { seed ->
-            val isSelected = selected == seed
-            val scheme = remember(seed) { m3ColorScheme(Color(seed.argb), dark = false) }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    // image-14: gapped rounded row containers; selected = full-row tint.
-                    .padding(vertical = 4.dp)
-                    .clip(RoundedCornerShape(SonaUi.listItemRadius))
-                    .background(
-                        if (isSelected) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                    )
-                    .clickable { onSelect(seed) }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(40.dp).clip(CircleShape)) {
-                    Canvas(Modifier.fillMaxSize()) {
-                        drawRect(Color(seed.argb))
-                        val light = Path().apply {
-                            moveTo(size.width, 0f)
-                            lineTo(size.width, size.height)
-                            lineTo(0f, size.height)
-                            close()
-                        }
-                        drawPath(light, scheme.primary)
-                    }
-                }
-                Text(
-                    seed.zh,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f).padding(start = 16.dp),
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 360.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            SeedTheme.entries.forEachIndexed { index, seed ->
+                SeedOptionRow(
+                    seed = seed,
+                    selected = selected == seed,
+                    position = GroupPosition.of(index, SeedTheme.entries.size),
+                    onClick = { onSelect(seed) },
                 )
-                // image-14: overlapping tonal dots — solid primary first, tints after,
-                // each ringed in surface so the stack reads as separate chips.
-                Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
-                    listOf(
-                        scheme.primary, scheme.primaryContainer,
-                        scheme.secondary, scheme.secondaryContainer,
-                        scheme.tertiary, scheme.tertiaryContainer,
-                    ).forEach { dot ->
-                        Box(
-                            Modifier
-                                .size(14.dp)
-                                .clip(CircleShape)
-                                .background(dot)
-                                .border(1.dp, MaterialTheme.colorScheme.surface, CircleShape),
-                        )
-                    }
-                }
             }
         }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
             TextButton(onClick = onCancel) { Text("取消") }
             Button(onClick = onConfirm) { Text("确定") }
+        }
+    }
+}
+
+@Composable
+private fun SeedOptionRow(
+    seed: SeedTheme,
+    selected: Boolean,
+    position: GroupPosition,
+    onClick: () -> Unit,
+) {
+    val scheme = remember(seed) { m3ColorScheme(Color(seed.argb), dark = false) }
+    val container by androidx.compose.animation.animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.secondaryContainer
+        else Color.Transparent,
+        animationSpec = androidx.compose.animation.core.tween(SonaUi.motionStandardMillis),
+        label = "seedRowContainer",
+    )
+    val content = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+    else MaterialTheme.colorScheme.onSurface
+    GroupedItem(
+        position = position,
+        onClick = onClick,
+        selected = selected,
+        background = container,
+    ) {
+        SeedDisc(seed.argb, scheme.primary, Modifier.size(36.dp))
+        Text(
+            seed.zh,
+            style = MaterialTheme.typography.bodyLarge,
+            color = content,
+            modifier = Modifier.weight(1f),
+        )
+        SeedSwatches(
+            colors = listOf(
+                scheme.primary,
+                scheme.primaryContainer,
+                scheme.secondary,
+                scheme.secondaryContainer,
+                scheme.tertiary,
+            ),
+        )
+        if (selected) {
+            Icon(
+                Icons.Rounded.Check,
+                contentDescription = null,
+                tint = content,
+                modifier = Modifier.size(18.dp),
+            )
+        } else {
+            Spacer(Modifier.size(18.dp))
+        }
+    }
+}
+
+/** 对角切分的双色圆：左上半是种子色，右下半是派生 primary。 */
+@Composable
+private fun SeedDisc(seedArgb: Long, primary: Color, modifier: Modifier = Modifier) {
+    Box(modifier.clip(CircleShape)) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawRect(Color(seedArgb))
+            val light = Path().apply {
+                moveTo(size.width, 0f)
+                lineTo(size.width, size.height)
+                lineTo(0f, size.height)
+                close()
+            }
+            drawPath(light, primary)
+        }
+    }
+}
+
+/** 五个互不重叠的色调圆点：一眼能看出这套配色的"深浅跨度"，且不会糊成一团。 */
+@Composable
+private fun SeedSwatches(colors: List<Color>) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        colors.forEach { color ->
+            Box(
+                Modifier
+                    .size(14.dp)
+                    .clip(CircleShape)
+                    .background(color),
+            )
         }
     }
 }
@@ -762,30 +827,20 @@ private fun SettingsQualitySheet(
     onSelect: (AudioQuality) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
-        Text("在线播放音质", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 4.dp))
-        currentAudioQuality?.let {
-            Text(
-                "当前 $it",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 4.dp),
+        Text("在线播放音质", style = MaterialTheme.typography.titleLarge)
+        Text(
+            currentAudioQuality?.let { "当前 $it" } ?: "选择在线播放的偏好音质",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+        )
+        AudioQuality.entries.forEachIndexed { index, quality ->
+            ChoiceRow(
+                title = quality.label,
+                selected = selected == quality,
+                position = GroupPosition.of(index, AudioQuality.entries.size),
+                onClick = { onSelect(quality) },
             )
-        }
-        AudioQuality.entries.forEach { quality ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clickable { onSelect(quality) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(selected = selected == quality, onClick = { onSelect(quality) })
-                Text(
-                    quality.label,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
-            }
         }
     }
 }
@@ -796,37 +851,28 @@ private fun SettingsEffectSheet(
     availableAudioEffects: Set<String>,
     onSelect: (AudioEffectMode) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
-        Text("音效", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 4.dp))
-        AudioEffectMode.entries.forEach { effect ->
+    Column(
+        Modifier.fillMaxWidth().heightIn(max = 560.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+    ) {
+        Text("音效", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "部分音效需要歌曲本身支持",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+        )
+        AudioEffectMode.entries.forEachIndexed { index, effect ->
             val available = effect == AudioEffectMode.ORIGINAL || effect.apiValue in availableAudioEffects
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clickable(enabled = available) { onSelect(effect) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(
-                    selected = selected == effect,
-                    onClick = { if (available) onSelect(effect) },
-                    enabled = available,
-                )
-                Column(Modifier.padding(start = 8.dp)) {
-                    Text(
-                        effect.label,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (available) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (!available) {
-                        Text(
-                            "当前歌曲不可用",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
+            ChoiceRow(
+                title = effect.label,
+                subtitle = if (available) null else "当前歌曲不可用",
+                selected = selected == effect,
+                enabled = available,
+                position = GroupPosition.of(index, AudioEffectMode.entries.size),
+                onClick = { if (available) onSelect(effect) },
+            )
         }
     }
 }

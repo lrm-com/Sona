@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -34,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.sona.music.data.KugouRank
 import com.sona.music.ui.components.SonaCircularProgressIndicator
+import com.sona.music.ui.theme.SonaUi
 
 /** 排行榜入口页：酷狗官方榜单列表（飙升榜/TOP500/…）。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -100,14 +100,14 @@ private fun ChartRow(rank: KugouRank, onClick: () -> Unit) {
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(56.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(SonaUi.coverShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             )
         } else {
             Box(
                 modifier = Modifier
                     .size(56.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(SonaUi.coverShape)
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {

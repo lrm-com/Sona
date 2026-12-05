@@ -17,7 +17,6 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,11 +33,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.sona.music.data.SonaSettings
 import com.sona.music.playback.SonaPlaybackService
+import com.sona.music.ui.theme.GroupPosition
+import com.sona.music.ui.theme.SonaUi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -76,10 +78,13 @@ fun CacheScreen(
             Text("已使用", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 16.dp).weight(1f))
             Text(formatBytes(usage.total), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        // 四项缓存占用是同一块分段列表：组首/组末外侧大圆角、中间内侧小圆角，
+        // 不再用分隔线 + 裸行，也不再一行一张独立卡片。
         CacheUsageRow(
             icon = Icons.Rounded.MusicNote,
             title = "音频",
             bytes = usage.audio,
+            position = GroupPosition.FIRST,
             onClear = {
                 SonaPlaybackService.clearAudioCache(context)
                 scope.launch { usage = context.cacheUsage() }
@@ -89,6 +94,7 @@ fun CacheScreen(
             icon = Icons.Rounded.Folder,
             title = "我的页面资料",
             bytes = usage.offline,
+            position = GroupPosition.MIDDLE,
             onClear = {
                 scope.launch {
                     context.clearOfflineContentFiles()
@@ -100,6 +106,7 @@ fun CacheScreen(
             icon = Icons.Rounded.Image,
             title = "图片",
             bytes = usage.images,
+            position = GroupPosition.MIDDLE,
             onClear = {
                 scope.launch {
                     context.clearImageCacheFiles()
@@ -111,6 +118,7 @@ fun CacheScreen(
             icon = Icons.Rounded.Folder,
             title = "临时文件",
             bytes = usage.other,
+            position = GroupPosition.LAST,
             onClear = {
                 scope.launch {
                     context.clearOtherCacheFiles()
@@ -118,8 +126,15 @@ fun CacheScreen(
                 }
             },
         )
-        HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Column(
+            Modifier
+                .padding(horizontal = 16.dp)
+                .padding(vertical = SonaUi.groupedItemGap * 4)
+                .fillMaxWidth()
+                .clip(SonaUi.groupedShape(GroupPosition.SINGLE))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("缓存上限", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 Text("${pendingLimit.toInt()} MB", color = MaterialTheme.colorScheme.primary)
@@ -147,9 +162,20 @@ fun CacheScreen(
 }
 
 @Composable
-private fun CacheUsageRow(icon: ImageVector, title: String, bytes: Long, onClear: () -> Unit) {
+private fun CacheUsageRow(
+    icon: ImageVector,
+    title: String,
+    bytes: Long,
+    position: GroupPosition,
+    onClear: () -> Unit,
+) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = SonaUi.groupedItemGap / 2)
+            .clip(SonaUi.groupedShape(position))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))

@@ -19,7 +19,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -31,13 +30,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import com.sona.music.data.LyricAnimationMode
 import com.sona.music.data.AudioEffectMode
 import com.sona.music.data.AudioQuality
 import com.sona.music.data.SonaSettings
+import com.sona.music.ui.components.ChoiceRow
+import com.sona.music.ui.theme.GroupPosition
 import com.sona.music.playback.PlaybackAudioInfo
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -63,35 +63,21 @@ internal fun QualityQuickSettings(
                 modifier = Modifier.padding(bottom = 4.dp),
             )
         }
-        AudioQuality.entries.forEach { quality ->
+        AudioQuality.entries.forEachIndexed { index, quality ->
             val available = quality.apiValue in availableQualities
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .alpha(if (available) 1f else 0.42f)
-                    .clickable(enabled = available) { onSelect(quality) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(
-                    selected = preferred == quality,
-                    onClick = { if (available) onSelect(quality) },
-                    enabled = available,
-                )
-                Column(Modifier.padding(start = 8.dp)) {
-                    Text(quality.label, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        when {
-                            actual?.quality == quality.apiValue -> "正在使用"
-                            !available -> "当前歌曲不可用"
-                            preferred == quality -> "已设为偏好"
-                            else -> "可用"
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            ChoiceRow(
+                title = quality.label,
+                subtitle = when {
+                    actual?.quality == quality.apiValue -> "正在使用"
+                    !available -> "当前歌曲不可用"
+                    preferred == quality -> "已设为偏好"
+                    else -> null
+                },
+                selected = preferred == quality,
+                enabled = available,
+                position = GroupPosition.of(index, AudioQuality.entries.size),
+                onClick = { onSelect(quality) },
+            )
         }
     }
 }
@@ -115,24 +101,13 @@ internal fun SpeedQuickSettings(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 4.dp),
         )
-        PlaybackSpeedOptions.forEach { speed ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clickable { onSelect(speed) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(
-                    selected = abs(speed - current) < 0.01f,
-                    onClick = { onSelect(speed) },
-                )
-                Text(
-                    formatPlaybackSpeed(speed),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
-            }
+        PlaybackSpeedOptions.forEachIndexed { index, speed ->
+            ChoiceRow(
+                title = formatPlaybackSpeed(speed),
+                selected = abs(speed - current) < 0.01f,
+                position = GroupPosition.of(index, PlaybackSpeedOptions.size),
+                onClick = { onSelect(speed) },
+            )
         }
     }
 }
@@ -155,34 +130,20 @@ internal fun EffectQuickSettings(
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(bottom = 4.dp),
         )
-        AudioEffectMode.entries.forEach { effect ->
+        AudioEffectMode.entries.forEachIndexed { index, effect ->
             val available = effect == AudioEffectMode.ORIGINAL || effect.apiValue in availableEffects
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .alpha(if (available) 1f else 0.42f)
-                    .clickable(enabled = available) { onSelect(effect) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(
-                    selected = preferred == effect,
-                    onClick = { if (available) onSelect(effect) },
-                    enabled = available,
-                )
-                Column(Modifier.padding(start = 8.dp)) {
-                    Text(effect.label, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        when {
-                            !available -> "当前歌曲不可用"
-                            preferred == effect -> "已设为偏好"
-                            else -> "可用"
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            ChoiceRow(
+                title = effect.label,
+                subtitle = when {
+                    !available -> "当前歌曲不可用"
+                    preferred == effect -> "已设为偏好"
+                    else -> null
+                },
+                selected = preferred == effect,
+                enabled = available,
+                position = GroupPosition.of(index, AudioEffectMode.entries.size),
+                onClick = { onSelect(effect) },
+            )
         }
     }
 }
@@ -377,30 +338,17 @@ internal fun LyricQuickSettings(
         ModalBottomSheet(onDismissRequest = { showHighlightSheet = false }) {
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
                 Text("逐字高亮", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 4.dp))
-                LyricAnimationMode.entries.forEach { mode ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .clickable {
-                                onUpdate { it.copy(lyricAnimationMode = mode) }
-                                showHighlightSheet = false
-                            },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(
-                            selected = settings.lyricAnimationMode == mode,
-                            onClick = {
-                                onUpdate { it.copy(lyricAnimationMode = mode) }
-                                showHighlightSheet = false
-                            },
-                        )
-                        Text(
-                            if (mode == LyricAnimationMode.AUTO) "自动" else "关闭",
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(start = 8.dp),
-                        )
-                    }
+                LyricAnimationMode.entries.forEachIndexed { index, mode ->
+                    ChoiceRow(
+                        title = if (mode == LyricAnimationMode.AUTO) "自动" else "关闭",
+                        subtitle = if (mode == LyricAnimationMode.AUTO) "有逐字时间轴时按字扫光" else "整行切换，不做逐字动画",
+                        selected = settings.lyricAnimationMode == mode,
+                        position = GroupPosition.of(index, LyricAnimationMode.entries.size),
+                        onClick = {
+                            onUpdate { it.copy(lyricAnimationMode = mode) }
+                            showHighlightSheet = false
+                        },
+                    )
                 }
             }
         }

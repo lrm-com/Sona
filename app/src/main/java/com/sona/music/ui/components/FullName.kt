@@ -72,6 +72,9 @@ internal fun Modifier.nameActions(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     longClickLabel: String = "显示完整名称",
+    // 分段列表行：波纹裁剪半径跟随组形状（外侧 28dp）。行本身已被 groupedShape 裁剪，
+    // 这里取更大的半径只是为了不把波纹在内侧小圆角处切掉一块。
+    grouped: Boolean = false,
 ): Modifier {
     val longAction = onLongClick ?: rememberFullNameAction(value)
     val interactions = remember { MutableInteractionSource() }
@@ -100,7 +103,10 @@ internal fun Modifier.nameActions(
     }
 
     return drawWithCache {
-        val radius = minOf(SonaUi.cardRadius.toPx(), size.minDimension / 2f)
+        val radius = minOf(
+            (if (grouped) SonaUi.groupOuterRadius else SonaUi.cardRadius).toPx(),
+            size.minDimension / 2f,
+        )
         val shapePath = Path().apply {
             addRoundRect(
                 RoundRect(

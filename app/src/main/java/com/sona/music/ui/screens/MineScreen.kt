@@ -2,6 +2,7 @@ package com.sona.music.ui.screens
 
 import com.sona.music.ui.components.nameActions
 import com.sona.music.ui.components.AccountProfileCard
+import com.sona.music.ui.theme.GroupPosition
 import com.sona.music.ui.theme.SonaUi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -208,15 +209,15 @@ fun MineScreen(
         }
         if (loggedIn) item {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)
-                    .clip(SonaUi.cardShape)
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = SonaUi.groupedItemGap / 2)
+                    .clip(SonaUi.groupedShape(GroupPosition.SINGLE))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .nameActions("播放历史") { onOpenHistory() }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    modifier = Modifier.size(58.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
+                    modifier = Modifier.size(58.dp).clip(SonaUi.coverShape)
                         .background(MaterialTheme.colorScheme.secondaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -273,17 +274,17 @@ fun MineScreen(
         }
         if (selectedPlaylistTab == 0) {
             items(specialPlaylists.size) { index ->
-                PlaylistRow(specialPlaylists[index], onOpenPlaylist)
+                PlaylistRow(specialPlaylists[index], onOpenPlaylist, GroupPosition.of(index, specialPlaylists.size))
             }
             items(regularCreatedPlaylists.size) { index ->
-                PlaylistRow(regularCreatedPlaylists[index], onOpenPlaylist)
+                PlaylistRow(regularCreatedPlaylists[index], onOpenPlaylist, GroupPosition.of(index, regularCreatedPlaylists.size))
             }
             if (!isLoading && specialPlaylists.isEmpty() && regularCreatedPlaylists.isEmpty()) item {
                 EmptyPlaylistTab("暂无自建歌单")
             }
         } else {
             items(collectedPlaylists.size) { index ->
-                PlaylistRow(collectedPlaylists[index], onOpenPlaylist)
+                PlaylistRow(collectedPlaylists[index], onOpenPlaylist, GroupPosition.of(index, collectedPlaylists.size))
             }
             if (!isLoading && collectedPlaylists.isEmpty()) item {
                 EmptyPlaylistTab("暂无收藏歌单")
@@ -302,11 +303,16 @@ private fun EmptyPlaylistTab(message: String) {
 }
 
 @Composable
-private fun PlaylistRow(playlist: Playlist, onOpenPlaylist: (Playlist) -> Unit) {
+private fun PlaylistRow(
+    playlist: Playlist,
+    onOpenPlaylist: (Playlist) -> Unit,
+    position: GroupPosition = GroupPosition.SINGLE,
+) {
+    // m3e 分段列表：相邻歌单行内侧小圆角贴合、首末行外侧大圆角。
     Row(
         modifier = Modifier.fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 2.dp)
-            .clip(SonaUi.cardShape)
+            .padding(horizontal = 16.dp, vertical = SonaUi.groupedRowGap / 2)
+            .clip(SonaUi.groupedShape(position))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .nameActions(playlist.title) { onOpenPlaylist(playlist) }
             .padding(horizontal = 12.dp, vertical = 8.dp),

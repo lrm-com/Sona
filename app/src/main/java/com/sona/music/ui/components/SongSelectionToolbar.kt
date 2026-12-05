@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -42,6 +41,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.sona.music.ui.state.LocalSongSelection
+import com.sona.music.ui.theme.GroupPosition
 import com.sona.music.ui.theme.SonaUi
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -119,8 +119,8 @@ internal fun PageToolsFab(
             ),
         ) {
             Surface(
-                // R_FULL = 28dp, the same list/menu radius m3e-canvas uses.
-                shape = RoundedCornerShape(28.dp),
+                // 与列表容器同源的组外侧圆角（吃"圆角程度"dial）。
+                shape = SonaUi.groupedShape(GroupPosition.SINGLE),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shadowElevation = 4.dp,
             ) {
