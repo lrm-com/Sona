@@ -1,6 +1,7 @@
 package com.sona.music.ui.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Shapes
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -82,7 +83,12 @@ internal fun groupedItemShape(position: GroupPosition, outer: Dp, inner: Dp): Ro
  * 落在基线档，与 `SonaUi` 的自定义圆角 token 两套并存 —— 这既是"有些组件圆、有些方"的
  * 根源，也让"圆角程度"dial 无法作用于 material3 自带组件。这个函数把同一套半径喂给
  * material3，保证两者永远一致。
+ *
+ * 8 个具名参数里 `largeIncreased` / `extraLargeIncreased` / `extraExtraLarge` 三档在
+ * material3 1.4.0-alpha17 上仍是 `@ExperimentalMaterial3ExpressiveApi`，所以这里显式 opt-in；
+ * 用 `@OptIn` 而不是把函数本身标成实验 API，调用方（SonaTheme / 单测）就不用跟着标注。
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun sonaShapes(scale: Float): Shapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp * scale),
     small = RoundedCornerShape(8.dp * scale),
