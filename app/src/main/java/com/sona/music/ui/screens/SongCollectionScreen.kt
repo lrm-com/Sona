@@ -371,7 +371,7 @@ private fun AlbumRow(album: Song, position: GroupPosition, onClick: () -> Unit) 
             .padding(horizontal = 16.dp, vertical = SonaUi.groupedRowGap / 2)
             .clip(SonaUi.groupedShape(position))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .nameActions(album.title, onClick, grouped = true)
+            .nameActions(album.title, onClick = onClick, grouped = true)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

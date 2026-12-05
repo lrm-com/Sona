@@ -56,10 +56,12 @@ class GroupedShapesTest {
     }
 
     @Test fun themeShapesTrackTheShapeDial() {
-        val round = sonaShapes(1f)
-        val square = sonaShapes(0.35f)
-        assertTrue(round.extraLarge.topStart > square.extraLarge.topStart)
-        // full 永远是胶囊、none 永远是直角，不随 dial 变化。
-        assertEquals(round.full, square.full)
+        // material3 的 Shapes 暴露的是 CornerBasedShape，这里取回具体的圆角形状再比较半径。
+        val round = sonaShapes(1f).extraLarge as RoundedCornerShape
+        val square = sonaShapes(0.35f).extraLarge as RoundedCornerShape
+        assertTrue(round.topStart.value > square.topStart.value)
+        assertEquals(round.topStart, round.topEnd)
+        // 圆角程度 dial 直接缩放半径：round = 28dp 基线。
+        assertEquals(28f, round.topStart.value, 0.01f)
     }
 }

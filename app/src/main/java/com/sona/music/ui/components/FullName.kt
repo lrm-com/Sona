@@ -63,12 +63,16 @@ internal fun Modifier.nameActions(
 /**
  * The press wave is clipped to the card path, not the content layer. Clipping the clickable
  * Row/Column itself also clips descenders and subtitle text at the rounded bottom corners.
+ *
+ * `enabled` 有默认值：分段列表行只想设置 `grouped` 时不必再重复写 `enabled = true`。
+ * `grouped` 放在最后，所以尾随 lambda（`nameActions(title) { ... }`）仍然命中
+ * 上面那个「最后一个参数是函数类型」的短重载，不会被这个长重载抢走。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun Modifier.nameActions(
     value: String,
-    enabled: Boolean,
+    enabled: Boolean = true,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     longClickLabel: String = "显示完整名称",

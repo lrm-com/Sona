@@ -2,14 +2,7 @@ package com.sona.music.ui.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 /**
@@ -40,8 +33,13 @@ internal object SonaGroupShapes {
         groupedItemShape(position, outerRadius, innerRadius)
 }
 
-/** 一个列表项在分组容器中的位置，决定哪一侧用外圈大圆角、哪一侧用内圈小圆角。 */
-internal enum class GroupPosition {
+/**
+ * 一个列表项在分组容器中的位置，决定哪一侧用外圈大圆角、哪一侧用内圈小圆角。
+ * 必须是 public：`SongRow` / `SettingRow` 是 public 的 Composable，它们的分段位置参数
+ * 也必须对外可见，否则 Kotlin 会报 "exposes its internal parameter type"。
+ * （其余组形状辅助件保持 internal，不扩大 API 面。）
+ */
+public enum class GroupPosition {
     /** 组里只有一行：四角都是外侧大圆角。 */
     SINGLE,
 
@@ -80,7 +78,7 @@ internal fun groupedItemShape(position: GroupPosition, outer: Dp, inner: Dp): Ro
 
 /**
  * m3 1.4 的 `Shapes` 增加了 expressive 档位（largeIncreased / extraLargeIncreased /
- * extraExtraLarge / none）。SonaTheme 之前**没有传 Shapes**，于是 material3 自带组件全部
+ * extraExtraLarge）。SonaTheme 之前**没有传 Shapes**，于是 material3 自带组件全部
  * 落在基线档，与 `SonaUi` 的自定义圆角 token 两套并存 —— 这既是"有些组件圆、有些方"的
  * 根源，也让"圆角程度"dial 无法作用于 material3 自带组件。这个函数把同一套半径喂给
  * material3，保证两者永远一致。
@@ -94,17 +92,7 @@ internal fun sonaShapes(scale: Float): Shapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp * scale),
     extraLargeIncreased = RoundedCornerShape(32.dp * scale),
     extraExtraLarge = RoundedCornerShape(48.dp * scale),
-    full = RoundedCornerShape(percent = 50),
-    none = SquareShape,
 )
-
-/** 直角形状：`none` 档位（m3e 的 none 就是真直角）。 */
-private val SquareShape: Shape = object : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
-        Outline.Rounded(
-            RoundRect(
-                left = 0f, top = 0f, right = size.width, bottom = size.height,
-                cornerRadius = CornerRadius.Zero,
-            ),
-        )
-}
+// 注意：`full` / `none` 两档在 material3 1.4.0-alpha17 的 `Shapes` 构造里还不存在
+// （它们来自更新的 expressive 分支），所以这里只喂它认识的 8 档。胶囊与直角分别用
+// `SonaUi.pillShape` 和 `Shapes()` 的默认档位表达。
