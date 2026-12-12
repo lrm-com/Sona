@@ -19,15 +19,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -95,7 +90,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import com.sona.music.data.SeedTheme
 import com.sona.music.data.ShapeScale
@@ -132,8 +126,6 @@ fun SettingsScreen(
     var showQualitySheet by remember { mutableStateOf(false) }
     var showEffectSheet by remember { mutableStateOf(false) }
     var showSeedSheet by remember { mutableStateOf(false) }
-    var seedAnchorWidth by remember { mutableIntStateOf(0) }
-    var seedAnchorHeight by remember { mutableIntStateOf(0) }
     val colorSources = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         ThemeColorSource.entries
     } else {
@@ -221,12 +213,8 @@ fun SettingsScreen(
                                     Modifier
                                         .size(22.dp)
                                         .clip(CircleShape)
-                                        // 小圆点显示当前**实际生效**的种子色（自定义优先于预设）。
-                                        .background(
-                                            Color(
-                                                if (activeColorSource == ThemeColorSource.MANUAL) settings.customSeedArgb ?: settings.seedTheme.argb.toInt() else MaterialTheme.colorScheme.primary.toArgb(),
-                                            ),
-                                        ),
+                                        // 与当前实际主题的强调色保持一致。
+                                        .background(MaterialTheme.colorScheme.primary),
                                 )
                                 Icon(Icons.Rounded.ChevronRight, contentDescription = null)
                             }
@@ -265,9 +253,7 @@ fun SettingsScreen(
                     },
                     onClick = { showColorMenu = true },
                 )
-                // m3e origin: the 色彩方案 row grows in below the 主题色 row (expand from
-                // the top edge), and the seed picker pops out anchored below this
-                // exact row instead of a centered dialog window.
+                // 手动模式下展开色彩方案，选择后即时更新主题。
                 AnimatedVisibility(
                     visible = activeColorSource == ThemeColorSource.MANUAL,
                     enter = expandVertically(
@@ -281,10 +267,7 @@ fun SettingsScreen(
                 ) {
                     Column(Modifier.fillMaxWidth()) {
                         Box(
-                            Modifier.fillMaxWidth().onGloballyPositioned { coords ->
-                                seedAnchorWidth = coords.size.width
-                                seedAnchorHeight = coords.size.height
-                            },
+                            Modifier.fillMaxWidth(),
                         ) {
                             SettingRow(
                                 position = GroupPosition.of(3, 4),

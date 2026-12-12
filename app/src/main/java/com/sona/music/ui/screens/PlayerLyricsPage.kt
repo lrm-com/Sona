@@ -341,7 +341,7 @@ internal fun LyricsPage(
                             state.followPlayback = true
                             onSeek(lyricActivationTime(line))
                         }
-                        .heightIn(min = 48.dp)
+                        .heightIn(min = maxOf(48.dp, with(density) { (settings.lyricFontSize * 1.2f).sp.toDp() }))
                         // 注意顺序：`animateContentSize` 必须挂在两个 graphicsLayer **之后**。
                         // 它每帧改变的是布局尺寸，而由它包裹的 graphicsLayer 会随之被
                         // 重新测量、并把 renderEffect 层裁到新的边界上 —— 行在交错波里被
