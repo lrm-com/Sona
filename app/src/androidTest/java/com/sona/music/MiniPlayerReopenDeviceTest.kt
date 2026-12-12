@@ -42,7 +42,9 @@ class MiniPlayerReopenDeviceTest {
         }.build()
         val client = KugouDirectClient(session, http)
         val offline = OfflineContentRepository(context)
-        compose.setContent { SonaApp(settings, session, client, queue, offline) }
+        // 跳过冷启动开屏：开屏会先独占 1.25s，主界面还没挂载时找不到 mini-player。
+        // 开屏本身由 :app:testDebugUnitTest 的 SplashAndOnboardingTest 覆盖。
+        compose.setContent { SonaApp(settings, session, client, queue, offline, showSplash = false) }
         repeat(8) { attempt ->
             if (attempt % 2 == 0) compose.onNodeWithTag("mini-player").performTouchInput { click(center) }
             else compose.onNodeWithTag("mini-progress", useUnmergedTree = true).performTouchInput {
