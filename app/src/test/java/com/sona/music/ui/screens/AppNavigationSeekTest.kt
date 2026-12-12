@@ -41,7 +41,10 @@ class AppNavigationSeekTest {
         }.build()
         val client = KugouDirectClient(session, http)
         val offline = OfflineContentRepository(context)
-        compose.setContent { SonaApp(settings, session, client, queue, offline) }
+        // 跳过冷启动开屏：本类测的是主界面导航 / 迷你播放条 / 播放页手势，
+        // 开屏会先独占 1.25s（此时主界面尚未挂载），不跳过的话首帧找不到任何节点。
+        // 开屏本身见 SplashAndOnboardingTest。
+        compose.setContent { SonaApp(settings, session, client, queue, offline, showSplash = false) }
     }
 
     @Test fun restoredSongCanSeekSilentlyBeforeAnyPlayerExistsAndKeepsItAcrossSheetReopen() {

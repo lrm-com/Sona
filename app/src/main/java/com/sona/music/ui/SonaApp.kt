@@ -210,12 +210,20 @@ fun SonaApp(
     playbackQueueRepository: PlaybackQueueRepository,
     offlineContentRepository: OfflineContentRepository,
     radio: PersonalRadio? = null,
+    /**
+     * 是否播放冷启动开屏动画。
+     *
+     * 开屏会先占满整屏、1.25s 后才挂载主界面，所以**任何"打开就点界面"的测试都必须传 false**，
+     * 否则首帧找不到迷你播放条 / 底部导航（AppNavigationSeekTest 的 20 个用例就是这种情况）。
+     * 开屏本身由 SplashAndOnboardingTest 直接测 [com.sona.music.ui.components.SonaSplashScreen]。
+     */
+    showSplash: Boolean = true,
 ) {
     val settings by settingsRepository.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // 开屏动画：只在本次冷启动展示一次（rememberSaveable 跨旋转保留，回前台不重播）。
     // 放在最前，让下面的启动数据加载与动效并行预热。
-    var splashDone by rememberSaveable { mutableStateOf(false) }
+    var splashDone by rememberSaveable { mutableStateOf(!showSplash) }
     val launchMotion = rememberPlayerMotionEnabled()
     val networkMonitor = remember(context) { NetworkMonitor(context) }
     val networkOnline by networkMonitor.online.collectAsStateWithLifecycle()
