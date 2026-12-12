@@ -74,6 +74,13 @@ fun OnboardingScreen(
     onUpdate: ((SonaSettings) -> SonaSettings) -> Unit,
     onDone: () -> Unit,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var legalDocument by remember { mutableStateOf<String?>(null) }
+    if (legalDocument != null) LegalDocumentDialog(
+        title = if (legalDocument == "terms") "用户协议" else "隐私政策",
+        content = if (legalDocument == "terms") USER_AGREEMENT else PRIVACY_POLICY,
+        onDismiss = { legalDocument = null },
+    )
     var agreed by rememberSaveable { mutableStateOf(false) }
     val pagerState = rememberPagerState(pageCount = { 4 })
     val scope = rememberCoroutineScope()
@@ -123,6 +130,7 @@ fun OnboardingScreen(
             state = pagerState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
             pageSpacing = 0.dp,
+            userScrollEnabled = false,
         ) { page ->
             // 视差：以当前页为 0 计算偏移，内容比 pager 慢 28% 移动并轻微缩放。
             val offset by remember {
@@ -145,7 +153,7 @@ fun OnboardingScreen(
                     .padding(horizontal = 24.dp),
             ) {
                 when (page) {
-                    0 -> OnboardingTermsPage(agreed = agreed, onAgreedChange = { agreed = it })
+                    0 -> OnboardingTermsPage(agreed = agreed, onAgreedChange = { agreed = it }, onOpenDocument = { legalDocument = it })
                     1 -> OnboardingAppearancePage(
                         settings = settings,
                         onUpdate = onUpdate,
@@ -190,6 +198,14 @@ fun OnboardingScreen(
                     )
                 }
             }
+            if (currentPage == 0) androidx.compose.material3.TextButton(
+                onClick = {
+                    var current = context
+                    while (current is android.content.ContextWrapper && current !is android.app.Activity) current = current.baseContext
+                    (current as? android.app.Activity)?.finish()
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("不同意并退出") }
             val enabled = agreed || currentPage > 0
             FilledTonalButton(
                 onClick = {
@@ -261,7 +277,7 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun OnboardingTermsPage(agreed: Boolean, onAgreedChange: (Boolean) -> Unit) {
+private fun OnboardingTermsPage(agreed: Boolean, onAgreedChange: (Boolean) -> Unit, onOpenDocument: (String) -> Unit) {
     Spacer(Modifier.height(24.dp))
     StaggerIn(1) {
         Text("欢迎使用 Sona", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
@@ -278,11 +294,14 @@ private fun OnboardingTermsPage(agreed: Boolean, onAgreedChange: (Boolean) -> Un
     StaggerIn(3) { SectionLabel("使用条款与隐私") }
     StaggerIn(4) {
         Text(
-            "Sona 仅在本机缓存你的设置与试听内容，不做行为追踪。继续使用即表示你阅读并同意" +
-                "《使用条款》与《隐私政策》；你可以随时在“设置 · 关于”中查看全文。",
+            "请阅读用户协议与隐私政策，了解账号、网络请求和本地存储。未同意前不会启动在线服务。",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+    Row {
+        androidx.compose.material3.TextButton(onClick = { onOpenDocument("terms") }) { Text("用户协议") }
+        androidx.compose.material3.TextButton(onClick = { onOpenDocument("privacy") }) { Text("隐私政策") }
     }
     Spacer(Modifier.height(12.dp))
     StaggerIn(5) {

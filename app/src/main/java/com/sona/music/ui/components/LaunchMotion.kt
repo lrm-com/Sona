@@ -46,8 +46,6 @@ internal object LaunchMotion {
     const val introMillis = 520
     const val staggerMillis = 70L
 
-    /** 开屏动画总时长；动效关闭时立即结束。 */
-    const val splashMillis = 1250L
 }
 
 /** 交错入场：第 [index] 个元素延迟 `index * staggerMillis`，返回 0..1 的进度。 */
@@ -69,114 +67,6 @@ internal fun rememberStaggeredEntry(
     }
     return progress.value
 }
-
-/**
- * 开屏（splash）：与 Android 12+ 的系统 splash 无缝衔接 —— 同一个标志居中、同一底色，
- * 随后径向光晕亮起、品牌字上浮，最后整体淡出。全程 [LaunchMotion.splashMillis]。
- * 动效关闭（系统动画为 0 / 省电）时 [onFinished] 立即回调。
- *
- * 冷启动的第一帧由 themes.xml 的 `windowSplashScreen*` 属性负责，这里只画 Compose 层，
- * 因此不会出现"白屏 → 内容"的闪烁。
- */
-@Composable
-internal fun SonaSplashScreen(
-    enabled: Boolean = true,
-    onFinished: () -> Unit,
-) {
-    val logo = remember { Animatable(0f) }
-    val word = remember { Animatable(0f) }
-    val exit = remember { Animatable(0f) }
-    LaunchedEffect(enabled) {
-        if (!enabled) {
-            onFinished()
-            return@LaunchedEffect
-        }
-        launch { logo.animateTo(1f, tween(560, easing = LaunchMotion.emphasizedDecelerate)) }
-        launch {
-            delay(220)
-            word.animateTo(1f, tween(420, easing = LaunchMotion.emphasizedDecelerate))
-        }
-        delay(LaunchMotion.splashMillis - 260)
-        exit.animateTo(1f, tween(260, easing = LaunchMotion.emphasizedAccelerate))
-        onFinished()
-    }
-    BoxWithConstraints(
-        Modifier
-            .fillMaxSize()
-            .graphicsLayer { alpha = 1f - exit.value }
-            .testTag("sona-splash"),
-    ) {
-        val accent = MaterialTheme.colorScheme.primary
-        val background = MaterialTheme.colorScheme.background
-        Canvas(Modifier.fillMaxSize()) {
-            drawRect(background)
-            // 一层很淡的径向主色光晕，随 logo 一起"点亮"；不是彩色大块。
-            val radius = size.minDimension * (0.32f + 0.28f * logo.value)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(accent.copy(alpha = 0.15f * logo.value), Color.Transparent),
-                    center = center,
-                    radius = radius,
-                ),
-                radius = radius,
-                center = center,
-            )
-            // 品牌化的进度弧：从 -90° 起扫，暗示"正在唤醒"。
-            val ringRadius = size.minDimension * 0.2f
-            if (logo.value > 0f) {
-                drawArc(
-                    color = accent.copy(alpha = 0.45f * logo.value),
-                    startAngle = -90f,
-                    sweepAngle = 200f * logo.value,
-                    useCenter = false,
-                    topLeft = center - Offset(ringRadius, ringRadius),
-                    size = Size(ringRadius * 2f, ringRadius * 2f),
-                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
-                )
-            }
-        }
-        Column(
-            Modifier
-                .align(Alignment.Center)
-                .graphicsLayer {
-                    val scale = 0.86f + 0.14f * logo.value
-                    scaleX = scale
-                    scaleY = scale
-                    alpha = logo.value
-                },
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            SonaMark(size = 104.dp)
-        }
-        val wordOffsetPx = with(LocalDensity.current) { 96.dp.toPx() }
-        Column(
-            Modifier
-                .align(Alignment.Center)
-                .graphicsLayer { translationY = wordOffsetPx },
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                "Sona",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.graphicsLayer {
-                    alpha = word.value
-                    translationY = (1f - word.value) * 12f
-                },
-            )
-            Text(
-                "听见热爱",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.graphicsLayer {
-                    alpha = word.value * 0.92f
-                    translationY = (1f - word.value) * 18f
-                },
-            )
-        }
-    }
-}
-
 /**
  * Sona 标志：圆角底板 + 三根圆头声波竖条（中间一根用主色强调）。
  * 纯画布绘制，不依赖位图，任何尺寸/密度下都清晰，并且跟随主题 accent。

@@ -76,6 +76,7 @@ import androidx.compose.ui.graphics.TileMode
 import com.sona.music.ui.components.TimedLyricParagraph
 import com.sona.music.ui.components.rememberLyricPosition
 import com.sona.music.ui.components.rememberPlayerMotionEnabled
+import com.sona.music.ui.state.nonOverlappingLyricTops
 import com.sona.music.ui.state.hasRealWordTiming
 import com.sona.music.ui.state.lyricActivationTime
 import com.sona.music.ui.state.lyricDepth
@@ -168,6 +169,18 @@ internal fun LyricsPage(
     val waveAnims = remember { mutableMapOf<Int, Animatable<Float, AnimationVector1D>>() }
     fun waveAnimFor(index: Int): Animatable<Float, AnimationVector1D> =
         waveAnims.getOrPut(index) { Animatable(1f) }
+    fun waveTranslation(index: Int): Float {
+        if (!waveActive) return 0f
+        val visible = listState.layoutInfo.visibleItemsInfo.sortedBy { it.index }
+        val rows = visible.map { item ->
+            val hold = waveHolds[item.index]
+            val progress = waveAnims[item.index]?.value ?: 1f
+            Triple(item.offset, item.size, hold?.let { (it - item.offset) * (1f - progress) })
+        }
+        val position = visible.indexOfFirst { it.index == index }
+        if (position < 0) return 0f
+        return nonOverlappingLyricTops(rows)[position] - visible[position].offset
+    }
     suspend fun endWave() {
         if (waveActive || waveDelays.isNotEmpty() || waveHolds.isNotEmpty()) {
             waveActive = false
@@ -343,11 +356,8 @@ internal fun LyricsPage(
                         .graphicsLayer {
                             val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
                             val height = listState.layoutInfo.viewportSize.height.toFloat().coerceAtLeast(1f)
-                            val hold = waveHolds[index]
                             val liveOffset = item?.offset
-                            val translation = if (hold != null && liveOffset != null) {
-                                (hold - liveOffset) * (1f - waveAnim.value)
-                            } else 0f
+                            val translation = waveTranslation(index)
                             // Scale tracks the VISUAL offset (layout + hold) so it stays in
                             // sync with the blur/alpha layer below during the wave.
                             val visualOffset = (liveOffset ?: 0) + translation
@@ -370,11 +380,8 @@ internal fun LyricsPage(
                             val height = listState.layoutInfo.viewportSize.height.toFloat().coerceAtLeast(1f)
                             // Depth/blur read the VISUAL offset (layout + hold translation)
                             // so the correspondence follows what the eye sees.
-                            val hold = waveHolds[index]
                             val liveOffset = item?.offset
-                            val translation = if (hold != null && liveOffset != null) {
-                                (hold - liveOffset) * (1f - waveAnim.value)
-                            } else 0f
+                            val translation = waveTranslation(index)
                             val visualOffset = (liveOffset ?: 0) + translation
                             val distance = item?.let {
                                 kotlin.math.abs(visualOffset + it.size / 2f - height * 0.5f) / (height * 0.5f)
@@ -386,7 +393,9 @@ internal fun LyricsPage(
                             renderEffect = blurEffects[if (active) 0 else (depth.blurStep * (1f - focusAmount)).roundToInt()]
                         }
                         .animateContentSize(
-                            animationSpec = if (settings.lyricStaggeredScroll) {
+                            animationSpec = if (waveActive && !active) {
+                                androidx.compose.animation.core.snap()
+                            } else if (settings.lyricStaggeredScroll) {
                                 spring(dampingRatio = 1.1f, stiffness = 200f)
                             } else spring(stiffness = Spring.StiffnessMediumLow),
                         ),

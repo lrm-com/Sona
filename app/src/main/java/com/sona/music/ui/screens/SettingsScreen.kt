@@ -95,6 +95,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import com.sona.music.data.SeedTheme
 import com.sona.music.data.ShapeScale
@@ -126,6 +127,8 @@ fun SettingsScreen(
     onOpenAbout: () -> Unit,
     onBack: () -> Unit,
 ) {
+    var settingsPage by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    androidx.activity.compose.BackHandler(enabled = settingsPage.isNotEmpty()) { settingsPage = "" }
     var showQualitySheet by remember { mutableStateOf(false) }
     var showEffectSheet by remember { mutableStateOf(false) }
     var showSeedSheet by remember { mutableStateOf(false) }
@@ -150,14 +153,30 @@ fun SettingsScreen(
     ) {
         item {
             TopAppBar(
-                title = { Text("设置", style = MaterialTheme.typography.titleLarge) },
+                title = { Text(settingsPage.ifEmpty { "设置" }, style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
-                    androidx.compose.material3.IconButton(onClick = onBack) {
+                    androidx.compose.material3.IconButton(onClick = { if (settingsPage.isEmpty()) onBack() else settingsPage = "" }) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
                     }
                 },
             )
         }
+        if (settingsPage.isEmpty()) {
+            item {
+                SettingsCard {
+                    listOf("外观", "播放与存储", "歌词", "显示").forEachIndexed { index, title ->
+                        SettingRow(
+                            title = title,
+                            leading = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
+                            position = GroupPosition.of(index, 4),
+                            trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
+                            onClick = { settingsPage = title },
+                        )
+                    }
+                }
+            }
+        }
+        if (settingsPage == "外观") {
         item { SectionHeader("外观") }
         item {
             SettingsCard {
@@ -205,7 +224,7 @@ fun SettingsScreen(
                                         // 小圆点显示当前**实际生效**的种子色（自定义优先于预设）。
                                         .background(
                                             Color(
-                                                settings.customSeedArgb ?: settings.seedTheme.argb.toInt(),
+                                                if (activeColorSource == ThemeColorSource.MANUAL) settings.customSeedArgb ?: settings.seedTheme.argb.toInt() else MaterialTheme.colorScheme.primary.toArgb(),
                                             ),
                                         ),
                                 )
@@ -297,78 +316,14 @@ fun SettingsScreen(
                                 },
                                 onClick = { showSeedSheet = true },
                             )
-                            if (showSeedSheet) {
-                                var draftSeed by remember(showSeedSheet, settings.seedTheme) {
-                                    mutableStateOf(settings.seedTheme)
-                                }
-                                var draftCustomSeed by remember(showSeedSheet, settings.customSeedArgb) {
-                                    mutableStateOf(settings.customSeedArgb)
-                                }
-                                var seedPopupShown by remember { mutableStateOf(false) }
-                                LaunchedEffect(Unit) { seedPopupShown = true }
-                                val popupScale by animateFloatAsState(
-                                    if (seedPopupShown) 1f else 0.92f,
-                                    spring(dampingRatio = 1.1f, stiffness = 400f),
-                                    label = "seedPopupScale",
-                                )
-                                val popupAlpha by animateFloatAsState(
-                                    if (seedPopupShown) 1f else 0f,
-                                    tween(140),
-                                    label = "seedPopupAlpha",
-                                )
-                                val density = LocalDensity.current
-                                // 锚点 Box 现在铺满整个分组底板宽度（页边距由 SettingsCard 提供，
-                                // 行内 inset 为 0），所以弹层宽度与锚点同宽即可严丝合缝地对齐
-                                // 色彩方案行，不再需要额外内缩。锚点尺寸要等一帧才有值 ——
-                                // 拿到宽度之前不要硬塞 width(0)，否则弹层会先塌一次。
-                                val anchorWidth = if (seedAnchorWidth > 0) {
-                                    Modifier.width(with(density) { seedAnchorWidth.toDp() })
-                                } else {
-                                    Modifier
-                                }
-                                Popup(
-                                    onDismissRequest = { showSeedSheet = false },
-                                    offset = IntOffset(0, seedAnchorHeight),
-                                    properties = PopupProperties(
-                                        focusable = true,
-                                        dismissOnBackPress = true,
-                                        dismissOnClickOutside = true,
-                                    ),
-                                ) {
-                                    Surface(
-                                        // 弹层浮在分组之上：用 Highest 一档 + 自夹紧形状，
-                                        // 与"行 High / 底板 Low"拉开第三层 tonal 层次。
-                                        shape = SonaUi.shapeOf(SonaUi.radius(28.dp)),
-                                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                        tonalElevation = 3.dp,
-                                        modifier = anchorWidth.graphicsLayer {
-                                            transformOrigin = TransformOrigin(0f, 0f)
-                                            scaleX = popupScale
-                                            scaleY = popupScale
-                                            alpha = popupAlpha
-                                        },
-                                    ) {
-                                        SeedThemeSheet(
-                                            selected = draftSeed,
-                                            customSeedArgb = draftCustomSeed,
-                                            onSelect = { draftSeed = it },
-                                            onCustomSeed = { draftCustomSeed = it },
-                                            onCancel = { showSeedSheet = false },
-                                            onConfirm = {
-                                                onUpdate {
-                                                    it.copy(seedTheme = draftSeed, customSeedArgb = draftCustomSeed)
-                                                }
-                                                showSeedSheet = false
-                                            },
-                                        )
-                                    }
-                                }
-                            }
+
                         }
                     }
                 }
             }
         }
+        }
+        if (settingsPage == "播放与存储") {
         item { SectionHeader("播放与存储") }
         item {
             SettingsCard {
@@ -391,6 +346,32 @@ fun SettingsScreen(
                     trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
                     onClick = { showEffectSheet = true },
                 )
+                SettingRow(
+                    position = GroupPosition.MIDDLE,
+                    title = "缓存管理",
+                    subtitle = "上限 ${settings.cacheLimitMb} MB",
+                    leading = { Icon(Icons.Rounded.Storage, contentDescription = null) },
+                    trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
+                    onClick = onOpenCache,
+                )
+                SettingRow(
+                    position = GroupPosition.LAST,
+                    title = "每日概念会员",
+                    subtitle = "登录后每天尝试领取一次",
+                    leading = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
+                    trailing = {
+                        Switch(
+                            checked = settings.autoClaimVip,
+                            onCheckedChange = { enabled -> onUpdate { it.copy(autoClaimVip = enabled) } },
+                        )
+                    },
+                )
+            }
+        }
+        }
+        if (settingsPage == "显示") {
+            item { SectionHeader("显示") }
+            item { SettingsCard {
                 SettingRow(
                     position = GroupPosition.MIDDLE,
                     title = "播放页保持亮屏",
@@ -427,29 +408,10 @@ fun SettingsScreen(
                         )
                     },
                 )
-                SettingRow(
-                    position = GroupPosition.MIDDLE,
-                    title = "缓存管理",
-                    subtitle = "上限 ${settings.cacheLimitMb} MB",
-                    leading = { Icon(Icons.Rounded.Storage, contentDescription = null) },
-                    trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
-                    onClick = onOpenCache,
-                )
-                SettingRow(
-                    position = GroupPosition.LAST,
-                    title = "每日概念会员",
-                    subtitle = "登录后每天尝试领取一次",
-                    leading = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
-                    trailing = {
-                        Switch(
-                            checked = settings.autoClaimVip,
-                            onCheckedChange = { enabled -> onUpdate { it.copy(autoClaimVip = enabled) } },
-                        )
-                    },
-                )
-            }
+            } }
         }
-        item { SectionHeader("歌词与媒体显示") }
+        if (settingsPage == "歌词") {
+        item { SectionHeader("歌词") }
         item {
             SettingsCard {
                 SettingRow(
@@ -574,6 +536,8 @@ fun SettingsScreen(
                 }
             }
         }
+        }
+        if (settingsPage.isEmpty()) {
         item { SectionHeader("关于") }
         item {
             SettingsCard {
@@ -588,6 +552,20 @@ fun SettingsScreen(
         }
     }
 
+    }
+
+    if (showSeedSheet) {
+        ModalBottomSheet(onDismissRequest = { showSeedSheet = false }) {
+            SeedThemeSheet(
+                selected = settings.seedTheme,
+                customSeedArgb = settings.customSeedArgb,
+                onSelect = { seed -> onUpdate { it.copy(seedTheme = seed, customSeedArgb = null) } },
+                onCustomSeed = { color -> onUpdate { it.copy(customSeedArgb = color) } },
+                onCancel = { onUpdate { it.copy(seedTheme = SeedTheme.PURPLE, customSeedArgb = null) } },
+                onConfirm = { showSeedSheet = false },
+            )
+        }
+    }
     if (showQualitySheet) {
         ModalBottomSheet(onDismissRequest = { showQualitySheet = false }) {
             SettingsQualitySheet(
@@ -716,37 +694,18 @@ private fun <T> PillChoiceRow(
                     style = MaterialTheme.typography.labelLarge,
                     color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
                     else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
             }
         }
     }
 }
 
-/**
- * 一个分段列表组（m3e 的"分层托举"）：
- *  - 画布是 `background`，组底板是更浅一档的 `surfaceContainerLow`（深色下 10 vs 6），
- *    行再用 `surfaceContainerHigh`（17）浮在底板上 —— 三层 tonal 差是 m3e 的层次来源，
- *    不是靠描边或阴影；
- *  - 组内相邻行只隔 [SonaUi.groupedItemGap]（2dp），在底板上留出"发丝缝"；
- *  - 底板的形状也自夹紧，切圆角档位不会被裁没。
- */
+/** 设置分组只保留行自身的形状与背景，避免双层圆角底板。 */
 @Composable
 private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clip(SonaUi.shapeOf(SonaUi.radius(30.dp)))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            // 底板相对行外扩 4dp：行自身的内缩归零后，仍留一圈能看见的底板边，
-            // 行的 2dp 缝才不会直接漏到画布背景上。
-            .padding(horizontal = 4.dp, vertical = 6.dp),
-    ) {
-        // 行内不再重复 16dp 页边距：底板自己就是页边距，行铺满底板宽度。
-        CompositionLocalProvider(LocalGroupRowInset provides 0.dp) {
-            content()
-        }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        CompositionLocalProvider(LocalGroupRowInset provides 0.dp) { content() }
     }
 }
 
@@ -828,8 +787,8 @@ private fun SeedThemeSheet(
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
-            TextButton(onClick = onCancel) { Text("取消") }
-            Button(onClick = onConfirm) { Text("确定") }
+            TextButton(onClick = onCancel) { Text("重置") }
+            Button(onClick = onConfirm) { Text("完成") }
         }
     }
 }

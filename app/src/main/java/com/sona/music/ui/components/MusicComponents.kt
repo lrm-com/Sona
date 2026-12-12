@@ -296,7 +296,6 @@ fun SongRow(
 ) {
     val selection = LocalSongSelection.current?.state
     val selecting = selection?.active == true
-    var showProperties by remember(song.id) { mutableStateOf(false) }
     val selectionAction = selection?.takeIf { it.active }?.let { state ->
         CustomAccessibilityAction("切换${song.title}的选择状态") {
             state.toggle(song)
@@ -317,8 +316,8 @@ fun SongRow(
                 listOfNotNull(song.title, song.artist, song.album.takeIf { subtitleAlbum })
                     .filter { it.isNotBlank() }.joinToString("\n"),
                 onClick = { if (selecting) selection?.toggle(song) else onClick() },
-                onLongClick = { showProperties = true },
-                longClickLabel = "歌曲属性",
+                onLongClick = selection?.let { state -> { if (state.active) state.toggle(song) else state.start(song) } },
+                longClickLabel = if (selection != null) "选择歌曲" else "显示完整名称",
                 grouped = true,
             )
             .semantics { if (selectionAction != null) customActions = listOf(selectionAction) }
@@ -382,7 +381,6 @@ fun SongRow(
             Icon(Icons.Rounded.MoreVert, contentDescription = "更多")
         }
     }
-    if (showProperties) SongPropertiesDialog(song, onDismiss = { showProperties = false })
 }
 
 /** 详情页歌曲列表的粘性列头，列宽与 [SongRow] 保持一致。 */

@@ -23,8 +23,4 @@ class LaunchMotionTest {
         assertTrue(LaunchMotion.emphasizedAccelerate.transform(0.25f) < 0.4f)
     }
 
-    @Test fun splashIsLongEnoughForLogoWordAndExit() {
-        assertTrue(LaunchMotion.splashMillis >= 560 + 260)
-        assertTrue(LaunchMotion.staggerMillis in 40L..120L)
-    }
 }

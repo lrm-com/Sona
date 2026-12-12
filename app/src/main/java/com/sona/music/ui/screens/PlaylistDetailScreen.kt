@@ -157,7 +157,7 @@ fun PlaylistDetailScreen(
                         if (playlist.collectCount > 0) DetailPill("${compactCount(playlist.collectCount)} 收藏")
                     }
                     // 收藏是本页主操作，放回沉浸封面的按钮组里（与播放并排），
-                    // 折叠后仍可从右下角页面工具/更多菜单进入，顶栏只留返回/搜索。
+                    // 顶栏只留返回/搜索。
                     FlowRow(
                         Modifier.fillMaxWidth().padding(top = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
@@ -169,8 +169,7 @@ fun PlaylistDetailScreen(
                             Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                             Text("播放")
                         }
-                        // 折叠到 40% 之后封面已基本滚出屏幕：此时收藏交给顶栏星标，
-                        // 封面这颗不再参与组合，避免同一页出现两个 "收藏歌单" 语义节点。
+                        // 封面收起后隐藏此操作；顶栏不再提供重复入口。
                         if (collectionVisible && progress < 0.4f) {
                             CollectionGlassButton(
                                 label = collectionLabel,
@@ -185,22 +184,7 @@ fun PlaylistDetailScreen(
             chrome = {},
             topBar = { progress ->
                 DetailTopBar(listState, playlist.title, onBack, collapseProgress = progress,
-                    searchQuery = searchQuery, onSearch = { pageSearch = true },
-                    actions = {
-                        // 沉浸封面上有玻璃收藏按钮（CollectionGlassButton），但封面一折叠就
-                        // 滚出屏幕、连语义节点都不可见。顶栏星标只在**折叠后**出现，
-                        // 与封面上那颗互斥——同时出现会变成两个"收藏歌单"入口（重复 + 歧义）。
-                        if (collectionVisible && progress > 0.4f) {
-                            IconButton(onClick = onCollection, enabled = !collectionBusy) {
-                                // 不显式给 tint：DetailTopBar 会把 actionIconContentColor 写进
-                                // LocalContentColor，随折叠进度在白色与 onSurface 之间过渡。
-                                Icon(
-                                    if (collected) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                                    contentDescription = collectionLabel,
-                                )
-                            }
-                        }
-                    })
+                    searchQuery = searchQuery, onSearch = { pageSearch = true })
             },
         ) {
             DetailListView(
@@ -219,10 +203,7 @@ fun PlaylistDetailScreen(
 
 }
 
-/**
- * 沉浸封面上的玻璃收藏按钮：与白色"播放"按钮并排，低透明白底 + 白色内容，
- * 与封面渐变融合；收藏态用实心星图标 + 主色描边表达。
- */
+/** 封面上的轻量文字收藏操作，不再叠加底色或描边。 */
 @Composable
 private fun CollectionGlassButton(
     label: String,
@@ -230,49 +211,21 @@ private fun CollectionGlassButton(
     busy: Boolean,
     onClick: () -> Unit,
 ) {
-    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (pressed) 0.96f else 1f,
-        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 1.1f, stiffness = 600f),
-        label = "collectionButtonScale",
-    )
-    val alpha by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (busy) 0.55f else 1f,
-        animationSpec = androidx.compose.animation.core.tween(180),
-        label = "collectionButtonAlpha",
-    )
-    Row(
-        modifier = Modifier
-            .heightIn(min = 48.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                this.alpha = alpha
-            }
-            .clip(RoundedCornerShape(percent = 50))
-            .background(Color.White.copy(alpha = if (collected) 0.26f else 0.16f))
-            .then(
-                if (collected) Modifier.border(1.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(percent = 50))
-                else Modifier,
-            )
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                enabled = !busy,
-                onClick = onClick,
-            )
-            .padding(horizontal = 18.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    androidx.compose.material3.TextButton(
+        onClick = onClick,
+        enabled = !busy,
+        modifier = Modifier.heightIn(min = 48.dp),
+        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+            contentColor = Color.White,
+            disabledContentColor = Color.White.copy(alpha = 0.55f),
+        ),
     ) {
         Icon(
             if (collected) Icons.Rounded.Star else Icons.Rounded.StarBorder,
             contentDescription = label,
-            tint = Color.White,
             modifier = Modifier.size(20.dp),
         )
-        Text(label, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
+        Text(label, modifier = Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }
 }
 

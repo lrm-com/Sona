@@ -1,7 +1,8 @@
 # Sona
 
-Sona is a compact Android music client concept built with Kotlin, Jetpack Compose,
-Material 3, and Media3.
+Sona is an independent third-party KuGou music client concept for Android, built with Kotlin, Jetpack Compose, Material 3, and Media3. It is not affiliated with or endorsed by KuGou. KuGou trademarks, music, artwork and other service content belong to their respective owners; this project does not grant rights to them.
+
+Source code is licensed under GPL-3.0-or-later; see [LICENSE](LICENSE). Third-party components and assets retain their own licenses.
 
 ## Current app
 

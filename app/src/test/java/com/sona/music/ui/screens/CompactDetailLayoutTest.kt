@@ -104,7 +104,7 @@ class CompactDetailLayoutTest {
         assertTrue("All lines must be laid out", layouts.single().lineCount >= 80)
     }
 
-    @Test fun playlistCollectionUpdatesInPlaceAndIsAvailableFromTheCollapsedMenu() {
+    @Test fun playlistCollectionUpdatesInPlaceAndHasNoCollapsedStar() {
         val collected = mutableStateOf(false)
         var writes = 0
         compose.setContent {
@@ -115,14 +115,14 @@ class CompactDetailLayoutTest {
                     onCollection = { collected.value = !collected.value; writes++ })
             } }
         }
-        // 收藏主操作现在是顶栏星标（contentDescription 承载状态文案），不再有标题区按钮与 ⋮ 重复项。
+        // 收藏操作只在封面显示。
         compose.onNodeWithContentDescription("收藏歌单").performClick()
         compose.onNodeWithContentDescription("已收藏").assertIsDisplayed()
         repeat(3) { compose.onNodeWithTag("detail-list").performTouchInput { swipeUp() } }
         val bar = compose.onNodeWithTag("detail-top-bar").fetchSemanticsNode().boundsInRoot
         val body = compose.onNodeWithTag("detail-list").fetchSemanticsNode().boundsInRoot
         assertEquals("No pinned search/column row", bar.bottom, body.top, 2f)
-        compose.onNodeWithContentDescription("已收藏").performClick()
-        compose.runOnIdle { assertEquals(2, writes); assertFalse(collected.value) }
+        compose.onNodeWithContentDescription("已收藏").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(1, writes); assertTrue(collected.value) }
     }
 }

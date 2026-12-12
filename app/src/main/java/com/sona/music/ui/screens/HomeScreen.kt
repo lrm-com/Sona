@@ -162,6 +162,9 @@ fun HomeScreen(
                 title = if (usingFallback) "公开热门" else "为你推荐",
             )
         }
+        if (isLoading && songs.isEmpty()) {
+            item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { SonaCircularProgressIndicator() } }
+        }
         items(songs.take(4).size) { index ->
             val song = songs[index]
             SongRow(
