@@ -25,7 +25,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.WindowCompat
-import com.sona.music.data.SeedTheme
 import com.sona.music.data.SonaSettings
 import com.sona.music.data.ThemeColorSource
 import com.sona.music.data.ThemeMode
@@ -41,16 +40,20 @@ fun SonaTheme(settings: SonaSettings, coverSeedColor: Int? = null, artworkSystem
     val context = LocalContext.current
     val view = LocalView.current
     val configuration = LocalConfiguration.current
-    val palette = remember(settings.themeColorSource, settings.seedTheme, coverSeedColor, dark, context, configuration) {
+    // 自定义种子色优先于预设：它是用户在"色彩方案 → 自定义"里挑的颜色。
+    val activeSeed = remember(settings.customSeedArgb, settings.seedTheme) {
+        settings.customSeedArgb ?: settings.seedTheme.argb.toInt()
+    }
+    val palette = remember(settings.themeColorSource, activeSeed, coverSeedColor, dark, context, configuration) {
         when {
             settings.themeColorSource == ThemeColorSource.MONET && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
                 if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             settings.themeColorSource == ThemeColorSource.COVER && coverSeedColor != null ->
                 m3ColorScheme(Color(coverSeedColor), dark)
-            else -> seedScheme(settings.seedTheme, dark)
+            else -> m3ColorScheme(Color(activeSeed), dark)
         }
     }
-    val colors = remember(palette, dark, settings.amoledBackground, settings.themeColorSource, coverSeedColor) {
+    val colors = remember(palette, dark, settings.amoledBackground, settings.themeColorSource, coverSeedColor, activeSeed) {
         // 封面与莫奈/手动统一走同一条表面阶梯（封面只贡献种子色板：primary/容器等强调位），
         // 不再用画布覆写；手动取色仍用 chroma 0 的纯中性背景，其余 ≤3。
         globalSurfaceScheme(
@@ -67,11 +70,16 @@ fun SonaTheme(settings: SonaSettings, coverSeedColor: Int? = null, artworkSystem
         window.statusBarColor = Color.Transparent.toArgb()
         window.navigationBarColor = Color.Transparent.toArgb()
     }
-    // 圆角程度: push the shape scale into the shared SonaUi tokens before content composes.
-    SideEffect { SonaUi.setShapeScale(settings.shapeScale.factor) }
+    // 圆角程度：**同一个值**同时喂给 SonaUi 的自定义 token 和 material3 的 Shapes。
+    //
+    // 这里刻意不做逐帧动画：Shapes 是 MaterialTheme 的一部分，动画期间每一帧都会换一套
+    // Shapes 并让整棵树重组（90 个 Compose 文件、几十个 clip），掉帧比"圆角瞬切"更明显。
+    // 半径变化的观感交给各组件自己的 animateFloatAsState/spring 去承接。
+    val scaleFactor = settings.shapeScale.factor
+    SideEffect { SonaUi.setShapeScale(scaleFactor) }
     // material3 组件（Button/Card/Sheet/Menu/TextField…）本来拿的是基线 Shapes，和 SonaUi
     // 的自定义圆角是两套值。把 dial 后的同一套半径传进去，dial 才会作用于所有组件。
-    val shapes = remember(settings.shapeScale) { sonaShapes(settings.shapeScale.factor) }
+    val shapes = remember(scaleFactor) { sonaShapes(scaleFactor) }
     MaterialExpressiveTheme(
         colorScheme = animateColorScheme(colors),
         shapes = shapes,
@@ -142,9 +150,6 @@ internal fun animateColorScheme(target: ColorScheme, durationMillis: Int = 350):
         inversePrimary = color(target.inversePrimary),
     )
 }
-
-private fun seedScheme(seed: SeedTheme, dark: Boolean): ColorScheme =
-    m3ColorScheme(Color(seed.argb), dark)
 
 /** 当前是否处于暗色主题，播放页等局部换肤处需要与全局一致的判断。 */
 @Composable

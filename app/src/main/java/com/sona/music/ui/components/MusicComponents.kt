@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import com.sona.music.ui.theme.GroupPosition
+import com.sona.music.ui.theme.LocalGroupRowInset
 import com.sona.music.ui.theme.SonaUi
 import com.sona.music.model.Playlist
 import com.sona.music.model.PlaylistKind
@@ -309,6 +310,7 @@ fun SongRow(
             // m3e 分段列表：相邻行内侧小圆角贴合、组首组末外侧大圆角。
             // 行间只留 1dp 发丝缝（m3e 的分段列表是一条连续的面），靠形状而非大缝隙分组。
             .padding(horizontal = 16.dp, vertical = SonaUi.groupedRowGap / 2)
+            // 圆角按真实行高夹紧（歌曲行 64–68dp），全圆档也不会被裁成胶囊。
             .clip(SonaUi.groupedShape(rowPosition))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .nameActions(
@@ -523,11 +525,12 @@ fun SettingRow(
         .fillMaxWidth()
         // 外侧 16dp 页边距；行与行之间只留 SonaUi.groupedItemGap（2dp），
         // 让整组读作一块圆角板，而不是一串独立卡片。
-        .padding(horizontal = 16.dp, vertical = SonaUi.groupedItemGap / 2)
+        .padding(horizontal = LocalGroupRowInset.current, vertical = SonaUi.groupedItemGap / 2)
         .graphicsLayer {
             scaleX = pressScale
             scaleY = pressScale
         }
+        // 圆角按真实行高夹紧：全圆档（44.8dp）也不会把 72dp 的行裁成胶囊或裁没。
         .clip(SonaUi.groupedShape(position))
         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
         .then(

@@ -96,6 +96,7 @@ internal fun GroupedItem(
                 scaleX = pressScale
                 scaleY = pressScale
             }
+            // 圆角由 ClampedRoundedShape 按真实行高夹紧：全圆档不会裁成胶囊、也不会吃掉勾选圆。
             .clip(SonaUi.groupedShape(position))
             .background(tint)
             .then(

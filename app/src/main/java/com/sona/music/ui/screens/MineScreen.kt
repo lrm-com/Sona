@@ -217,7 +217,7 @@ fun MineScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    modifier = Modifier.size(58.dp).clip(SonaUi.coverShape)
+                    modifier = Modifier.size(58.dp).clip(SonaUi.coverShapeIn(58.dp))
                         .background(MaterialTheme.colorScheme.secondaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {

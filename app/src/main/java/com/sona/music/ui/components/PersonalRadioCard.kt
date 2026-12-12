@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.rounded.MusicNote
@@ -201,7 +200,8 @@ private fun RadioInfoPanel(
     onMode: (RadioMode) -> Unit, onPlay: () -> Unit, onDislike: () -> Unit, onLogin: () -> Unit,
 ) {
     // 面板圆角跟随『圆角程度』dial（宽版取 extraLarge 28dp，窄版取 large 24dp）。
-    val shape = RoundedCornerShape(SonaUi.radius(if (spec.wide) 28.dp else 24.dp))
+    // 自夹紧：全圆档 28×1.6=44.8dp 会超过卡片半高，直接 RoundedCornerShape 会被裁成空轮廓。
+    val shape = SonaUi.shapeOf(SonaUi.radius(if (spec.wide) 28.dp else 24.dp))
     val density = LocalDensity.current
     val largeText = density.fontScale > 1.3f
     val captionHeight = with(density) { (if (spec.wide) 22.sp else 20.sp).toDp() } * if (largeText) 2 else 1

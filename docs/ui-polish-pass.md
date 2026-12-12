@@ -107,3 +107,65 @@
 本沙箱没有 Java/Android SDK（`gradlew` 会以 `JAVA_HOME is not set` 退出），以上改动**未经本地
 编译**；实际编译与 Robolectric 由现有 CI 在 PR SHA 上执行，结果以该次 Checks 为准。JVM
 回归不等于真机帧率、GPU 模糊、系统 splash 过渡与真实账号联调验收。
+
+## 9. "部分消失"回归（dev.25 修复）
+
+截图（2026-12-12 17:32）里设置页只有 **分组首行 / 末行**不见：外观组的"显示模式与圆角"、
+"主题色"，播放与存储组的"在线播放音质"整行透明但**仍占着行高**，中间行（AMOLED、音效、
+亮屏、波浪进度条）正常。
+
+### 根因
+
+`SonaGroupShapes.outerRadius = 28dp × shapeScaleFactor`，全圆档 ×1.6 = **44.8dp**；
+设置行高 72dp，`2 × 44.8 > 72`。圆角矩形的半径超过半高后，渲染层会把这个 outline 判为
+无效，`Modifier.clip()` 退化成**空裁剪** —— 内容不可见、布局照旧，于是页面上留下与行高等高的
+空白。只有首行/末行用外圈半径，所以"消失的永远是首末行"，与用户点的是"深浅色 / 主题色 /
+在线播放音质"无关，是**任何分组首末行**都会中招。
+
+同类风险：卡片 `cardShape`（20×1.6=32dp）、sheet（28×1.6=44.8dp）、`PersonalRadioCard`
+（28dp×1.6）、行内 40dp 图标底 / 34dp 双色圆 / 24dp 勾选圆、22dp 主题色小圆。
+
+### 修法
+
+1. `SonaShapes.ClampedRoundedShape`：自定义 `Shape`，在 `createOutline` 里按**真实尺寸**把每个角
+   夹到 `min(宽, 高) / 2`，可选 `minHeight` 作为额外上限。`groupedRowShape`、`cornerShape`、
+   `SonaUi` 的 `cardShape/controlShape/sheetShape/expressiveShape/pillShape/coverShape/coverShapeIn`
+   全部改走它 —— 任何档位都不会再产出空轮廓；小元素自然退化成圆/胶囊。
+2. `SonaTheme`：圆角系数改为 `animateFloatAsState`，并且**同一个动画值**同时喂 `SonaUi` 和
+   material3 的 `Shapes`，避免切档那一帧两套半径不同步。
+3. 调用点补精确行高：`SettingRow` 72dp、`SongRow` 64dp、`GroupedItem/ChoiceRow` 56dp、
+   `AboutScreen` 96/104dp、`CacheScreen` 88/56dp、`MineScreen` 74dp……等。
+4. `GroupedShapesTest` 新增三条断言：72dp 行的四个角 ≤ 36dp、40dp 元素半径收到 20dp、
+   普通卡片仍按 token 取半径。
+
+### 外观组重排
+
+- "显示模式与圆角"原来把 3+3 个 36dp 图标塞进行尾，行高被撑到 ~100dp（也是被裁掉的受害者
+  之一）。改为独立一行：标题/副标题 + 两排 m3e 单选胶囊（`PillChoiceRow`）。
+- 分组从"裸行"改为**三层 tonal**：画布 `background` → 组底板 `surfaceContainerLow` →
+  行 `surfaceContainerHigh`。底板自带圆角与 6dp 内边距，行内 inset 由
+  `LocalGroupRowInset` 归零，2dp 发丝缝才落在底板上而不是漏到画布。
+- 行位置改用 `GroupPosition.of(index, count)` 推导（色彩方案行按是否手动配色动态计数），
+  不再手写 FIRST/MIDDLE/LAST 而错位。
+
+### 色彩方案弹层
+
+- 色阶带取代 5 个独立圆点：同色相 80/65/50/35/20 tone，18dp 圆、`-6dp` 负间距叠压（共 66dp）。
+  旧实现走 `m3ColorScheme` 的 primary/secondary/tertiary，低亮种子（珊瑚、琥珀）会算出
+  互不相关、明暗乱跳的色点。
+- 弹层表面改 `surfaceContainerHighest`（第三层），宽度直接取锚点宽度（锚点已铺满底板）。
+
+### 阶段 3「自定义」颜色：持久化策略（只存一个种子色）
+
+`SonaSettings.customSeedArgb: Int?` 存 `0xAARRGGBB`，`SettingsRepository.update()/load()`
+双端读写（`custom_seed_argb`，0 视为"未设置"）。**不**存整套 token：
+`m3ColorScheme` 从种子派生全部 16+ 个槽位，存派生值会和派生算法版本脱钩；
+m3e-canvas 的"微调"面板也是展示 `swatch | token | #HEX` 的只读视图。
+界面入口在"色彩方案"弹层末尾的"自定义"行（基准色 + HEX + 8 个快捷色点），
+收起即清空字段、退回预设色板。
+
+### 版本号
+
+一直是 `1.0.0-dev.24`：dev.23 (`54c84f0`) / dev.24 (`51da726`) 两次 bump 之后没有任何提交再动它，
+所以安装包看起来"停在旧版本"。本次提升为 `versionCode 25` / `versionName "1.0.0-dev.25"`。
+release 构建的流程是：**每个功能批次最后一个提交顺手 bump**，否则版本号会一直落后于代码。

@@ -1,6 +1,14 @@
 package com.sona.music.ui.theme
 
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Shapes
 import androidx.compose.ui.unit.Dp
@@ -21,7 +29,8 @@ import androidx.compose.ui.unit.dp
  * ```
  *
  * 之前设置/列表给**每一行**独立 card 圆角 + 行缝，视觉上是"一串药丸叠罗汉"，与截图的
- * "一整块大圆角板 + 内侧小圆角"不一致。分段列表统一走 [SonaGroupShapes.itemShape]。
+ * "一整块大圆角板 + 内侧小圆角"不一致。分段列表统一走 [SonaGroupShapes.itemShape] /
+ * [SonaUi.groupedShape]（两者最终都落到自夹紧的 [ClampedRoundedShape]）。
  */
 internal object SonaGroupShapes {
     /** 组外侧圆角 = extraLarge（28dp 基线）。 */
@@ -30,8 +39,9 @@ internal object SonaGroupShapes {
     /** 相邻行的内侧圆角 = small（8dp 基线）。 */
     val innerRadius: Dp get() = 8.dp * SonaUi.shapeScaleFactor
 
-    fun itemShape(position: GroupPosition): RoundedCornerShape =
-        groupedItemShape(position, outerRadius, innerRadius)
+    /** 组形状；[minHeight] 会按真实尺寸再夹一次（见 [ClampedRoundedShape]）。 */
+    fun itemShape(position: GroupPosition, minHeight: Dp? = null): Shape =
+        groupedRowShape(position, minHeight)
 }
 
 /**
@@ -67,7 +77,7 @@ public enum class GroupPosition {
  * 纯函数版本（固定单测）：首行上大、末行下大、中间四角小。外半径小于内半径时按内半径
  * 夹紧，避免"方形"档出现反向圆角。
  */
-internal fun groupedItemShape(position: GroupPosition, outer: Dp, inner: Dp): RoundedCornerShape {
+internal fun groupedItemShape(position: GroupPosition, outer: Dp, inner: Dp): CornerBasedShape {
     val big = if (outer > inner) outer else inner
     return when (position) {
         GroupPosition.SINGLE -> RoundedCornerShape(big)
@@ -76,6 +86,83 @@ internal fun groupedItemShape(position: GroupPosition, outer: Dp, inner: Dp): Ro
         GroupPosition.LAST -> RoundedCornerShape(inner, inner, big, big)
     }
 }
+
+/**
+ * 自夹紧圆角形状：**在 layout 拿到真实尺寸那一刻**把每个角夹到 `min(宽, 高) / 2` 以内。
+ *
+ * 为什么必须有它（截图里的"部分消失"）：全圆档外圈半径 = 28dp × 1.6 = 44.8dp，而设置行
+ * 只有 72dp 高 —— 2×44.8 > 72，圆角矩形的半径超过半高后，底层的轮廓（RenderNode outline）
+ * 会被判为无效，`clip` 退化成**空裁剪**：整行内容不可见，但布局高度照样占着，于是页面上
+ * 留下"一块和行高等高、里面什么都没有"的空白。
+ *
+ * 这正是截图里消失的永远是**分组首行/末行**（显示模式与圆角、主题色、在线播放音质）而
+ * 中间行（AMOLED、音效、亮屏、波浪进度条）安然无恙的原因 —— 只有首末行用外圈半径。
+ *
+ * 这里不再依赖调用方估行高，而是按真实尺寸钳制，任何档位（方形 9.8dp / 圆角 28dp /
+ * 全圆 44.8dp）都不会越界；[minHeight] 只作为额外的可选上限。
+ */
+internal class ClampedRoundedShape(
+    private val topStart: Dp,
+    private val topEnd: Dp = topStart,
+    private val bottomEnd: Dp = topStart,
+    private val bottomStart: Dp = topStart,
+    private val minHeight: Dp? = null,
+) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val half = minOf(size.width, size.height) / 2f
+        val extraCap = minHeight?.let { with(density) { it.toPx() } / 2f } ?: Float.MAX_VALUE
+        val cap = minOf(half, extraCap).coerceAtLeast(0f)
+        fun Dp.px(): Float = with(density) { toPx() }.coerceIn(0f, cap)
+        return Outline.Rounded(
+            RoundRect(
+                left = 0f,
+                top = 0f,
+                right = size.width,
+                bottom = size.height,
+                topLeftCornerRadius = CornerRadius(topStart.px()),
+                topRightCornerRadius = CornerRadius(topEnd.px()),
+                bottomRightCornerRadius = CornerRadius(bottomEnd.px()),
+                bottomLeftCornerRadius = CornerRadius(bottomStart.px()),
+            ),
+        )
+    }
+}
+
+/**
+ * 把圆角值夹紧到 [minHeight] 的一半以内。
+ *
+ * 这是"切换圆角程度后部分元素消失"的直接修复：`RoundedCornerShape` 不做任何钳制，
+ * 当外半径（全圆档 28×1.6 = 44.8dp）大于元素高度的一半时，`clip` 出来的轮廓会退化 ——
+ * 56dp 的选项行变胶囊、40dp 的图标底 / 36dp 的双色圆被裁成圆点、24dp 的勾选圆直接消失，
+ * 边界上的描边与文字也跟着被吃掉。按"可用高度的一半 − 0.5dp 余量"兜底，任何档位都不会越界。
+ *
+ * [minHeight] 传 null 表示没有高度约束（整页卡片、弹层等），此时按原值使用。
+ */
+internal fun clampCorner(radius: Dp, minHeight: Dp?): Dp {
+    if (minHeight == null || minHeight <= 0.dp) return radius
+    val limit = (minHeight - 0.5.dp) / 2
+    return if (radius > limit) limit.coerceAtLeast(0.dp) else radius
+}
+
+/**
+ * 分段列表行的圆角：外/内半径按真实尺寸夹紧（见 [ClampedRoundedShape]）。
+ * [minHeight] 是可选的额外上限（少数知道精确行高的调用方可以传）。
+ */
+internal fun groupedRowShape(position: GroupPosition, minHeight: Dp?): Shape {
+    val outer = clampCorner(SonaGroupShapes.outerRadius, minHeight)
+    val inner = clampCorner(SonaGroupShapes.innerRadius, minHeight)
+    val big = if (outer > inner) outer else inner
+    return when (position) {
+        GroupPosition.SINGLE -> ClampedRoundedShape(big)
+        GroupPosition.FIRST -> ClampedRoundedShape(big, big, inner, inner, minHeight)
+        GroupPosition.MIDDLE -> ClampedRoundedShape(inner)
+        GroupPosition.LAST -> ClampedRoundedShape(inner, inner, big, big, minHeight)
+    }
+}
+
+/** 任意半径的圆角形状（卡片 / 封面 / 小圆点通用），按真实尺寸自夹紧。 */
+internal fun cornerShape(radius: Dp, minHeight: Dp? = null): Shape =
+    ClampedRoundedShape(clampCorner(radius, minHeight))
 
 /**
  * m3 1.4 的 `Shapes` 增加了 expressive 档位（largeIncreased / extraLargeIncreased /
@@ -90,14 +177,16 @@ internal fun groupedItemShape(position: GroupPosition, outer: Dp, inner: Dp): Ro
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun sonaShapes(scale: Float): Shapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp * scale),
-    small = RoundedCornerShape(8.dp * scale),
-    medium = RoundedCornerShape(12.dp * scale),
-    large = RoundedCornerShape(16.dp * scale),
-    largeIncreased = RoundedCornerShape(20.dp * scale),
-    extraLarge = RoundedCornerShape(28.dp * scale),
-    extraLargeIncreased = RoundedCornerShape(32.dp * scale),
-    extraExtraLarge = RoundedCornerShape(48.dp * scale),
+    // 全部走自夹紧形状：material3 组件（chip / menu / sheet / card）也会拿到小尺寸盒子，
+    // 裸 RoundedCornerShape(44.8dp) 在 40dp 高的 chip 上同样会裁成空轮廓。
+    extraSmall = cornerShape(4.dp * scale),
+    small = cornerShape(8.dp * scale),
+    medium = cornerShape(12.dp * scale),
+    large = cornerShape(16.dp * scale),
+    largeIncreased = cornerShape(20.dp * scale),
+    extraLarge = cornerShape(28.dp * scale),
+    extraLargeIncreased = cornerShape(32.dp * scale),
+    extraExtraLarge = cornerShape(48.dp * scale),
 )
 // 注意：`full` / `none` 两档在 material3 1.4.0-alpha17 的 `Shapes` 构造里还不存在
 // （它们来自更新的 expressive 分支），所以这里只喂它认识的 8 档。胶囊与直角分别用
