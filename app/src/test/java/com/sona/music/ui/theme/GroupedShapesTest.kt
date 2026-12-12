@@ -2,10 +2,8 @@ package com.sona.music.ui.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -61,57 +59,67 @@ class GroupedShapesTest {
     }
 
     /**
+     * 取形状在给定尺寸下**夹紧后**的四个角半径（px，左上/右上/右下/左下）。
+     *
+     * 不能走 `createOutline`：`Outline.Rounded` 内部会 `Path.addRoundRect` → 真实
+     * `android.graphics.RectF`，纯 JVM 单测里是 "not mocked" 的桩，一碰就抛
+     * `Method set in android.graphics.RectF not mocked`。`ClampedRoundedShape` 因此
+     * 把夹紧逻辑单独暴露成 `clampedCornersPx`。
+     */
+    private fun cornersPx(shape: Shape, w: Float, h: Float): FloatArray = when (shape) {
+        is ClampedRoundedShape -> shape.clampedCornersPx(Size(w, h), Density(1f))
+        // material3 的 Shapes 档位仍是 RoundedCornerShape；四角相等或对称，逐角换算。
+        is RoundedCornerShape -> with(Density(1f)) {
+            val size = Size(w, h)
+            // CornerSize.toPx 是 Density 的扩展函数，必须显式 `toPx(size)` 并带上 shape 接收者。
+            floatArrayOf(
+                with(shape) { topStart.toPx(size) },
+                with(shape) { topEnd.toPx(size) },
+                with(shape) { bottomEnd.toPx(size) },
+                with(shape) { bottomStart.toPx(size) },
+            )
+        }
+        else -> error("unsupported shape $shape")
+    }
+
+    private fun topStartPx(shape: Shape, w: Float, h: Float): Float = cornersPx(shape, w, h)[0]
+
+    /**
      * 全圆档（44.8dp）作用在 72dp 高的设置行上：圆角必须被夹到 36dp 以内。
      * 之前没有夹紧，2×44.8 > 72 让 `clip` 的圆角轮廓判为无效 → 空裁剪，整行不可见但
      * 仍占位，表现就是"分组的第一行/最后一行整行消失了"。
      */
     @Test fun fullRoundScaleNeverExceedsHalfTheRowHeight() {
         // 全圆档在 72dp 行上的真实圆角：28dp × 1.6 = 44.8dp。
-        val outline = groupedRowShape(GroupPosition.FIRST, minHeight = 72.dp)
-            .createOutline(Size(800f, 216f), LayoutDirection.Ltr, Density(1f))
-        val rect = (outline as Outline.Rounded).roundRect
-        val smallest = minOf(rect.width, rect.height) / 2f
-        listOf(
-            rect.topLeftCornerRadius,
-            rect.topRightCornerRadius,
-            rect.bottomRightCornerRadius,
-            rect.bottomLeftCornerRadius,
-        ).forEach { corner ->
-            assertTrue("圆角 ${corner.x} 超过半高 $smallest", corner.x <= smallest + 0.01f)
+        val corners = cornersPx(groupedRowShape(GroupPosition.FIRST, minHeight = 72.dp), 800f, 216f)
+        val limit = minOf(800f, 216f) / 2f
+        corners.forEach { corner ->
+            assertTrue("圆角 $corner 超过半高 $limit", corner <= limit + 0.01f)
         }
+        // 四个角都必须落在这个上限内，且至少有一侧（外圈那两只）用满了上限。
+        assertEquals(108f, corners.maxOrNull()!!, 0.01f)
     }
 
     /** 40dp 小元素（图标底 / 双色圆）在超大半径下退化成圆形，而不是空轮廓。 */
     @Test fun clampedShapeCollapsesToCircleOnTinyElements() {
-        val outline = cornerShape(44.8.dp).createOutline(Size(40f, 40f), LayoutDirection.Ltr, Density(1f))
-        assertEquals(20f, (outline as Outline.Rounded).roundRect.topLeftCornerRadius.x, 0.01f)
+        assertEquals(20f, cornersPx(cornerShape(44.8.dp), 40f, 40f).first(), 0.01f)
     }
 
     /** 超大半径（全圆档卡片 32dp×1.6 ≈ 51dp）在 120dp 元素上也只到半高。 */
     @Test fun oversizedRadiusIsCappedAtHalfTheHeight() {
-        val outline = cornerShape(51.2.dp)
-            .createOutline(Size(120f, 120f), LayoutDirection.Ltr, Density(1f))
-        val rect = (outline as Outline.Rounded).roundRect
-        assertEquals(60f, rect.topLeftCornerRadius.x, 0.01f)
+        assertEquals(60f, cornersPx(cornerShape(51.2.dp), 120f, 120f).first(), 0.01f)
     }
 
     /** 卡片这类没有高度约束的容器仍按 token 取半径，不被额外夹紧。 */
     @Test fun largeSurfacesKeepTheirTokenRadius() {
-        val outline = cornerShape(32.dp)
-            .createOutline(Size(1000f, 400f), LayoutDirection.Ltr, Density(1f))
-        val rect = (outline as Outline.Rounded).roundRect
-        assertEquals(32f, rect.topLeftCornerRadius.x, 0.01f)
+        assertEquals(32f, cornersPx(cornerShape(32.dp), 1000f, 400f).first(), 0.01f)
     }
-
-    /** 取形状在给定尺寸下的左上角半径（px）。 */
-    private fun topStartPx(shape: Shape, w: Float, h: Float): Float =
-        (shape.createOutline(Size(w, h), LayoutDirection.Ltr, Density(1f)) as Outline.Rounded)
-            .roundRect.topLeftCornerRadius.x
 
     @Test fun themeShapesTrackTheShapeDial() {
         // material3 的 `Shapes(...)` 形参是 `CornerBasedShape`，所以这几档仍是 RoundedCornerShape。
-        // 半径一律通过 createOutline 读取：新版 compose 的 `CornerSize` 不再暴露 `.value`。
-        // 给一个足够大的盒子，避免自夹紧/百分比圆角把半径提前收到半高。
+        // 半径经 cornersPx 读取：新版 compose 的 `CornerSize` 不再暴露 `.value`，
+        // 而 `Outline.Rounded` 在 JVM 单测里会打到未 mock 的 RectF。给足够大的盒子，
+        // 避免 self-clamping 把半径提前收到半高。
         val round = sonaShapes(1f).extraLarge
         val square = sonaShapes(0.35f).extraLarge
         assertTrue(topStartPx(round, 400f, 400f) > topStartPx(square, 400f, 400f))

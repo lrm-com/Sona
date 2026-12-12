@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -184,8 +185,19 @@ fun PlaylistDetailScreen(
                 DetailTopBar(listState, playlist.title, onBack, collapseProgress = progress,
                     searchQuery = searchQuery, onSearch = { pageSearch = true },
                     actions = {
-                        // 收藏按钮已移回沉浸封面（见上方 CollectionGlassButton）。
-                        // 折叠后封面不可见，仍可从右下的页面工具 FAB 操作收藏。
+                        // 沉浸封面上有玻璃收藏按钮（CollectionGlassButton），但封面一折叠就
+                        // 滚出屏幕、连语义节点都不可见；顶栏星标是折叠后唯一的收藏入口，
+                        // 二者共享同一个 onCollection（不是重复入口，是"展开态主操作 + 折叠态常驻"）。
+                        if (collectionVisible) {
+                            IconButton(onClick = onCollection, enabled = !collectionBusy) {
+                                // 不显式给 tint：DetailTopBar 会把 actionIconContentColor 写进
+                                // LocalContentColor，随折叠进度在白色与 onSurface 之间过渡。
+                                Icon(
+                                    if (collected) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                    contentDescription = collectionLabel,
+                                )
+                            }
+                        }
                     })
             },
         ) {

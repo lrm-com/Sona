@@ -108,21 +108,32 @@ internal class ClampedRoundedShape(
     private val bottomStart: Dp = topStart,
     private val minHeight: Dp? = null,
 ) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+    /**
+     * 夹紧后四个角的半径（px，顺序：左上、右上、右下、左下）。
+     *
+     * 单独抽出来是为了可测：`Outline.Rounded` 内部会 `Path.addRoundRect` → 真实
+     * `android.graphics.RectF`，在纯 JVM 单测里是 "not mocked" 的桩，一碰就抛异常。
+     */
+    fun clampedCornersPx(size: Size, density: Density): FloatArray {
         val half = minOf(size.width, size.height) / 2f
         val extraCap = minHeight?.let { with(density) { it.toPx() } / 2f } ?: Float.MAX_VALUE
         val cap = minOf(half, extraCap).coerceAtLeast(0f)
         fun Dp.px(): Float = with(density) { toPx() }.coerceIn(0f, cap)
+        return floatArrayOf(topStart.px(), topEnd.px(), bottomEnd.px(), bottomStart.px())
+    }
+
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val c = clampedCornersPx(size, density)
         return Outline.Rounded(
             RoundRect(
                 left = 0f,
                 top = 0f,
                 right = size.width,
                 bottom = size.height,
-                topLeftCornerRadius = CornerRadius(topStart.px()),
-                topRightCornerRadius = CornerRadius(topEnd.px()),
-                bottomRightCornerRadius = CornerRadius(bottomEnd.px()),
-                bottomLeftCornerRadius = CornerRadius(bottomStart.px()),
+                topLeftCornerRadius = CornerRadius(c[0]),
+                topRightCornerRadius = CornerRadius(c[1]),
+                bottomRightCornerRadius = CornerRadius(c[2]),
+                bottomLeftCornerRadius = CornerRadius(c[3]),
             ),
         )
     }
