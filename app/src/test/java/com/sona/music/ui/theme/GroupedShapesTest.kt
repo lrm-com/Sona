@@ -72,13 +72,13 @@ class GroupedShapesTest {
         is RoundedCornerShape -> {
             val density = Density(1f)
             val size = Size(w, h)
-            // `CornerSize.toPx(Size, Density)` 拿的是 Density 接收者（Density 的扩展），
-            // 不能写成 `with(shape) { topStart.toPx(size) }` —— 那样会去找缺 density 的那个重载。
+            // CornerSize.toPx 是 **CornerSize 的成员**：签名 `toPx(Size, Density)`，
+            // 既不是 Density 扩展，也没有单参重载。
             floatArrayOf(
-                with(density) { shape.topStart.toPx(size) },
-                with(density) { shape.topEnd.toPx(size) },
-                with(density) { shape.bottomEnd.toPx(size) },
-                with(density) { shape.bottomStart.toPx(size) },
+                shape.topStart.toPx(size, density),
+                shape.topEnd.toPx(size, density),
+                shape.bottomEnd.toPx(size, density),
+                shape.bottomStart.toPx(size, density),
             )
         }
         else -> error("unsupported shape $shape")
