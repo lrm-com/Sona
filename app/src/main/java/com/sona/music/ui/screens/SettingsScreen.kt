@@ -101,6 +101,8 @@ import com.sona.music.data.ShapeScale
 import com.sona.music.data.FloatingLyricsColor
 import com.sona.music.data.AudioEffectMode
 import com.sona.music.data.AudioQuality
+import com.sona.music.color.hct.Hct
+import com.sona.music.color.palettes.TonalPalette
 import com.sona.music.data.SonaSettings
 import com.sona.music.data.ThemeColorSource
 import com.sona.music.data.ThemeMode
@@ -1040,9 +1042,12 @@ private fun SeedSwatches(seedArgb: Long) {
  * 色点因此互不相关、明暗乱跳，看起来"很凌乱"。
  */
 private fun seedToneRamp(seedArgb: Long): List<Color> {
-    val hct = com.sona.music.color.hct.Hct.fromInt(seedArgb.toInt())
-    val chroma = if (hct.chroma < 4.0) 4.0 else hct.chroma
-    val palette = com.sona.music.color.palettes.TonalPalette.fromHueAndChroma(hct.hue, chroma)
+    // Hct / TonalPalette 是从 material-color-utilities 移植过来的 Java 类，
+    // 且不在本文件所在包里，必须显式 import（之前写成全限定名的 Java 静态方法，
+    // Kotlin 解析不到 `color` 这个包段，CI 直接报 Unresolved reference 'color'）。
+    val hct = Hct.fromInt(seedArgb.toInt())
+    val chroma = hct.chroma.coerceAtLeast(4.0)
+    val palette = TonalPalette.fromHueAndChroma(hct.hue, chroma)
     return listOf(80, 65, 50, 35, 20).map { Color(palette.tone(it)) }
 }
 

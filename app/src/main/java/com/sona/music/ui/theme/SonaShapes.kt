@@ -177,16 +177,17 @@ internal fun cornerShape(radius: Dp, minHeight: Dp? = null): Shape =
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun sonaShapes(scale: Float): Shapes = Shapes(
-    // 全部走自夹紧形状：material3 组件（chip / menu / sheet / card）也会拿到小尺寸盒子，
-    // 裸 RoundedCornerShape(44.8dp) 在 40dp 高的 chip 上同样会裁成空轮廓。
-    extraSmall = cornerShape(4.dp * scale),
-    small = cornerShape(8.dp * scale),
-    medium = cornerShape(12.dp * scale),
-    large = cornerShape(16.dp * scale),
-    largeIncreased = cornerShape(20.dp * scale),
-    extraLarge = cornerShape(28.dp * scale),
-    extraLargeIncreased = cornerShape(32.dp * scale),
-    extraExtraLarge = cornerShape(48.dp * scale),
+    // material3 的 `Shapes(...)` 形参类型是 `CornerBasedShape`，装不下自定义 `Shape`，
+    // 所以这里保留 `RoundedCornerShape`：`ClampedRoundedShape` 的夹紧只作用于
+    // `SonaUi` 的自定义 token 与分段列表行（那才是全圆档被裁没的地方）。
+    extraSmall = RoundedCornerShape(4.dp * scale),
+    small = RoundedCornerShape(8.dp * scale),
+    medium = RoundedCornerShape(12.dp * scale),
+    large = RoundedCornerShape(16.dp * scale),
+    largeIncreased = RoundedCornerShape(20.dp * scale),
+    extraLarge = RoundedCornerShape(28.dp * scale),
+    extraLargeIncreased = RoundedCornerShape(32.dp * scale),
+    extraExtraLarge = RoundedCornerShape(48.dp * scale),
 )
 // 注意：`full` / `none` 两档在 material3 1.4.0-alpha17 的 `Shapes` 构造里还不存在
 // （它们来自更新的 expressive 分支），所以这里只喂它认识的 8 档。胶囊与直角分别用

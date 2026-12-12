@@ -109,15 +109,12 @@ class GroupedShapesTest {
             .roundRect.topLeftCornerRadius.x
 
     @Test fun themeShapesTrackTheShapeDial() {
-        val round = sonaShapes(1f).extraLarge
-        val square = sonaShapes(0.35f).extraLarge
-        assertTrue(topStartPx(round, 400f, 400f) > topStartPx(square, 400f, 400f))
+        // material3 的 `Shapes(...)` 形参是 `CornerBasedShape`，所以这几档仍是 RoundedCornerShape。
+        val round = sonaShapes(1f).extraLarge as RoundedCornerShape
+        val square = sonaShapes(0.35f).extraLarge as RoundedCornerShape
+        assertTrue(round.topStart.value > square.topStart.value)
+        assertEquals(round.topStart, round.topEnd)
         // 圆角程度 dial 直接缩放半径：round = 28dp 基线。
-        assertEquals(28f, topStartPx(round, 400f, 400f), 0.01f)
-    }
-
-    /** material3 的 Shapes 也必须自夹紧，否则小尺寸 chip/menu 同样会被裁成空轮廓。 */
-    @Test fun material3ShapesAreClampedToo() {
-        assertEquals(20f, topStartPx(sonaShapes(1.6f).extraLarge, 400f, 40f), 0.01f)
+        assertEquals(28f, round.topStart.value, 0.01f)
     }
 }
