@@ -69,14 +69,16 @@ class GroupedShapesTest {
     private fun cornersPx(shape: Shape, w: Float, h: Float): FloatArray = when (shape) {
         is ClampedRoundedShape -> shape.clampedCornersPx(Size(w, h), Density(1f))
         // material3 的 Shapes 档位仍是 RoundedCornerShape；四角相等或对称，逐角换算。
-        is RoundedCornerShape -> with(Density(1f)) {
+        is RoundedCornerShape -> {
+            val density = Density(1f)
             val size = Size(w, h)
-            // CornerSize.toPx 是 Density 的扩展函数，必须显式 `toPx(size)` 并带上 shape 接收者。
+            // `CornerSize.toPx(Size, Density)` 拿的是 Density 接收者（Density 的扩展），
+            // 不能写成 `with(shape) { topStart.toPx(size) }` —— 那样会去找缺 density 的那个重载。
             floatArrayOf(
-                with(shape) { topStart.toPx(size) },
-                with(shape) { topEnd.toPx(size) },
-                with(shape) { bottomEnd.toPx(size) },
-                with(shape) { bottomStart.toPx(size) },
+                with(density) { shape.topStart.toPx(size) },
+                with(density) { shape.topEnd.toPx(size) },
+                with(density) { shape.bottomEnd.toPx(size) },
+                with(density) { shape.bottomStart.toPx(size) },
             )
         }
         else -> error("unsupported shape $shape")
