@@ -104,9 +104,19 @@
 - `SplashAndOnboardingTest`：无动效时开屏立即结束、开屏展示标志与字标、引导页首屏必须勾选
   条款后才出现"下一步"。
 
-本沙箱没有 Java/Android SDK（`gradlew` 会以 `JAVA_HOME is not set` 退出），以上改动**未经本地
-编译**；实际编译与 Robolectric 由现有 CI 在 PR SHA 上执行，结果以该次 Checks 为准。JVM
-回归不等于真机帧率、GPU 模糊、系统 splash 过渡与真实账号联调验收。
+本沙箱没有 Java/Android SDK（`gradlew` 会以 `JAVA_HOME is not set` 退出），改动靠 CI 在 PR SHA 上
+编译与回归。dev.25 这一批的实测结论（run 48969850001 / 48969850009）：
+
+- `assembleDebug` + `testDebugUnitTest`（Robolectric SDK 30/31 与 36）：**通过**。
+- 模拟器 UI 测试 API 30 / API 31：**通过**。
+- 模拟器 API 36：`PlayerDeviceTest.compactLargeFontLyricsStayAboveControlsInNormalAndImmersiveModes`
+  失败，且**同一个用例在本次改动之前的 main（`d3128ba`）上同样失败**（同样的
+  "Test run failed to complete. Expected 9 tests, received 6"），属既有的设备/模拟器不稳定，
+  与形状 / 设置改动无关，另行跟进。
+- 期间修掉的测试基础设施问题：`SonaApp` 的冷启动开屏会先独占 1.25s，导致
+  `AppNavigationSeekTest`（20 个用例）与 `MiniPlayerReopenDeviceTest` 首帧找不到
+  `mini-player`。`SonaApp` 现在暴露 `showSplash: Boolean = true`，上述两组测试传 `false`；
+  开屏本身由 `SplashAndOnboardingTest` 直接测。
 
 ## 9. "部分消失"回归（dev.25 修复）
 
