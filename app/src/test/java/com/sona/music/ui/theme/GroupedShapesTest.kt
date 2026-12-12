@@ -93,13 +93,23 @@ class GroupedShapesTest {
      */
     @Test fun fullRoundScaleNeverExceedsHalfTheRowHeight() {
         // 全圆档在 72dp 行上的真实圆角：28dp × 1.6 = 44.8dp。
-        val corners = cornersPx(groupedRowShape(GroupPosition.FIRST, minHeight = 72.dp), 800f, 216f)
-        val limit = minOf(800f, 216f) / 2f
-        corners.forEach { corner ->
-            assertTrue("圆角 $corner 超过半高 $limit", corner <= limit + 0.01f)
+        // shapeScaleFactor 是主题注入的全局量，单测里要显式置 1.6（否则默认 1.0 → 28dp，
+        // 根本触发不到"超半高"那条路径，断言会假通过）。
+        SonaUi.setShapeScale(1.6f)
+        try {
+            val corners = cornersPx(groupedRowShape(GroupPosition.FIRST, minHeight = 72.dp), 800f, 216f)
+            val limit = 72f / 2f
+            corners.forEach { corner ->
+                assertTrue("圆角 $corner 超过半高 $limit", corner <= limit + 0.01f)
+            }
+            // 外圈两角被夹到上限（36dp 减 0.5dp 余量），内圈仍是 8dp×1.6=12.8dp。
+            assertEquals(35.75f, corners[0], 0.01f)
+            assertEquals(35.75f, corners[1], 0.01f)
+            assertEquals(12.8f, corners[2], 0.01f)
+            assertEquals(12.8f, corners[3], 0.01f)
+        } finally {
+            SonaUi.setShapeScale(1f)
         }
-        // 四个角都必须落在这个上限内，且至少有一侧（外圈那两只）用满了上限。
-        assertEquals(108f, corners.maxOrNull()!!, 0.01f)
     }
 
     /** 40dp 小元素（图标底 / 双色圆）在超大半径下退化成圆形，而不是空轮廓。 */
@@ -107,9 +117,10 @@ class GroupedShapesTest {
         assertEquals(20f, cornersPx(cornerShape(44.8.dp), 40f, 40f).first(), 0.01f)
     }
 
-    /** 超大半径（全圆档卡片 32dp×1.6 ≈ 51dp）在 120dp 元素上也只到半高。 */
+    /** 半径超过半高（这里 80dp > 120dp/2）时收到半高；没超过的保持原值。 */
     @Test fun oversizedRadiusIsCappedAtHalfTheHeight() {
-        assertEquals(60f, cornersPx(cornerShape(51.2.dp), 120f, 120f).first(), 0.01f)
+        assertEquals(60f, cornersPx(cornerShape(80.dp), 120f, 120f).first(), 0.01f)
+        assertEquals(51.2f, cornersPx(cornerShape(51.2.dp), 120f, 120f).first(), 0.01f)
     }
 
     /** 卡片这类没有高度约束的容器仍按 token 取半径，不被额外夹紧。 */

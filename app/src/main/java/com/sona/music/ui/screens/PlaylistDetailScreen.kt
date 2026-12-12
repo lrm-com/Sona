@@ -186,9 +186,9 @@ fun PlaylistDetailScreen(
                     searchQuery = searchQuery, onSearch = { pageSearch = true },
                     actions = {
                         // 沉浸封面上有玻璃收藏按钮（CollectionGlassButton），但封面一折叠就
-                        // 滚出屏幕、连语义节点都不可见；顶栏星标是折叠后唯一的收藏入口，
-                        // 二者共享同一个 onCollection（不是重复入口，是"展开态主操作 + 折叠态常驻"）。
-                        if (collectionVisible) {
+                        // 滚出屏幕、连语义节点都不可见。顶栏星标只在**折叠后**出现，
+                        // 与封面上那颗互斥——同时出现会变成两个"收藏歌单"入口（重复 + 歧义）。
+                        if (collectionVisible && progress > 0.4f) {
                             IconButton(onClick = onCollection, enabled = !collectionBusy) {
                                 // 不显式给 tint：DetailTopBar 会把 actionIconContentColor 写进
                                 // LocalContentColor，随折叠进度在白色与 onSurface 之间过渡。
