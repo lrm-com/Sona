@@ -153,7 +153,12 @@ fun OnboardingScreen(
                     .padding(horizontal = 24.dp),
             ) {
                 when (page) {
-                    0 -> OnboardingTermsPage(agreed = agreed, onAgreedChange = { agreed = it }, onOpenDocument = { legalDocument = it })
+                    0 -> OnboardingTermsPage(agreed = agreed, onAgreedChange = { agreed = it },
+                        onOpenDocument = { legalDocument = it }, onExit = {
+                            var current = context
+                            while (current is android.content.ContextWrapper && current !is android.app.Activity) current = current.baseContext
+                            (current as? android.app.Activity)?.finish()
+                        })
                     1 -> OnboardingAppearancePage(
                         settings = settings,
                         onUpdate = onUpdate,
@@ -198,14 +203,6 @@ fun OnboardingScreen(
                     )
                 }
             }
-            if (currentPage == 0) androidx.compose.material3.TextButton(
-                onClick = {
-                    var current = context
-                    while (current is android.content.ContextWrapper && current !is android.app.Activity) current = current.baseContext
-                    (current as? android.app.Activity)?.finish()
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("不同意并退出") }
             val enabled = agreed || currentPage > 0
             FilledTonalButton(
                 onClick = {
@@ -277,7 +274,7 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun OnboardingTermsPage(agreed: Boolean, onAgreedChange: (Boolean) -> Unit, onOpenDocument: (String) -> Unit) {
+private fun OnboardingTermsPage(agreed: Boolean, onAgreedChange: (Boolean) -> Unit, onOpenDocument: (String) -> Unit, onExit: () -> Unit) {
     Spacer(Modifier.height(24.dp))
     StaggerIn(1) {
         Text("欢迎使用 Sona", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
@@ -322,6 +319,7 @@ private fun OnboardingTermsPage(agreed: Boolean, onAgreedChange: (Boolean) -> Un
             )
         }
     }
+    androidx.compose.material3.TextButton(onClick = onExit) { Text("不同意并退出") }
     Spacer(Modifier.height(24.dp))
 }
 
