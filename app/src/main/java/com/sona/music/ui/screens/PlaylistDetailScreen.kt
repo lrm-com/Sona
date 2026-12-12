@@ -169,7 +169,9 @@ fun PlaylistDetailScreen(
                             Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                             Text("播放")
                         }
-                        if (collectionVisible) {
+                        // 折叠到 40% 之后封面已基本滚出屏幕：此时收藏交给顶栏星标，
+                        // 封面这颗不再参与组合，避免同一页出现两个 "收藏歌单" 语义节点。
+                        if (collectionVisible && progress < 0.4f) {
                             CollectionGlassButton(
                                 label = collectionLabel,
                                 collected = collected,
