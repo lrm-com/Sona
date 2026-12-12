@@ -15,6 +15,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
@@ -35,6 +38,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -296,6 +300,7 @@ fun SongRow(
 ) {
     val selection = LocalSongSelection.current?.state
     val selecting = selection?.active == true
+    val isSelected = selecting && selection?.contains(song) == true
     val selectionAction = selection?.takeIf { it.active }?.let { state ->
         CustomAccessibilityAction("切换${song.title}的选择状态") {
             state.toggle(song)
@@ -312,20 +317,26 @@ fun SongRow(
             // 圆角按真实行高夹紧（歌曲行 64–68dp），全圆档也不会被裁成胶囊。
             .clip(SonaUi.groupedShape(rowPosition))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .background(if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent)
             .nameActions(
                 listOfNotNull(song.title, song.artist, song.album.takeIf { subtitleAlbum })
                     .filter { it.isNotBlank() }.joinToString("\n"),
                 onClick = { if (selecting) selection?.toggle(song) else onClick() },
-                onLongClick = selection?.let { state -> { if (state.active) state.toggle(song) else state.start(song) } },
-                longClickLabel = if (selection != null) "选择歌曲" else "显示完整名称",
+                onLongClick = selection?.let { state -> { if (state.active) state.toggle(song) else state.start(song) } } ?: onMore,
+                longClickLabel = if (selection != null) "选择歌曲" else "更多操作",
                 grouped = true,
             )
-            .semantics { if (selectionAction != null) customActions = listOf(selectionAction) }
+            .semantics {
+                if (selectionAction != null) {
+                    customActions = listOf(selectionAction)
+                    selected = isSelected
+                    stateDescription = if (isSelected) "已选择" else "未选择"
+                }
+            }
             .padding(horizontal = 12.dp, vertical = if (auxio) 10.dp else 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (selecting) Checkbox(checked = selection?.contains(song) == true, onCheckedChange = { selection?.toggle(song) })
-        else if (showIndex != null && !auxio) {
+        if (showIndex != null && !auxio) {
             Text(
                 text = showIndex.toString().padStart(2, '0'),
                 style = MaterialTheme.typography.labelLarge,
@@ -333,17 +344,24 @@ fun SongRow(
                 modifier = Modifier.width(SongRowColumns.IndexWidth).padding(end = 10.dp),
             )
         }
-        AlbumArtwork(
-            song.accent,
-            Modifier.size(if (auxio) 48.dp else SongRowColumns.CoverSize),
-            artworkUrl = song.artworkUrl,
-        )
+        Box(Modifier.size(if (auxio) 48.dp else SongRowColumns.CoverSize)) {
+            AlbumArtwork(song.accent, Modifier.fillMaxSize(), artworkUrl = song.artworkUrl)
+            if (isSelected) {
+                Box(Modifier.align(Alignment.TopEnd).size(20.dp).clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary).testTag("song-selection-badge"),
+                    contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Check, contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
+                }
+            }
+        }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(
                 song.title,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.titleMedium,
+                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.height(3.dp))
             Text(
@@ -355,7 +373,7 @@ fun SongRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         if (showAlbumColumn && !auxio) {

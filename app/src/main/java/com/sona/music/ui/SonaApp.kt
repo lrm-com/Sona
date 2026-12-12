@@ -1513,7 +1513,8 @@ fun SonaApp(
                                 if (radioPlayback || radioState.retryKey != null) SonaPlaybackService.startRadio(context, key = radioState.retryKey)
                                 else scope.launch { radioController.preview(force = true) }
                             },
-                            onLogin = { navigateTo(OverlayScreen.LOGIN) })
+                            onLogin = { navigateTo(OverlayScreen.LOGIN) },
+                            onMore = { song -> showSongActions(song, radioState.queue) })
                     },
                 )
             }
@@ -1792,6 +1793,7 @@ fun SonaApp(
                             showQueue = false
                         },
                         onDismiss = { showQueue = false },
+                        onMore = { song -> showQueue = false; showSongActions(song, queue.toList()) },
                     )
                 }
             }

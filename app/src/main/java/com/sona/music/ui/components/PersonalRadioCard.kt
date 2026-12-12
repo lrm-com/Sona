@@ -61,6 +61,7 @@ import coil.request.ImageRequest
 import com.sona.music.data.RadioMode
 import com.sona.music.data.RadioState
 import com.sona.music.data.RadioTrack
+import com.sona.music.model.Song
 import com.sona.music.ui.theme.SonaUi
 
 internal val RadioCoverLoaded = SemanticsPropertyKey<Boolean>("RadioCoverLoaded")
@@ -74,6 +75,7 @@ internal fun PersonalRadioCard(
     state: RadioState, playing: Boolean,
     onMode: (RadioMode) -> Unit, onPlay: () -> Unit, onDislike: () -> Unit,
     onSelect: (RadioTrack) -> Unit, onRetry: () -> Unit, onLogin: () -> Unit,
+    onMore: (Song) -> Unit = {},
 ) {
     val palette = rememberRadioPalette(state.display?.song?.artworkUrl)
     val motion = rememberPlayerMotionEnabled()
@@ -84,7 +86,7 @@ internal fun PersonalRadioCard(
             val spec = radioLayout(width)
             val stage: @Composable () -> Unit = {
                 key(state.accountId) {
-                    RadioStage(state, playing, spec, palette, motion, onMode, onPlay, onDislike, onSelect, onLogin,
+                    RadioStage(state, playing, spec, palette, motion, onMode, onPlay, onDislike, onSelect, onLogin, onMore,
                         Modifier.width(width))
                 }
             }
@@ -105,10 +107,10 @@ internal fun PersonalRadioCard(
 private fun RadioStage(
     state: RadioState, playing: Boolean, spec: RadioLayout, colors: RadioPalette, motion: Boolean,
     onMode: (RadioMode) -> Unit, onPlay: () -> Unit, onDislike: () -> Unit,
-    onSelect: (RadioTrack) -> Unit, onLogin: () -> Unit, modifier: Modifier,
+    onSelect: (RadioTrack) -> Unit, onLogin: () -> Unit, onMore: (Song) -> Unit, modifier: Modifier,
 ) {
     Layout(modifier = modifier.testTag("radio-stage"), content = {
-        RadioRecordTrain(state, spec, motion, onSelect)
+        RadioRecordTrain(state, spec, motion, onSelect, onMore)
         RadioInfoPanel(state, playing, spec, colors, motion, onMode, onPlay, onDislike, onLogin)
     }) { measurables, constraints ->
         val panelWidth = spec.panelWidth.roundToPx().coerceAtMost(constraints.maxWidth)
@@ -125,7 +127,7 @@ private fun RadioStage(
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun RadioRecordTrain(state: RadioState, spec: RadioLayout, motion: Boolean, onSelect: (RadioTrack) -> Unit) {
+private fun RadioRecordTrain(state: RadioState, spec: RadioLayout, motion: Boolean, onSelect: (RadioTrack) -> Unit, onMore: (Song) -> Unit) {
     val scroll = rememberLazyListState()
     val density = LocalDensity.current
     val records = listOf(state.display) + state.visibleCandidates
@@ -161,7 +163,6 @@ private fun RadioRecordTrain(state: RadioState, spec: RadioLayout, motion: Boole
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spec.gap), contentPadding = PaddingValues(end = spec.discSize * 3)) {
             itemsIndexed(records, key = { index, track -> track?.key ?: "empty-record-$index" }) { index, track ->
-                var showProperties by remember(track?.key) { mutableStateOf(false) }
                 val placement = if (motion) Modifier.animateItem(fadeInSpec = tween(180), fadeOutSpec = tween(160)) else Modifier
                 val current = index == 0
                 val extraGap = if (current) spec.leadingGap - spec.gap else 0.dp
@@ -173,17 +174,14 @@ private fun RadioRecordTrain(state: RadioState, spec: RadioLayout, motion: Boole
                             "${track.song.title}\n${track.song.artist}",
                             enabled = current || !state.busy,
                             onClick = { onSelect(track) },
-                            onLongClick = { showProperties = true },
-                            longClickLabel = "歌曲属性",
+                            onLongClick = { onMore(track.song) },
+                            longClickLabel = "更多操作",
                         )
                         .semantics {
                             contentDescription = if (current) "当前歌曲：${track.song.title}" else "播放待播歌曲：${track.song.title}"
                         } else Modifier
                     // One call site preserves the loaded painter when a candidate becomes current.
                     RadioDisc(track, Modifier.size(spec.discSize).then(identity).then(action))
-                    if (showProperties && track != null) {
-                        SongPropertiesDialog(track.song, onDismiss = { showProperties = false })
-                    }
                 }
             }
         }

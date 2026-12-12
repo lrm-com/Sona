@@ -42,8 +42,10 @@ class SelectionAndArtistSheetTest {
         } }
         compose.onNodeWithText(songs[0].title).performTouchInput { longClick() }
         compose.runOnIdle { assertEquals(0, plays); assertTrue(selection.active); assertEquals(1, selection.count) }
+        compose.onNodeWithTag("song-selection-badge", useUnmergedTree = true).assertExists()
         compose.onNodeWithText(songs[1].title).performClick()
         compose.runOnIdle { assertEquals(2, selection.count); assertEquals(0, plays) }
+        compose.onNodeWithContentDescription("选择操作").performClick()
         compose.onNodeWithText("全选已加载").performClick()
         compose.onNodeWithContentDescription("批量添加到歌单").performClick()
         compose.runOnIdle { assertEquals(3, submitted.size); assertEquals(0, plays) }
