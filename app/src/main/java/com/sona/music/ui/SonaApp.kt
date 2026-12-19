@@ -18,7 +18,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -54,7 +53,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -213,6 +211,17 @@ fun SonaApp(
 ) {
     val settings by settingsRepository.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    // 在同意协议之前不创建网络监测、恢复账号或启动任何数据请求。
+    if (!settings.onboarded) {
+        SonaTheme(settings) {
+            OnboardingScreen(
+                settings = settings,
+                onUpdate = settingsRepository::update,
+                onDone = { settingsRepository.update { it.copy(onboarded = true) } },
+            )
+        }
+        return
+    }
     val networkMonitor = remember(context) { NetworkMonitor(context) }
     val networkOnline by networkMonitor.online.collectAsStateWithLifecycle()
     DisposableEffect(networkMonitor) { onDispose { networkMonitor.close() } }
@@ -285,7 +294,7 @@ fun SonaApp(
     var userPlaylists by remember { mutableStateOf(emptyList<com.sona.music.model.Playlist>()) }
     var historyCount by remember { mutableStateOf(0) }
     var historySongs by remember { mutableStateOf(emptyList<Song>()) }
-    var userLibraryLoading by remember { mutableStateOf(false) }
+    var userLibraryLoading by remember { mutableStateOf(sessionRepository.session() != null) }
     var userLibraryError by remember { mutableStateOf<String?>(null) }
     var userLibraryReloadKey by rememberSaveable { mutableStateOf(0) }
     var vipClaiming by remember { mutableStateOf(false) }
@@ -368,7 +377,7 @@ fun SonaApp(
         userPlaylists = emptyList()
         historySongs = emptyList()
         historyCount = 0
-        userLibraryLoading = false
+        userLibraryLoading = sessionRepository.session() != null
         userLibraryError = null
         vipClaiming = false
         addPlaylistLoading = false
@@ -486,9 +495,11 @@ fun SonaApp(
             userPlaylists = emptyList()
             historyCount = 0
             historySongs = emptyList()
+            userLibraryLoading = false
             return@LaunchedEffect
         }
-        val userId = sessionRepository.session()?.userId ?: return@LaunchedEffect
+        val userId = sessionRepository.session()?.userId ?: run { userLibraryLoading = false; return@LaunchedEffect }
+        userLibraryLoading = userPlaylists.isEmpty() && historySongs.isEmpty()
         val startedCollectionVersion = collectionVersion
         val cachedLibrary = withContext(Dispatchers.IO) {
             offlineContentRepository.loadUserLibrary(userId)
@@ -1091,18 +1102,6 @@ fun SonaApp(
         }
     }
 
-    // 首次启动：条款/个性化/默认项引导页；完成前不挂载主界面（数据加载照常预热）。
-    if (!settings.onboarded) {
-        SonaTheme(settings, coverSeedColor) {
-            OnboardingScreen(
-                settings = settings,
-                onUpdate = settingsRepository::update,
-                onDone = { settingsRepository.update { it.copy(onboarded = true) } },
-            )
-        }
-        return
-    }
-
     SonaTheme(settings, coverSeedColor, artworkSystemBars = showPlayerSheet || overlay in setOf(OverlayScreen.ARTIST, OverlayScreen.ALBUM, OverlayScreen.PLAYLIST)) {
         CompositionLocalProvider(
             LocalWavyProgress provides settings.wavyProgress,
@@ -1270,6 +1269,7 @@ fun SonaApp(
                 onUpdate = { transform ->
                     val next = transform(settings)
                     settingsRepository.update { next }
+                    if (next.playbackMode != settings.playbackMode) syncPlaybackContext(next.playbackMode)
                     if (next.audioEffect != settings.audioEffect || next.audioQuality != settings.audioQuality) {
                         if (radioPlayback) SonaPlaybackService.startRadio(context, action = "reload")
                         else currentSong?.let {
@@ -1514,7 +1514,8 @@ fun SonaApp(
                                 if (radioPlayback || radioState.retryKey != null) SonaPlaybackService.startRadio(context, key = radioState.retryKey)
                                 else scope.launch { radioController.preview(force = true) }
                             },
-                            onLogin = { navigateTo(OverlayScreen.LOGIN) })
+                            onLogin = { navigateTo(OverlayScreen.LOGIN) },
+                            onMore = { song -> showSongActions(song, radioState.queue) })
                     },
                 )
             }
@@ -1793,6 +1794,7 @@ fun SonaApp(
                             showQueue = false
                         },
                         onDismiss = { showQueue = false },
+                        onMore = { song -> showQueue = false; showSongActions(song, queue.toList()) },
                     )
                 }
             }

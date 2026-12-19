@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -77,6 +76,7 @@ import androidx.compose.ui.graphics.TileMode
 import com.sona.music.ui.components.TimedLyricParagraph
 import com.sona.music.ui.components.rememberLyricPosition
 import com.sona.music.ui.components.rememberPlayerMotionEnabled
+import com.sona.music.ui.state.nonOverlappingLyricTops
 import com.sona.music.ui.state.hasRealWordTiming
 import com.sona.music.ui.state.lyricActivationTime
 import com.sona.music.ui.state.lyricDepth
@@ -169,6 +169,18 @@ internal fun LyricsPage(
     val waveAnims = remember { mutableMapOf<Int, Animatable<Float, AnimationVector1D>>() }
     fun waveAnimFor(index: Int): Animatable<Float, AnimationVector1D> =
         waveAnims.getOrPut(index) { Animatable(1f) }
+    fun waveTranslation(index: Int): Float {
+        if (!waveActive) return 0f
+        val visible = listState.layoutInfo.visibleItemsInfo.sortedBy { it.index }
+        val rows = visible.map { item ->
+            val hold = waveHolds[item.index]
+            val progress = waveAnims[item.index]?.value ?: 1f
+            Triple(item.offset, item.size, hold?.let { (it - item.offset) * (1f - progress) })
+        }
+        val position = visible.indexOfFirst { it.index == index }
+        if (position < 0) return 0f
+        return nonOverlappingLyricTops(rows)[position] - visible[position].offset
+    }
     suspend fun endWave() {
         if (waveActive || waveDelays.isNotEmpty() || waveHolds.isNotEmpty()) {
             waveActive = false
@@ -329,12 +341,12 @@ internal fun LyricsPage(
                             state.followPlayback = true
                             onSeek(lyricActivationTime(line))
                         }
-                        .heightIn(min = 48.dp)
-                        .animateContentSize(
-                            animationSpec = if (settings.lyricStaggeredScroll) {
-                                spring(dampingRatio = 1.1f, stiffness = 200f)
-                            } else spring(stiffness = Spring.StiffnessMediumLow),
-                        )
+                        .heightIn(min = maxOf(48.dp, with(density) { (settings.lyricFontSize * 1.2f).sp.toDp() }))
+                        // 注意顺序：`animateContentSize` 必须挂在两个 graphicsLayer **之后**。
+                        // 它每帧改变的是布局尺寸，而由它包裹的 graphicsLayer 会随之被
+                        // 重新测量、并把 renderEffect 层裁到新的边界上 —— 行在交错波里被
+                        // 钉在原位时尺寸还在变，于是先被"原位置"切一刀、下一帧又恢复。
+                        // 挂在最外层后，尺寸动画只影响外层布局，不影响行自身的绘制边界。
                         // Two stacked layers: the OUTER one owns only the wave transform
                         // (translation/scale) and is never promoted to an offscreen buffer,
                         // so a held line is never clipped to where it originally laid out —
@@ -344,11 +356,8 @@ internal fun LyricsPage(
                         .graphicsLayer {
                             val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
                             val height = listState.layoutInfo.viewportSize.height.toFloat().coerceAtLeast(1f)
-                            val hold = waveHolds[index]
                             val liveOffset = item?.offset
-                            val translation = if (hold != null && liveOffset != null) {
-                                (hold - liveOffset) * (1f - waveAnim.value)
-                            } else 0f
+                            val translation = waveTranslation(index)
                             // Scale tracks the VISUAL offset (layout + hold) so it stays in
                             // sync with the blur/alpha layer below during the wave.
                             val visualOffset = (liveOffset ?: 0) + translation
@@ -371,11 +380,8 @@ internal fun LyricsPage(
                             val height = listState.layoutInfo.viewportSize.height.toFloat().coerceAtLeast(1f)
                             // Depth/blur read the VISUAL offset (layout + hold translation)
                             // so the correspondence follows what the eye sees.
-                            val hold = waveHolds[index]
                             val liveOffset = item?.offset
-                            val translation = if (hold != null && liveOffset != null) {
-                                (hold - liveOffset) * (1f - waveAnim.value)
-                            } else 0f
+                            val translation = waveTranslation(index)
                             val visualOffset = (liveOffset ?: 0) + translation
                             val distance = item?.let {
                                 kotlin.math.abs(visualOffset + it.size / 2f - height * 0.5f) / (height * 0.5f)
@@ -385,7 +391,14 @@ internal fun LyricsPage(
                             val inactiveAlpha = if (state.followPlayback) minOf(depth.alpha, 0.48f) else depth.alpha
                             alpha = inactiveAlpha + (1f - inactiveAlpha) * focusAmount
                             renderEffect = blurEffects[if (active) 0 else (depth.blurStep * (1f - focusAmount)).roundToInt()]
-                        },
+                        }
+                        .animateContentSize(
+                            animationSpec = if (waveActive && !active) {
+                                androidx.compose.animation.core.snap()
+                            } else if (settings.lyricStaggeredScroll) {
+                                spring(dampingRatio = 1.1f, stiffness = 200f)
+                            } else spring(stiffness = Spring.StiffnessMediumLow),
+                        ),
                     horizontalAlignment = lineAlignment,
                 ) {
                     AnimatedVisibility(
@@ -503,7 +516,7 @@ internal fun LyricSourceRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+            Modifier.weight(1f).heightIn(min = 48.dp).clip(SonaUi.controlShape)
                 .clickable(onClick = onOpenSettings).padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),

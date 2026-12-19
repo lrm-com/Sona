@@ -100,6 +100,16 @@ data class SonaSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val themeColorSource: ThemeColorSource = ThemeColorSource.MONET,
     val seedTheme: SeedTheme = SeedTheme.PURPLE,
+    /**
+     * 手动配色里的"自定义种子色"（`0xAARRGGBB`），null 表示用 [seedTheme] 里的预设。
+     *
+     * 只持久化这**一个**种子色，而不是把整套 token 都存下来：`m3ColorScheme`
+     * 用 HCT 从一个种子派生 primary/secondary/tertiary 与各级 surface 容器，
+     * 存一整套反而会和算法版本脱钩（改了派生规则后旧值不再自洽）。
+     * 高级选项里的逐 token 微调同理 —— 它是"看当前派生结果"的只读展示，
+     * 要改就改种子色，不入库。
+     */
+    val customSeedArgb: Int? = null,
     val shapeScale: ShapeScale = ShapeScale.ROUND,
     val amoledBackground: Boolean = false,
     val cacheLimitMb: Int = 1024,
@@ -150,6 +160,7 @@ class SettingsRepository(context: Context) {
             .putString("theme_color_source", next.themeColorSource.name)
             .putBoolean("dynamic_color", next.themeColorSource == ThemeColorSource.MONET)
             .putString("seed_theme", next.seedTheme.name)
+            .putInt("custom_seed_argb", next.customSeedArgb ?: 0)
             .putString("shape_scale", next.shapeScale.name)
             .putBoolean("amoled_background", next.amoledBackground)
             .putInt("cache_limit_mb", next.cacheLimitMb)
@@ -234,6 +245,8 @@ class SettingsRepository(context: Context) {
             },
         ),
         seedTheme = enumValueOrDefault(preferences.getString("seed_theme", null), SeedTheme.PURPLE),
+        // 0 当作"没有自定义种子"：SharedPreferences 没有 nullable Int。
+        customSeedArgb = preferences.getInt("custom_seed_argb", 0).takeIf { it != 0 },
         shapeScale = enumValueOrDefault(preferences.getString("shape_scale", null), ShapeScale.ROUND),
         amoledBackground = preferences.getBoolean("amoled_background", false),
         cacheLimitMb = preferences.getInt("cache_limit_mb", 1024).coerceIn(256, 8192),

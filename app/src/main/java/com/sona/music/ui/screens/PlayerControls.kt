@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import com.sona.music.data.PlaybackMode
 import com.sona.music.model.Song
 import com.sona.music.ui.components.PlaybackWaveTrack
+import com.sona.music.ui.components.OrganicBlob
 import com.sona.music.ui.components.LocalWavyProgress
 
 @Composable
@@ -243,7 +245,14 @@ private fun MainTransport(
         FilledTonalIconButton(onClick = onPrevious, enabled = canPrevious && transportEnabled, modifier = Modifier.size(68.dp)) {
             Icon(Icons.Rounded.SkipPrevious, contentDescription = "上一首", modifier = Modifier.size(36.dp))
         }
-        FilledIconButton(onClick = onToggle, enabled = transportEnabled, modifier = Modifier.size(88.dp)) {
+        Box(Modifier.size(88.dp), contentAlignment = Alignment.Center) {
+            OrganicBlob(active = isPlaying,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = if (transportEnabled) 1f else 0.38f),
+                modifier = Modifier.matchParentSize())
+            FilledIconButton(onClick = onToggle, enabled = transportEnabled, modifier = Modifier.matchParentSize(),
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    disabledContainerColor = Color.Transparent)) {
             AnimatedContent(
                 targetState = isPlaying,
                 transitionSpec = {
@@ -257,6 +266,7 @@ private fun MainTransport(
                     contentDescription = if (playing) "暂停" else "播放",
                     modifier = Modifier.size(52.dp),
                 )
+            }
             }
         }
         FilledTonalIconButton(onClick = onNext, enabled = transportEnabled, modifier = Modifier.size(68.dp)) {

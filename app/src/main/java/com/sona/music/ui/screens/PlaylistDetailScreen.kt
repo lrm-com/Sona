@@ -4,14 +4,17 @@ import com.sona.music.ui.state.LocalSongSelection
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -21,8 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Button
@@ -33,15 +34,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import java.time.Instant
 import java.time.ZoneId
 import com.sona.music.model.Playlist
@@ -49,7 +53,6 @@ import com.sona.music.model.PlaylistKind
 import com.sona.music.model.Song
 import com.sona.music.ui.components.SharedDetailHeaderLayout
 import com.sona.music.ui.components.rememberSharedHeaderState
-import com.sona.music.ui.components.DetailOverflowMenu
 import com.sona.music.ui.components.DetailListView
 import com.sona.music.ui.components.DetailTopBar
 import com.sona.music.ui.components.DetailSearchPage
@@ -58,7 +61,8 @@ import com.sona.music.ui.components.ExpandableText
 import com.sona.music.ui.components.DetailArtworkTheme
 import com.sona.music.ui.components.ImmersiveCoverHeader
 import com.sona.music.ui.components.SongListItems
-import com.sona.music.ui.components.SongListSearchField
+import com.sona.music.ui.theme.GroupPosition
+import com.sona.music.ui.theme.SonaUi
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -152,12 +156,27 @@ fun PlaylistDetailScreen(
                         if (playlist.playCount > 0) DetailPill("${compactCount(playlist.playCount)} 播放")
                         if (playlist.collectCount > 0) DetailPill("${compactCount(playlist.collectCount)} 收藏")
                     }
-                    FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
+                    // 收藏是本页主操作，放回沉浸封面的按钮组里（与播放并排），
+                    // 顶栏只留返回/搜索。
+                    FlowRow(
+                        Modifier.fillMaxWidth().padding(top = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         Button(onClick = onPlayAll, enabled = songs.isNotEmpty() && LocalSongSelection.current?.state?.active != true,
-                            modifier = Modifier.widthIn(min = 160.dp).heightIn(min = 48.dp),
+                            modifier = Modifier.widthIn(min = 148.dp).heightIn(min = 48.dp),
                             colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)) {
                             Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                             Text("播放")
+                        }
+                        // 封面收起后隐藏此操作；顶栏不再提供重复入口。
+                        if (collectionVisible && progress < 0.4f) {
+                            CollectionGlassButton(
+                                label = collectionLabel,
+                                collected = collected,
+                                busy = collectionBusy,
+                                onClick = onCollection,
+                            )
                         }
                     }
                 }
@@ -165,19 +184,7 @@ fun PlaylistDetailScreen(
             chrome = {},
             topBar = { progress ->
                 DetailTopBar(listState, playlist.title, onBack, collapseProgress = progress,
-                    searchQuery = searchQuery, onSearch = { pageSearch = true },
-                    actions = {
-                        // 收藏歌单是本页主操作：保留在顶栏（忙碌态禁用）。删除已移入
-                        // 右下角页面工具 FAB，顶栏其余按钮只留返回/搜索。
-                        if (collectionVisible) {
-                            IconButton(onClick = onCollection, enabled = !collectionBusy) {
-                                Icon(
-                                    if (collected) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                                    contentDescription = collectionLabel,
-                                )
-                            }
-                        }
-                    })
+                    searchQuery = searchQuery, onSearch = { pageSearch = true })
             },
         ) {
             DetailListView(
@@ -194,6 +201,32 @@ fun PlaylistDetailScreen(
         }
     }
 
+}
+
+/** 封面上的轻量文字收藏操作，不再叠加底色或描边。 */
+@Composable
+private fun CollectionGlassButton(
+    label: String,
+    collected: Boolean,
+    busy: Boolean,
+    onClick: () -> Unit,
+) {
+    androidx.compose.material3.TextButton(
+        onClick = onClick,
+        enabled = !busy,
+        modifier = Modifier.heightIn(min = 48.dp),
+        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+            contentColor = Color.White,
+            disabledContentColor = Color.White.copy(alpha = 0.55f),
+        ),
+    ) {
+        Icon(
+            if (collected) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+            contentDescription = label,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(label, modifier = Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+    }
 }
 
 @Composable
@@ -271,7 +304,7 @@ private fun DetailPill(text: String) {
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.52f),
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        shape = RoundedCornerShape(6.dp),
+        shape = SonaUi.groupedShape(GroupPosition.MIDDLE),
     ) {
         Text(
             text = text,

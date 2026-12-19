@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.sona.music.BuildConfig
 import androidx.compose.foundation.background
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -18,20 +19,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,7 +35,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -48,16 +43,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Circle
-import androidx.compose.material.icons.rounded.CropSquare
-import androidx.compose.material.icons.rounded.RoundedCorner
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Colorize
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Bluetooth
@@ -77,7 +69,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RadioButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Slider
@@ -87,6 +79,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -97,20 +90,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.sona.music.data.SeedTheme
 import com.sona.music.data.ShapeScale
+import com.sona.music.data.PlaybackMode
 import com.sona.music.data.FloatingLyricsColor
 import com.sona.music.data.AudioEffectMode
 import com.sona.music.data.AudioQuality
+import com.sona.music.color.hct.Hct
+import com.sona.music.color.palettes.TonalPalette
 import com.sona.music.data.SonaSettings
 import com.sona.music.data.ThemeColorSource
 import com.sona.music.data.ThemeMode
+import com.sona.music.ui.theme.GroupPosition
+import com.sona.music.ui.theme.LocalGroupRowInset
 import com.sona.music.ui.theme.SonaUi
 import com.sona.music.ui.theme.m3ColorScheme
 import com.sona.music.ui.components.SectionHeader
+import com.sona.music.ui.components.ChoiceRow
+import com.sona.music.ui.components.GroupedItem
 import com.sona.music.ui.components.SettingRow
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -124,11 +122,11 @@ fun SettingsScreen(
     onOpenAbout: () -> Unit,
     onBack: () -> Unit,
 ) {
+    var settingsPage by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    androidx.activity.compose.BackHandler(enabled = settingsPage.isNotEmpty()) { settingsPage = "" }
     var showQualitySheet by remember { mutableStateOf(false) }
     var showEffectSheet by remember { mutableStateOf(false) }
     var showSeedSheet by remember { mutableStateOf(false) }
-    var seedAnchorWidth by remember { mutableIntStateOf(0) }
-    var seedAnchorHeight by remember { mutableIntStateOf(0) }
     val colorSources = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         ThemeColorSource.entries
     } else {
@@ -148,106 +146,43 @@ fun SettingsScreen(
     ) {
         item {
             TopAppBar(
-                title = { Text("设置", style = MaterialTheme.typography.titleLarge) },
+                title = { Text(settingsPage.ifEmpty { "设置" }, style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
-                    androidx.compose.material3.IconButton(onClick = onBack) {
+                    androidx.compose.material3.IconButton(onClick = { if (settingsPage.isEmpty()) onBack() else settingsPage = "" }) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
                     }
                 },
             )
         }
+        if (settingsPage.isEmpty()) {
+            item {
+                SettingsCard {
+                    listOf("外观" to Icons.Rounded.Palette, "播放与存储" to Icons.Rounded.Storage,
+                        "歌词" to Icons.Rounded.MusicNote, "显示" to Icons.Rounded.Fullscreen).forEachIndexed { index, (title, categoryIcon) ->
+                        SettingRow(
+                            title = title,
+                            leading = { Icon(categoryIcon, contentDescription = null) },
+                            position = GroupPosition.of(index, 4),
+                            trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
+                            onClick = { settingsPage = title },
+                        )
+                    }
+                }
+            }
+        }
+        if (settingsPage == "外观") {
         item { SectionHeader("外观") }
         item {
             SettingsCard {
-                // m3e image-9: 显示模式 + 圆角程度 merge into one row — two groups of
-                // icon buttons on the right keep both pickers one tap away.
-                val themeLabel = when (settings.themeMode) {
-                    ThemeMode.SYSTEM -> "系统"
-                    ThemeMode.LIGHT -> "浅色"
-                    ThemeMode.DARK -> "深色"
-                }
-                SettingRow(
-                    title = "显示模式与圆角",
-                    subtitle = "$themeLabel · ${settings.shapeScale.label}",
-                    leading = {
-                        Icon(
-                            when (settings.themeMode) {
-                                ThemeMode.SYSTEM -> Icons.Rounded.Android
-                                ThemeMode.LIGHT -> Icons.Rounded.LightMode
-                                ThemeMode.DARK -> Icons.Rounded.DarkMode
-                            },
-                            contentDescription = null,
-                        )
-                    },
-                    trailing = {
-                        Column(
-                            horizontalAlignment = Alignment.End,
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                ThemeMode.entries.forEach { mode ->
-                                    val selected = settings.themeMode == mode
-                                    Box(
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (selected) MaterialTheme.colorScheme.primaryContainer
-                                                else Color.Transparent,
-                                            )
-                                            .clickable { onUpdate { it.copy(themeMode = mode) } },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            when (mode) {
-                                                ThemeMode.SYSTEM -> Icons.Rounded.Android
-                                                ThemeMode.LIGHT -> Icons.Rounded.LightMode
-                                                ThemeMode.DARK -> Icons.Rounded.DarkMode
-                                            },
-                                            contentDescription = when (mode) {
-                                                ThemeMode.SYSTEM -> "系统"
-                                                ThemeMode.LIGHT -> "浅色"
-                                                ThemeMode.DARK -> "深色"
-                                            },
-                                            tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                ShapeScale.entries.forEach { scale ->
-                                    val selected = settings.shapeScale == scale
-                                    Box(
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (selected) MaterialTheme.colorScheme.primaryContainer
-                                                else Color.Transparent,
-                                            )
-                                            .clickable { onUpdate { it.copy(shapeScale = scale) } },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            when (scale) {
-                                                ShapeScale.SQUARE -> Icons.Rounded.CropSquare
-                                                ShapeScale.ROUND -> Icons.Rounded.RoundedCorner
-                                                ShapeScale.FULL -> Icons.Rounded.Circle
-                                            },
-                                            contentDescription = scale.label,
-                                            tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    },
+                AppearanceModeShapeRow(
+                    themeMode = settings.themeMode,
+                    shapeScale = settings.shapeScale,
+                    onThemeMode = { mode -> onUpdate { it.copy(themeMode = mode) } },
+                    onShapeScale = { scale -> onUpdate { it.copy(shapeScale = scale) } },
                 )
                 SettingRow(
+                    // 组内序号：显示模式/圆角(0) → AMOLED(1) → 主题色(2) → 色彩方案(3, 仅手动时出现)
+                    position = GroupPosition.of(1, if (activeColorSource == ThemeColorSource.MANUAL) 4 else 3),
                     title = "AMOLED 纯黑背景",
                     subtitle = "仅深色模式生效 · 不影响详情页与完整播放页",
                     leading = { Icon(Icons.Rounded.DarkMode, contentDescription = null) },
@@ -260,10 +195,13 @@ fun SettingsScreen(
                 )
                 var showColorMenu by remember { mutableStateOf(false) }
                 SettingRow(
+                    position = GroupPosition.of(2, if (activeColorSource == ThemeColorSource.MANUAL) 4 else 3),
                     title = "主题色",
                     subtitle = when (activeColorSource) {
                         ThemeColorSource.MONET -> "跟随系统"
-                        ThemeColorSource.MANUAL -> "手动 · ${settings.seedTheme.zh}"
+                        ThemeColorSource.MANUAL -> "手动 · ${
+                            settings.customSeedArgb?.let { hexOf(it) } ?: settings.seedTheme.zh
+                        }"
                         ThemeColorSource.COVER -> "跟随封面"
                     },
                     leading = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
@@ -277,6 +215,7 @@ fun SettingsScreen(
                                     Modifier
                                         .size(22.dp)
                                         .clip(CircleShape)
+                                        // 与当前实际主题的强调色保持一致。
                                         .background(MaterialTheme.colorScheme.primary),
                                 )
                                 Icon(Icons.Rounded.ChevronRight, contentDescription = null)
@@ -316,9 +255,7 @@ fun SettingsScreen(
                     },
                     onClick = { showColorMenu = true },
                 )
-                // m3e origin: the 色彩方案 row grows in below the 主题色 row (expand from
-                // the top edge), and the seed picker pops out anchored below this
-                // exact row instead of a centered dialog window.
+                // 手动模式下展开色彩方案，选择后即时更新主题。
                 AnimatedVisibility(
                     visible = activeColorSource == ThemeColorSource.MANUAL,
                     enter = expandVertically(
@@ -332,12 +269,10 @@ fun SettingsScreen(
                 ) {
                     Column(Modifier.fillMaxWidth()) {
                         Box(
-                            Modifier.fillMaxWidth().onGloballyPositioned { coords ->
-                                seedAnchorWidth = coords.size.width
-                                seedAnchorHeight = coords.size.height
-                            },
+                            Modifier.fillMaxWidth(),
                         ) {
                             SettingRow(
+                                position = GroupPosition.of(3, 4),
                                 title = "色彩方案",
                                 leading = { Icon(Icons.Rounded.Palette, contentDescription = null) },
                                 trailing = {
@@ -346,7 +281,7 @@ fun SettingsScreen(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
                                         Text(
-                                            settings.seedTheme.zh,
+                                            settings.customSeedArgb?.let { hexOf(it) } ?: settings.seedTheme.zh,
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -354,81 +289,70 @@ fun SettingsScreen(
                                             Modifier
                                                 .size(22.dp)
                                                 .clip(CircleShape)
-                                                .background(Color(settings.seedTheme.argb)),
+                                                .background(
+                                                    Color(
+                                                        settings.customSeedArgb
+                                                            ?: settings.seedTheme.argb.toInt(),
+                                                    ),
+                                                ),
                                         )
                                         Icon(Icons.Rounded.ChevronRight, contentDescription = null)
                                     }
                                 },
-                                onClick = { showSeedSheet = true },
+                                onClick = { showSeedSheet = !showSeedSheet },
                             )
-                            if (showSeedSheet) {
-                                var draftSeed by remember(showSeedSheet, settings.seedTheme) {
-                                    mutableStateOf(settings.seedTheme)
-                                }
-                                var seedPopupShown by remember { mutableStateOf(false) }
-                                LaunchedEffect(Unit) { seedPopupShown = true }
-                                val popupScale by animateFloatAsState(
-                                    if (seedPopupShown) 1f else 0.92f,
-                                    spring(dampingRatio = 1.1f, stiffness = 400f),
-                                    label = "seedPopupScale",
-                                )
-                                val popupAlpha by animateFloatAsState(
-                                    if (seedPopupShown) 1f else 0f,
-                                    tween(140),
-                                    label = "seedPopupAlpha",
-                                )
-                                val density = LocalDensity.current
-                                // The anchor Box now spans the full list width (the card shell
-                                // is gone); inset the popup by the row gutter so it lines up
-                                // with the 色彩方案 row container. Row bounds arrive one layout
-                                // pass after the popup's first frame — never force width(0).
-                                val gutterPx = with(density) { 12.dp.roundToPx() }
-                                val anchorWidth = if (seedAnchorWidth > gutterPx * 2) {
-                                    Modifier.width(with(density) { (seedAnchorWidth - gutterPx * 2).toDp() })
-                                } else {
-                                    Modifier
-                                }
-                                Popup(
-                                    onDismissRequest = { showSeedSheet = false },
-                                    offset = IntOffset(gutterPx, seedAnchorHeight),
-                                    properties = PopupProperties(
-                                        focusable = true,
-                                        dismissOnBackPress = true,
-                                        dismissOnClickOutside = true,
-                                    ),
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(SonaUi.listItemRadius),
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        tonalElevation = 6.dp,
-                                        modifier = anchorWidth.graphicsLayer {
-                                            transformOrigin = TransformOrigin(0f, 0f)
-                                            scaleX = popupScale
-                                            scaleY = popupScale
-                                            alpha = popupAlpha
-                                        },
-                                    ) {
-                                        SeedThemeSheet(
-                                            selected = draftSeed,
-                                            onSelect = { draftSeed = it },
-                                            onCancel = { showSeedSheet = false },
-                                            onConfirm = {
-                                                onUpdate { it.copy(seedTheme = draftSeed) }
-                                                showSeedSheet = false
-                                            },
-                                        )
-                                    }
-                                }
-                            }
+                        }
+                        AnimatedVisibility(visible = showSeedSheet) {
+                            SeedThemeSheet(
+                                selected = settings.seedTheme,
+                                customSeedArgb = settings.customSeedArgb,
+                                onSelect = { seed -> onUpdate { it.copy(seedTheme = seed, customSeedArgb = null) } },
+                                onCustomSeed = { color -> onUpdate { it.copy(customSeedArgb = color) } },
+                                onCancel = { onUpdate { it.copy(seedTheme = SeedTheme.PURPLE, customSeedArgb = null) } },
+                            )
                         }
                     }
                 }
             }
         }
+        }
+        if (settingsPage == "播放与存储") {
         item { SectionHeader("播放与存储") }
         item {
+            SpeedQuickSettings(current = settings.playbackSpeed,
+                onSelect = { speed -> onUpdate { it.copy(playbackSpeed = speed) } })
+        }
+        item {
             SettingsCard {
+                var showPlaybackMode by remember { mutableStateOf(false) }
+                val modeLabel = when (settings.playbackMode) {
+                    PlaybackMode.SEQUENCE -> "顺序播放"
+                    PlaybackMode.LIST_LOOP -> "列表循环"
+                    PlaybackMode.SINGLE_LOOP -> "单曲循环"
+                    PlaybackMode.SHUFFLE -> "随机播放"
+                }
                 SettingRow(
+                    position = GroupPosition.FIRST,
+                    title = "播放模式", subtitle = modeLabel,
+                    leading = { Icon(Icons.Rounded.MusicNote, contentDescription = null) },
+                    trailing = {
+                        Box {
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+                            DropdownMenu(expanded = showPlaybackMode, onDismissRequest = { showPlaybackMode = false }) {
+                                PlaybackMode.entries.forEach { mode ->
+                                    DropdownMenuItem(text = { Text(when (mode) {
+                                        PlaybackMode.SEQUENCE -> "顺序播放"
+                                        PlaybackMode.LIST_LOOP -> "列表循环"
+                                        PlaybackMode.SINGLE_LOOP -> "单曲循环"
+                                        PlaybackMode.SHUFFLE -> "随机播放"
+                                    }) }, onClick = { onUpdate { it.copy(playbackMode = mode) }; showPlaybackMode = false })
+                                }
+                            }
+                        }
+                    }, onClick = { showPlaybackMode = true },
+                )
+                SettingRow(
+                    position = GroupPosition.MIDDLE,
                     title = "在线播放音质",
                     subtitle = buildString {
                         append("偏好 ").append(settings.audioQuality.label)
@@ -439,6 +363,7 @@ fun SettingsScreen(
                     onClick = { showQualitySheet = true },
                 )
                 SettingRow(
+                    position = GroupPosition.MIDDLE,
                     title = "音效",
                     subtitle = settings.audioEffect.label,
                     leading = { Icon(Icons.Rounded.GraphicEq, contentDescription = null) },
@@ -446,39 +371,7 @@ fun SettingsScreen(
                     onClick = { showEffectSheet = true },
                 )
                 SettingRow(
-                    title = "播放页保持亮屏",
-                    subtitle = "仅完整播放页在前台时生效，暂停时也保持亮屏",
-                    leading = { Icon(Icons.Rounded.WbSunny, contentDescription = null) },
-                    trailing = {
-                        Switch(
-                            checked = settings.keepScreenOn,
-                            onCheckedChange = { enabled -> onUpdate { it.copy(keepScreenOn = enabled) } },
-                        )
-                    },
-                )
-                SettingRow(
-                    title = "波浪进度条",
-                    subtitle = "播放时流动，暂停时平滑收拢",
-                    leading = { Icon(Icons.Rounded.Waves, contentDescription = null) },
-                    trailing = {
-                        Switch(
-                            checked = settings.wavyProgress,
-                            onCheckedChange = { enabled -> onUpdate { it.copy(wavyProgress = enabled) } },
-                        )
-                    },
-                )
-                SettingRow(
-                    title = "沉浸式播放器",
-                    subtitle = "封面与歌词优先，仅保留核心播放控制",
-                    leading = { Icon(Icons.Rounded.Fullscreen, contentDescription = null) },
-                    trailing = {
-                        Switch(
-                            checked = settings.immersivePlayer,
-                            onCheckedChange = { enabled -> onUpdate { it.copy(immersivePlayer = enabled) } },
-                        )
-                    },
-                )
-                SettingRow(
+                    position = GroupPosition.MIDDLE,
                     title = "缓存管理",
                     subtitle = "上限 ${settings.cacheLimitMb} MB",
                     leading = { Icon(Icons.Rounded.Storage, contentDescription = null) },
@@ -486,6 +379,7 @@ fun SettingsScreen(
                     onClick = onOpenCache,
                 )
                 SettingRow(
+                    position = GroupPosition.LAST,
                     title = "每日概念会员",
                     subtitle = "登录后每天尝试领取一次",
                     leading = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
@@ -498,10 +392,73 @@ fun SettingsScreen(
                 )
             }
         }
-        item { SectionHeader("歌词与媒体显示") }
+        }
+        if (settingsPage == "显示") {
+            item { SectionHeader("显示") }
+            item { SettingsCard {
+                SettingRow(
+                    position = GroupPosition.FIRST,
+                    title = "播放页保持亮屏",
+                    subtitle = "仅完整播放页在前台时生效，暂停时也保持亮屏",
+                    leading = { Icon(Icons.Rounded.WbSunny, contentDescription = null) },
+                    trailing = {
+                        Switch(
+                            checked = settings.keepScreenOn,
+                            onCheckedChange = { enabled -> onUpdate { it.copy(keepScreenOn = enabled) } },
+                        )
+                    },
+                )
+                SettingRow(
+                    position = GroupPosition.MIDDLE,
+                    title = "波浪进度条",
+                    subtitle = "播放时流动，暂停时平滑收拢",
+                    leading = { Icon(Icons.Rounded.Waves, contentDescription = null) },
+                    trailing = {
+                        Switch(
+                            checked = settings.wavyProgress,
+                            onCheckedChange = { enabled -> onUpdate { it.copy(wavyProgress = enabled) } },
+                        )
+                    },
+                )
+                SettingRow(
+                    position = GroupPosition.LAST,
+                    title = "沉浸式播放器",
+                    subtitle = "封面与歌词优先，仅保留核心播放控制",
+                    leading = { Icon(Icons.Rounded.Fullscreen, contentDescription = null) },
+                    trailing = {
+                        Switch(
+                            checked = settings.immersivePlayer,
+                            onCheckedChange = { enabled -> onUpdate { it.copy(immersivePlayer = enabled) } },
+                        )
+                    },
+                )
+            } }
+        }
+        if (settingsPage == "歌词") {
+        item { SectionHeader("歌词") }
+        item { LyricQuickSettings(settings = settings, onUpdate = onUpdate, scrollable = false) }
         item {
             SettingsCard {
                 SettingRow(
+                    title = "显示歌词翻译",
+                    leading = { Icon(Icons.Rounded.MusicNote, contentDescription = null) },
+                    trailing = { Switch(checked = settings.showTranslationLyrics,
+                        onCheckedChange = { enabled -> onUpdate { it.copy(showTranslationLyrics = enabled) } }) },
+                    position = GroupPosition.FIRST,
+                )
+                SettingRow(
+                    title = "显示歌词音译",
+                    leading = { Icon(Icons.Rounded.MusicNote, contentDescription = null) },
+                    trailing = { Switch(checked = settings.showRomanizedLyrics,
+                        onCheckedChange = { enabled -> onUpdate { it.copy(showRomanizedLyrics = enabled) } }) },
+                    position = GroupPosition.LAST,
+                )
+            }
+        }
+        item {
+            SettingsCard {
+                SettingRow(
+                    position = GroupPosition.FIRST,
                     title = "通知栏歌词",
                     subtitle = "标题显示当前歌词，副行显示艺术家 · 歌曲标题",
                     leading = { Icon(Icons.Rounded.MusicNote, contentDescription = null) },
@@ -513,6 +470,7 @@ fun SettingsScreen(
                     },
                 )
                 SettingRow(
+                    position = GroupPosition.MIDDLE,
                     title = "蓝牙歌词",
                     subtitle = "通过媒体信息发送当前歌词；车机显示效果因设备而异",
                     leading = { Icon(Icons.Rounded.Bluetooth, contentDescription = null) },
@@ -524,6 +482,7 @@ fun SettingsScreen(
                     },
                 )
                 SettingRow(
+                    position = GroupPosition.LAST,
                     title = "桌面歌词",
                     subtitle = if (settings.floatingLyricsEnabled) "轻触歌词打开控制栏；右侧 × 或播放通知可关闭" else "显示在其他应用上层，需要授予悬浮窗权限",
                     leading = { Icon(Icons.Rounded.MusicNote, contentDescription = null) },
@@ -620,6 +579,8 @@ fun SettingsScreen(
                 }
             }
         }
+        }
+        if (settingsPage.isEmpty()) {
         item { SectionHeader("关于") }
         item {
             SettingsCard {
@@ -632,6 +593,8 @@ fun SettingsScreen(
                 )
             }
         }
+    }
+
     }
 
     if (showQualitySheet) {
@@ -663,96 +626,410 @@ fun SettingsScreen(
 
 }
 
+/**
+ * 显示模式 + 圆角程度：一段说明 + 两排 m3e 胶囊按钮。
+ *
+ * 之前把 3+3 个 36dp 图标塞进 `SettingRow` 的 trailing 里，行高被撑到 100dp 以上，
+ * 而圆角全圆档下整行又被超大半径裁掉（"分组第一行整行消失"的现场）。现在改为
+ * 标题行 + 行内两条等宽胶囊：每个选项都是 ≥36dp 的整块可点区域，比 36dp 圆形图标
+ * 更好按，也不会把行高推到 100dp。
+ */
 @Composable
-private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
-    // image-8: each SettingRow carries its own rounded container + gap; the shared
-    // card shell and hairline dividers are gone.
-    Column(content = content)
+private fun AppearanceModeShapeRow(
+    themeMode: ThemeMode,
+    shapeScale: ShapeScale,
+    onThemeMode: (ThemeMode) -> Unit,
+    onShapeScale: (ShapeScale) -> Unit,
+) {
+    val themeLabel = when (themeMode) {
+        ThemeMode.SYSTEM -> "系统"
+        ThemeMode.LIGHT -> "浅色"
+        ThemeMode.DARK -> "深色"
+    }
+    SettingRow(
+        position = GroupPosition.of(0, 4),
+        title = "显示模式与圆角",
+        subtitle = "$themeLabel · ${shapeScale.label}",
+        leading = {
+            Icon(
+                when (themeMode) {
+                    ThemeMode.SYSTEM -> Icons.Rounded.Android
+                    ThemeMode.LIGHT -> Icons.Rounded.LightMode
+                    ThemeMode.DARK -> Icons.Rounded.DarkMode
+                },
+                contentDescription = null,
+            )
+        },
+        content = {
+            Column(
+                Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                PillChoiceRow(
+                    options = ThemeMode.entries,
+                    selected = themeMode,
+                    label = { mode ->
+                        when (mode) {
+                            ThemeMode.SYSTEM -> "系统"
+                            ThemeMode.LIGHT -> "浅色"
+                            ThemeMode.DARK -> "深色"
+                        }
+                    },
+                    onSelect = onThemeMode,
+                )
+                PillChoiceRow(
+                    options = ShapeScale.entries,
+                    selected = shapeScale,
+                    label = { it.label },
+                    onSelect = onShapeScale,
+                )
+            }
+        },
+    )
 }
 
+/** m3e 的单选胶囊：选中项铺 primaryContainer，未选中透明，等分整行。 */
+@Composable
+private fun <T> PillChoiceRow(
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    onSelect: (T) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        options.forEach { option ->
+            val isSelected = option == selected
+            val container by animateColorAsState(
+                // 未选中用比行面（High）更浅一档的 Highest，胶囊才看得出来；
+                // 不再是"和行同色的隐形按钮"。
+                targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surfaceContainerHighest,
+                animationSpec = tween(SonaUi.motionShortMillis),
+                label = "pillChoiceContainer",
+            )
+            Box(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 36.dp)
+                    .clip(SonaUi.pillShape)
+                    .background(container)
+                    .clickable { onSelect(option) }
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label(option),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+/** 设置分组只保留行自身的形状与背景，避免双层圆角底板。 */
+@Composable
+private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        CompositionLocalProvider(LocalGroupRowInset provides 0.dp) { content() }
+    }
+}
+
+/**
+ * 色彩方案选择（对照 m3e-canvas 的调色板页）：
+ *  - 左侧 34dp 双色圆（种子色 / 派生 primary 对角切分）+ 名称，整行可点；
+ *  - 右侧是**紧密叠压的 5 档色阶带**（同色相 80→20 tone，18dp 圆、-6dp 间距，共 66dp），
+ *    既比原来 5 个独立圆点窄，也能一眼读出"深浅跨度"；低亮种子不再出现乱跳的色点；
+ *  - 行高 56dp、相邻行只留 2dp，选中行用 secondaryContainer 铺满整行并显示勾选；
+ *  - 列表可滚动，小屏 / 大字号不会把"确定"挤出屏幕。
+ */
 @Composable
 private fun SeedThemeSheet(
     selected: SeedTheme,
+    customSeedArgb: Int?,
     onSelect: (SeedTheme) -> Unit,
+    onCustomSeed: (Int?) -> Unit,
     onCancel: () -> Unit,
-    onConfirm: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp)) {
-        Text("色彩方案", style = MaterialTheme.typography.headlineSmall)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp)) {
+        Text("色彩方案", style = MaterialTheme.typography.titleLarge)
         Text(
-            selected.zh,
+            "手动配色以种子色生成整套色调",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
+            modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
         )
-        // Picker rows in the reference style: a diagonally split two-tone disc (seed ∩
-        // its derived primary), the Chinese scheme name, and six role dots
-        // (primary/secondary/tertiary + their containers) instead of a radio.
-        SeedTheme.entries.forEach { seed ->
-            val isSelected = selected == seed
-            val scheme = remember(seed) { m3ColorScheme(Color(seed.argb), dark = false) }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    // image-14: gapped rounded row containers; selected = full-row tint.
-                    .padding(vertical = 4.dp)
-                    .clip(RoundedCornerShape(SonaUi.listItemRadius))
-                    .background(
-                        if (isSelected) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                    )
-                    .clickable { onSelect(seed) }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(40.dp).clip(CircleShape)) {
-                    Canvas(Modifier.fillMaxSize()) {
-                        drawRect(Color(seed.argb))
-                        val light = Path().apply {
-                            moveTo(size.width, 0f)
-                            lineTo(size.width, size.height)
-                            lineTo(0f, size.height)
-                            close()
-                        }
-                        drawPath(light, scheme.primary)
-                    }
-                }
-                Text(
-                    seed.zh,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f).padding(start = 16.dp),
+        var showCustom by remember { mutableStateOf(customSeedArgb != null) }
+        var hexInput by remember {
+            mutableStateOf(customSeedArgb?.let { hexOf(it) } ?: "")
+        }
+        val parsedCustom = remember(hexInput) { parseHexColor(hexInput) }
+        // 自定义颜色一旦确认，列表里的预设全部取消选中（二者互斥）。
+        val effectiveSelected = if (customSeedArgb != null) null else selected
+        Column(
+            Modifier.fillMaxWidth(),
+        ) {
+            SeedTheme.entries.forEachIndexed { index, seed ->
+                SeedOptionRow(
+                    seed = seed,
+                    selected = effectiveSelected == seed,
+                    position = GroupPosition.of(index, SeedTheme.entries.size + 1),
+                    onClick = {
+                        onCustomSeed(null)
+                        onSelect(seed)
+                    },
                 )
-                // image-14: overlapping tonal dots — solid primary first, tints after,
-                // each ringed in surface so the stack reads as separate chips.
-                Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
-                    listOf(
-                        scheme.primary, scheme.primaryContainer,
-                        scheme.secondary, scheme.secondaryContainer,
-                        scheme.tertiary, scheme.tertiaryContainer,
-                    ).forEach { dot ->
-                        Box(
-                            Modifier
-                                .size(14.dp)
-                                .clip(CircleShape)
-                                .background(dot)
-                                .border(1.dp, MaterialTheme.colorScheme.surface, CircleShape),
-                        )
-                    }
+            }
+            // m3e-canvas 的"自定义"档：基准色 + HEX 输入，8 个常用色点做快捷起手。
+            CustomSeedRow(
+                selected = customSeedArgb != null,
+                expanded = showCustom,
+                discArgb = customSeedArgb ?: parsedCustom?.toInt(),
+                hexInput = hexInput,
+                valid = parsedCustom != null,
+                onHexChange = {
+                    hexInput = it
+                    parseHexColor(it)?.let { argb -> onCustomSeed(argb.toInt()) }
+                },
+                onToggle = {
+                    showCustom = !showCustom
+                },
+                onColorPick = { argb ->
+                    hexInput = hexOf(argb)
+                    onCustomSeed(argb)
+                },
+                position = GroupPosition.of(SeedTheme.entries.size, SeedTheme.entries.size + 1),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
+            TextButton(onClick = { hexInput = ""; showCustom = false; onCancel() }) { Text("重置") }
+        }
+    }
+}
+
+@Composable
+private fun SeedOptionRow(
+    seed: SeedTheme,
+    selected: Boolean,
+    position: GroupPosition,
+    onClick: () -> Unit,
+) {
+    val scheme = remember(seed) { m3ColorScheme(Color(seed.argb), dark = false) }
+    val container by androidx.compose.animation.animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.secondaryContainer
+        else Color.Transparent,
+        animationSpec = androidx.compose.animation.core.tween(SonaUi.motionStandardMillis),
+        label = "seedRowContainer",
+    )
+    val content = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+    else MaterialTheme.colorScheme.onSurface
+    GroupedItem(
+        position = position,
+        onClick = onClick,
+        selected = selected,
+        background = container,
+    ) {
+        SeedDisc(seed.argb, scheme.primary, Modifier.size(34.dp))
+        Text(
+            seed.zh,
+            style = MaterialTheme.typography.bodyLarge,
+            color = content,
+            modifier = Modifier.weight(1f),
+        )
+        SeedSwatches(seedArgb = seed.argb)
+        if (selected) {
+            Icon(
+                Icons.Rounded.Check,
+                contentDescription = null,
+                tint = content,
+                modifier = Modifier.size(18.dp),
+            )
+        } else {
+            Spacer(Modifier.size(18.dp))
+        }
+    }
+}
+
+/**
+ * "自定义"档（对照 m3e-canvas 的自定义页）：基准色 + HEX 输入 + 8 个快捷色点。
+ *
+ * 只在**用户真的把颜色定下来**时写回设置 —— 输入框每敲一个合法 HEX 就实时预览，
+ * 但预览的是同一个 `customSeedArgb` 字段，所以不存在"草稿"被顺带持久化的问题；
+ * 关掉自定义（收起）会把该字段清空，退回预设色板。
+ */
+@Composable
+private fun CustomSeedRow(
+    selected: Boolean,
+    expanded: Boolean,
+    discArgb: Int?,
+    hexInput: String,
+    valid: Boolean,
+    onHexChange: (String) -> Unit,
+    onToggle: () -> Unit,
+    onColorPick: (Int) -> Unit,
+    position: GroupPosition,
+) {
+    val container by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+        animationSpec = tween(SonaUi.motionStandardMillis),
+        label = "customSeedContainer",
+    )
+    val content = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+    else MaterialTheme.colorScheme.onSurface
+    GroupedItem(
+        position = position,
+        onClick = onToggle,
+        selected = selected,
+        background = container,
+    ) {
+        if (discArgb != null) {
+            SeedDisc(discArgb.toLong() and 0xFFFFFFFFL, Color(discArgb), Modifier.size(34.dp))
+        } else {
+            Box(
+                Modifier.size(34.dp).clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.Colorize, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
+        }
+        Text("自定义", style = MaterialTheme.typography.bodyLarge, color = content, modifier = Modifier.weight(1f))
+        if (selected) {
+            Icon(Icons.Rounded.Check, contentDescription = null, tint = content, modifier = Modifier.size(18.dp))
+        } else {
+            Spacer(Modifier.size(18.dp))
+        }
+    }
+    AnimatedVisibility(
+        visible = expanded,
+        enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(tween(120)),
+        exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(tween(90)),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 10.dp)) {
+            OutlinedTextField(
+                value = hexInput,
+                onValueChange = onHexChange,
+                singleLine = true,
+                isError = hexInput.isNotBlank() && !valid,
+                label = { Text("基准色 HEX") },
+                placeholder = { Text("#6750A4") },
+                shape = SonaUi.controlShape,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (hexInput.isNotBlank() && !valid) {
+                Text(
+                    "需要 #RRGGBB 或 #AARRGGBB",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 4.dp, start = 4.dp),
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                CUSTOM_SEED_PRESETS.forEach { argb ->
+                    val picked = discArgb == argb
+                    Box(
+                        Modifier.size(32.dp).clip(CircleShape).background(Color(argb))
+                            .border(
+                                width = if (picked) 3.dp else 1.dp,
+                                color = if (picked) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.outlineVariant,
+                                shape = CircleShape,
+                            )
+                            .clickable { onColorPick(argb) },
+                    )
                 }
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-        ) {
-            TextButton(onClick = onCancel) { Text("取消") }
-            Button(onClick = onConfirm) { Text("确定") }
+    }
+}
+
+/** 8 个常用基准色，覆盖冷暖两极与低饱和，起手后再用 HEX 微调。 */
+private val CUSTOM_SEED_PRESETS = listOf(
+    0xFF6750A4.toInt(), 0xFF0061A4.toInt(), 0xFF00696E.toInt(), 0xFF3F6833.toInt(),
+    0xFF8F5600.toInt(), 0xFFA32E1F.toInt(), 0xFF8E4585.toInt(), 0xFF777777.toInt(),
+)
+
+/** 颜色 → `#RRGGBB`（忽略 alpha，输入框只收 6/8 位）。 */
+private fun hexOf(argb: Int): String = "#%06X".format(argb and 0xFFFFFF)
+
+/** `#RRGGBB` / `#AARRGGBB`（也接受不带 #）→ ARGB；非法输入返回 null。 */
+private fun parseHexColor(input: String): Long? {
+    val text = input.trim().trimStart('#')
+    if (text.length != 6 && text.length != 8) return null
+    if (!text.all { it.isDigit() || it in 'a'..'f' || it in 'A'..'F' }) return null
+    val value = text.toLongOrNull(16) ?: return null
+    return if (text.length == 6) value or 0xFF000000L else value
+}
+
+/** 对角切分的双色圆：左上半是种子色，右下半是派生 primary。 */
+@Composable
+private fun SeedDisc(seedArgb: Long, primary: Color, modifier: Modifier = Modifier) {
+    Box(modifier.clip(CircleShape)) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawRect(Color(seedArgb))
+            val light = Path().apply {
+                moveTo(size.width, 0f)
+                lineTo(size.width, size.height)
+                lineTo(0f, size.height)
+                close()
+            }
+            drawPath(light, primary)
         }
     }
+}
+
+/**
+ * 紧密叠压的色阶带：5 个 18dp 圆点相互重叠 6dp，像一条由深到浅的光谱。
+ *
+ * 之前是 5 个互不相干的圆点（primary / primaryContainer / secondary / …），
+ * 既占宽又读不出"这是一套色阶"；现在按**同一色相、不同明度**取 5 档（primary 的
+ * 80/65/50/35/20 tone），三个种子（珊瑚、琥珀、单色）也不会再出现色点互相跳变。 */
+@Composable
+private fun SeedSwatches(seedArgb: Long) {
+    val ramp = remember(seedArgb) { seedToneRamp(seedArgb) }
+    // 负间距叠压：总宽 = 5×18 - 4×6 = 66dp，比 5 个独立圆点（+4dp 间距共 94dp）窄得多，
+    // 也不会在右侧留下量错宽度的空白。
+    Row(
+        horizontalArrangement = Arrangement.spacedBy((-6).dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ramp.forEach { color ->
+            Box(
+                Modifier
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(color),
+            )
+        }
+    }
+}
+
+/**
+ * 同一色相的 5 档明度（tone 80/65/50/35/20）。
+ *
+ * 用原始种子的 hue/chroma 直接取调色板，而不是走 `m3ColorScheme` —— 后者会把 chroma
+ * 夹到 36–60、tertiary 再 +60° 色相，低亮度种子（珊瑚 #A32E1F、琥珀 #8F5600）算出来的
+ * 色点因此互不相关、明暗乱跳，看起来"很凌乱"。
+ */
+private fun seedToneRamp(seedArgb: Long): List<Color> {
+    // Hct / TonalPalette 是从 material-color-utilities 移植过来的 Java 类，
+    // 且不在本文件所在包里，必须显式 import（之前写成全限定名的 Java 静态方法，
+    // Kotlin 解析不到 `color` 这个包段，CI 直接报 Unresolved reference 'color'）。
+    val hct = Hct.fromInt(seedArgb.toInt())
+    val chroma = hct.chroma.coerceAtLeast(4.0)
+    val palette = TonalPalette.fromHueAndChroma(hct.hue, chroma)
+    return listOf(80, 65, 50, 35, 20).map { Color(palette.tone(it)) }
 }
 
 @Composable
@@ -762,30 +1039,20 @@ private fun SettingsQualitySheet(
     onSelect: (AudioQuality) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
-        Text("在线播放音质", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 4.dp))
-        currentAudioQuality?.let {
-            Text(
-                "当前 $it",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 4.dp),
+        Text("在线播放音质", style = MaterialTheme.typography.titleLarge)
+        Text(
+            currentAudioQuality?.let { "当前 $it" } ?: "选择在线播放的偏好音质",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+        )
+        AudioQuality.entries.forEachIndexed { index, quality ->
+            ChoiceRow(
+                title = quality.label,
+                selected = selected == quality,
+                position = GroupPosition.of(index, AudioQuality.entries.size),
+                onClick = { onSelect(quality) },
             )
-        }
-        AudioQuality.entries.forEach { quality ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clickable { onSelect(quality) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(selected = selected == quality, onClick = { onSelect(quality) })
-                Text(
-                    quality.label,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
-            }
         }
     }
 }
@@ -796,37 +1063,28 @@ private fun SettingsEffectSheet(
     availableAudioEffects: Set<String>,
     onSelect: (AudioEffectMode) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
-        Text("音效", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 4.dp))
-        AudioEffectMode.entries.forEach { effect ->
+    Column(
+        Modifier.fillMaxWidth().heightIn(max = 560.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+    ) {
+        Text("音效", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "部分音效需要歌曲本身支持",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+        )
+        AudioEffectMode.entries.forEachIndexed { index, effect ->
             val available = effect == AudioEffectMode.ORIGINAL || effect.apiValue in availableAudioEffects
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clickable(enabled = available) { onSelect(effect) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(
-                    selected = selected == effect,
-                    onClick = { if (available) onSelect(effect) },
-                    enabled = available,
-                )
-                Column(Modifier.padding(start = 8.dp)) {
-                    Text(
-                        effect.label,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (available) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (!available) {
-                        Text(
-                            "当前歌曲不可用",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
+            ChoiceRow(
+                title = effect.label,
+                subtitle = if (available) null else "当前歌曲不可用",
+                selected = selected == effect,
+                enabled = available,
+                position = GroupPosition.of(index, AudioEffectMode.entries.size),
+                onClick = { if (available) onSelect(effect) },
+            )
         }
     }
 }

@@ -7,7 +7,6 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -37,7 +36,10 @@ internal fun Modifier.softEdges(top: Dp = 20.dp, bottom: Dp = 28.dp, blur: Boole
     val source = rememberGraphicsLayer()
     val upper = rememberGraphicsLayer()
     val lower = rememberGraphicsLayer()
-    return clipToBounds().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithCache {
+    // 关键：这里**不能** `clipToBounds()`。羽化蒙版（DstIn 渐变）画在内容之上，越界的内容
+    // 本应由渐变淡出；一旦硬裁到视口，交错波里被钉在原位的行、以及逐字高亮抬升的笔锋就会
+    // 在视口边缘被切出直边。离屏合成仍保留（蒙版需要独立图层），但不再裁剪内容。
+    return Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithCache {
         val topPx = min(top.toPx().coerceAtLeast(0f), size.height / 4f)
         val bottomPx = min(bottom.toPx().coerceAtLeast(0f), size.height / 4f)
         val radius = 2.5.dp.toPx()

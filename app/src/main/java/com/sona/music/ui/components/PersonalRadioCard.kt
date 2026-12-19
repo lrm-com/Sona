@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.rounded.MusicNote
@@ -62,6 +61,8 @@ import coil.request.ImageRequest
 import com.sona.music.data.RadioMode
 import com.sona.music.data.RadioState
 import com.sona.music.data.RadioTrack
+import com.sona.music.model.Song
+import com.sona.music.ui.theme.SonaUi
 
 internal val RadioCoverLoaded = SemanticsPropertyKey<Boolean>("RadioCoverLoaded")
 
@@ -74,6 +75,7 @@ internal fun PersonalRadioCard(
     state: RadioState, playing: Boolean,
     onMode: (RadioMode) -> Unit, onPlay: () -> Unit, onDislike: () -> Unit,
     onSelect: (RadioTrack) -> Unit, onRetry: () -> Unit, onLogin: () -> Unit,
+    onMore: (Song) -> Unit = {},
 ) {
     val palette = rememberRadioPalette(state.display?.song?.artworkUrl)
     val motion = rememberPlayerMotionEnabled()
@@ -84,7 +86,7 @@ internal fun PersonalRadioCard(
             val spec = radioLayout(width)
             val stage: @Composable () -> Unit = {
                 key(state.accountId) {
-                    RadioStage(state, playing, spec, palette, motion, onMode, onPlay, onDislike, onSelect, onLogin,
+                    RadioStage(state, playing, spec, palette, motion, onMode, onPlay, onDislike, onSelect, onLogin, onMore,
                         Modifier.width(width))
                 }
             }
@@ -105,10 +107,10 @@ internal fun PersonalRadioCard(
 private fun RadioStage(
     state: RadioState, playing: Boolean, spec: RadioLayout, colors: RadioPalette, motion: Boolean,
     onMode: (RadioMode) -> Unit, onPlay: () -> Unit, onDislike: () -> Unit,
-    onSelect: (RadioTrack) -> Unit, onLogin: () -> Unit, modifier: Modifier,
+    onSelect: (RadioTrack) -> Unit, onLogin: () -> Unit, onMore: (Song) -> Unit, modifier: Modifier,
 ) {
     Layout(modifier = modifier.testTag("radio-stage"), content = {
-        RadioRecordTrain(state, spec, motion, onSelect)
+        RadioRecordTrain(state, spec, motion, onSelect, onMore)
         RadioInfoPanel(state, playing, spec, colors, motion, onMode, onPlay, onDislike, onLogin)
     }) { measurables, constraints ->
         val panelWidth = spec.panelWidth.roundToPx().coerceAtMost(constraints.maxWidth)
@@ -125,7 +127,7 @@ private fun RadioStage(
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun RadioRecordTrain(state: RadioState, spec: RadioLayout, motion: Boolean, onSelect: (RadioTrack) -> Unit) {
+private fun RadioRecordTrain(state: RadioState, spec: RadioLayout, motion: Boolean, onSelect: (RadioTrack) -> Unit, onMore: (Song) -> Unit) {
     val scroll = rememberLazyListState()
     val density = LocalDensity.current
     val records = listOf(state.display) + state.visibleCandidates
@@ -161,7 +163,6 @@ private fun RadioRecordTrain(state: RadioState, spec: RadioLayout, motion: Boole
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spec.gap), contentPadding = PaddingValues(end = spec.discSize * 3)) {
             itemsIndexed(records, key = { index, track -> track?.key ?: "empty-record-$index" }) { index, track ->
-                var showProperties by remember(track?.key) { mutableStateOf(false) }
                 val placement = if (motion) Modifier.animateItem(fadeInSpec = tween(180), fadeOutSpec = tween(160)) else Modifier
                 val current = index == 0
                 val extraGap = if (current) spec.leadingGap - spec.gap else 0.dp
@@ -173,17 +174,14 @@ private fun RadioRecordTrain(state: RadioState, spec: RadioLayout, motion: Boole
                             "${track.song.title}\n${track.song.artist}",
                             enabled = current || !state.busy,
                             onClick = { onSelect(track) },
-                            onLongClick = { showProperties = true },
-                            longClickLabel = "歌曲属性",
+                            onLongClick = { onMore(track.song) },
+                            longClickLabel = "更多操作",
                         )
                         .semantics {
                             contentDescription = if (current) "当前歌曲：${track.song.title}" else "播放待播歌曲：${track.song.title}"
                         } else Modifier
                     // One call site preserves the loaded painter when a candidate becomes current.
                     RadioDisc(track, Modifier.size(spec.discSize).then(identity).then(action))
-                    if (showProperties && track != null) {
-                        SongPropertiesDialog(track.song, onDismiss = { showProperties = false })
-                    }
                 }
             }
         }
@@ -199,7 +197,9 @@ private fun RadioInfoPanel(
     state: RadioState, playing: Boolean, spec: RadioLayout, colors: RadioPalette, motion: Boolean,
     onMode: (RadioMode) -> Unit, onPlay: () -> Unit, onDislike: () -> Unit, onLogin: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(if (spec.wide) 28.dp else 24.dp)
+    // 面板圆角跟随『圆角程度』dial（宽版取 extraLarge 28dp，窄版取 large 24dp）。
+    // 自夹紧：全圆档 28×1.6=44.8dp 会超过卡片半高，直接 RoundedCornerShape 会被裁成空轮廓。
+    val shape = SonaUi.shapeOf(SonaUi.radius(if (spec.wide) 28.dp else 24.dp))
     val density = LocalDensity.current
     val largeText = density.fontScale > 1.3f
     val captionHeight = with(density) { (if (spec.wide) 22.sp else 20.sp).toDp() } * if (largeText) 2 else 1
@@ -211,13 +211,13 @@ private fun RadioInfoPanel(
         .border(1.dp, colors.border, shape).testTag("radio-info-panel").padding(spec.panelPadding),
         verticalArrangement = Arrangement.SpaceBetween) {
         Row(Modifier.widthIn(max = if (spec.wide) maxOf(156.dp, spec.panelWidth * .72f) else spec.panelWidth)
-            .fillMaxWidth().clip(RoundedCornerShape(50)).background(colors.tabRail).testTag("radio-mode-tabs")) {
+            .fillMaxWidth().clip(SonaUi.pillShape).background(colors.tabRail).testTag("radio-mode-tabs")) {
             RadioMode.entries.forEach { mode ->
                 Box(Modifier.weight(1f).heightIn(min = 48.dp)
                     .selectable(selected = state.mode == mode, enabled = loggedIn && !state.busy,
                         role = Role.Tab, onClick = { onMode(mode) })
                     .padding(4.dp)
-                    .clip(RoundedCornerShape(50))
+                    .clip(SonaUi.pillShape)
                     .background(if (state.mode == mode) colors.selectedTab else Color.Transparent)
                     .padding(horizontal = 2.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
                     Text(mode.label, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold,
