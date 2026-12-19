@@ -557,7 +557,7 @@ fun SettingRow(
             modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             headlineContent = { Text(title) },
-            supportingContent = subtitle?.let { text -> { Text(text) } },
+            supportingContent = if (subtitle != null) { { Text(subtitle) } } else null,
             leadingContent = {
                 Box(
                     modifier = Modifier.size(40.dp).clip(CircleShape)

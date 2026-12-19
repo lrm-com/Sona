@@ -73,7 +73,7 @@ internal fun GroupedItem(
     background: androidx.compose.ui.graphics.Color? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val tint = background ?: MaterialTheme.colorScheme.surfaceContainerHigh
+    val tint = background ?: MaterialTheme.colorScheme.surfaceContainer
     Column(
         modifier
             .fillMaxWidth()
