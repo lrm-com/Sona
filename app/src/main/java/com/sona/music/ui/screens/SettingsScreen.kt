@@ -156,10 +156,11 @@ fun SettingsScreen(
         if (settingsPage.isEmpty()) {
             item {
                 SettingsCard {
-                    listOf("外观", "播放与存储", "歌词", "显示").forEachIndexed { index, title ->
+                    listOf("外观" to Icons.Rounded.Palette, "播放与存储" to Icons.Rounded.Storage,
+                        "歌词" to Icons.Rounded.MusicNote, "显示" to Icons.Rounded.Fullscreen).forEachIndexed { index, (title, categoryIcon) ->
                         SettingRow(
                             title = title,
-                            leading = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
+                            leading = { Icon(categoryIcon, contentDescription = null) },
                             position = GroupPosition.of(index, 4),
                             trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
                             onClick = { settingsPage = title },
@@ -297,9 +298,17 @@ fun SettingsScreen(
                                         Icon(Icons.Rounded.ChevronRight, contentDescription = null)
                                     }
                                 },
-                                onClick = { showSeedSheet = true },
+                                onClick = { showSeedSheet = !showSeedSheet },
                             )
-
+                        }
+                        AnimatedVisibility(visible = showSeedSheet) {
+                            SeedThemeSheet(
+                                selected = settings.seedTheme,
+                                customSeedArgb = settings.customSeedArgb,
+                                onSelect = { seed -> onUpdate { it.copy(seedTheme = seed, customSeedArgb = null) } },
+                                onCustomSeed = { color -> onUpdate { it.copy(customSeedArgb = color) } },
+                                onCancel = { onUpdate { it.copy(seedTheme = SeedTheme.PURPLE, customSeedArgb = null) } },
+                            )
                         }
                     }
                 }
@@ -356,7 +365,7 @@ fun SettingsScreen(
             item { SectionHeader("显示") }
             item { SettingsCard {
                 SettingRow(
-                    position = GroupPosition.MIDDLE,
+                    position = GroupPosition.FIRST,
                     title = "播放页保持亮屏",
                     subtitle = "仅完整播放页在前台时生效，暂停时也保持亮屏",
                     leading = { Icon(Icons.Rounded.WbSunny, contentDescription = null) },
@@ -380,7 +389,7 @@ fun SettingsScreen(
                     },
                 )
                 SettingRow(
-                    position = GroupPosition.MIDDLE,
+                    position = GroupPosition.LAST,
                     title = "沉浸式播放器",
                     subtitle = "封面与歌词优先，仅保留核心播放控制",
                     leading = { Icon(Icons.Rounded.Fullscreen, contentDescription = null) },
@@ -395,6 +404,25 @@ fun SettingsScreen(
         }
         if (settingsPage == "歌词") {
         item { SectionHeader("歌词") }
+        item { LyricQuickSettings(settings = settings, onUpdate = onUpdate, scrollable = false) }
+        item {
+            SettingsCard {
+                SettingRow(
+                    title = "显示歌词翻译",
+                    leading = { Icon(Icons.Rounded.MusicNote, contentDescription = null) },
+                    trailing = { Switch(checked = settings.showTranslationLyrics,
+                        onCheckedChange = { enabled -> onUpdate { it.copy(showTranslationLyrics = enabled) } }) },
+                    position = GroupPosition.FIRST,
+                )
+                SettingRow(
+                    title = "显示歌词音译",
+                    leading = { Icon(Icons.Rounded.MusicNote, contentDescription = null) },
+                    trailing = { Switch(checked = settings.showRomanizedLyrics,
+                        onCheckedChange = { enabled -> onUpdate { it.copy(showRomanizedLyrics = enabled) } }) },
+                    position = GroupPosition.LAST,
+                )
+            }
+        }
         item {
             SettingsCard {
                 SettingRow(
@@ -537,18 +565,6 @@ fun SettingsScreen(
 
     }
 
-    if (showSeedSheet) {
-        ModalBottomSheet(onDismissRequest = { showSeedSheet = false }) {
-            SeedThemeSheet(
-                selected = settings.seedTheme,
-                customSeedArgb = settings.customSeedArgb,
-                onSelect = { seed -> onUpdate { it.copy(seedTheme = seed, customSeedArgb = null) } },
-                onCustomSeed = { color -> onUpdate { it.copy(customSeedArgb = color) } },
-                onCancel = { onUpdate { it.copy(seedTheme = SeedTheme.PURPLE, customSeedArgb = null) } },
-                onConfirm = { showSeedSheet = false },
-            )
-        }
-    }
     if (showQualitySheet) {
         ModalBottomSheet(onDismissRequest = { showQualitySheet = false }) {
             SettingsQualitySheet(
@@ -707,7 +723,6 @@ private fun SeedThemeSheet(
     onSelect: (SeedTheme) -> Unit,
     onCustomSeed: (Int?) -> Unit,
     onCancel: () -> Unit,
-    onConfirm: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp)) {
         Text("色彩方案", style = MaterialTheme.typography.titleLarge)
@@ -725,10 +740,7 @@ private fun SeedThemeSheet(
         // 自定义颜色一旦确认，列表里的预设全部取消选中（二者互斥）。
         val effectiveSelected = if (customSeedArgb != null) null else selected
         Column(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(max = 360.dp)
-                .verticalScroll(rememberScrollState()),
+            Modifier.fillMaxWidth(),
         ) {
             SeedTheme.entries.forEachIndexed { index, seed ->
                 SeedOptionRow(
@@ -754,10 +766,6 @@ private fun SeedThemeSheet(
                 },
                 onToggle = {
                     showCustom = !showCustom
-                    if (!showCustom) {
-                        hexInput = ""
-                        onCustomSeed(null)
-                    }
                 },
                 onColorPick = { argb ->
                     hexInput = hexOf(argb)
@@ -771,7 +779,6 @@ private fun SeedThemeSheet(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
             TextButton(onClick = onCancel) { Text("重置") }
-            Button(onClick = onConfirm) { Text("完成") }
         }
     }
 }

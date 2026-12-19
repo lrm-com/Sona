@@ -227,12 +227,13 @@ private fun formatSleepDuration(milliseconds: Long): String {
 internal fun LyricQuickSettings(
     settings: SonaSettings,
     onUpdate: ((SonaSettings) -> SonaSettings) -> Unit,
+    scrollable: Boolean = true,
 ) {
     var showHighlightSheet by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
+            .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
             .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
     ) {
         Text("歌词设置", style = MaterialTheme.typography.titleLarge)

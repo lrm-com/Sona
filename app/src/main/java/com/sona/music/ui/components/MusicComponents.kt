@@ -39,6 +39,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.Pause
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sona.music.playback.SonaPlaybackService
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -297,7 +301,11 @@ fun SongRow(
     auxio: Boolean = false,
     // 在分组列表里的位置：决定本行四角取外圈大圆角还是内圈小圆角。
     rowPosition: GroupPosition = GroupPosition.SINGLE,
+    numberInsteadOfArtwork: Boolean = false,
 ) {
+    val timelineId by SonaPlaybackService.timelineSongId.collectAsStateWithLifecycle()
+    val playing by SonaPlaybackService.isPlaying.collectAsStateWithLifecycle()
+    val isCurrent = timelineId != null && timelineId == song.id
     val selection = LocalSongSelection.current?.state
     val selecting = selection?.active == true
     val isSelected = selecting && selection?.contains(song) == true
@@ -313,10 +321,7 @@ fun SongRow(
             .fillMaxWidth()
             // m3e 分段列表：相邻行内侧小圆角贴合、组首组末外侧大圆角。
             // 行间只留 1dp 发丝缝（m3e 的分段列表是一条连续的面），靠形状而非大缝隙分组。
-            .padding(horizontal = 16.dp, vertical = SonaUi.groupedRowGap / 2)
-            // 圆角按真实行高夹紧（歌曲行 64–68dp），全圆档也不会被裁成胶囊。
-            .clip(SonaUi.groupedShape(rowPosition))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(horizontal = 16.dp)
             .background(if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent)
             .nameActions(
                 listOfNotNull(song.title, song.artist, song.album.takeIf { subtitleAlbum })
@@ -324,28 +329,34 @@ fun SongRow(
                 onClick = { if (selecting) selection?.toggle(song) else onClick() },
                 onLongClick = selection?.let { state -> { if (state.active) state.toggle(song) else state.start(song) } } ?: onMore,
                 longClickLabel = if (selection != null) "选择歌曲" else "更多操作",
-                grouped = true,
+                grouped = false,
             )
             .semantics {
+                if (isCurrent) stateDescription = if (playing) "正在播放" else "已暂停"
                 if (selectionAction != null) {
                     customActions = listOf(selectionAction)
                     selected = isSelected
-                    stateDescription = if (isSelected) "已选择" else "未选择"
+                    stateDescription = listOfNotNull(if (isSelected) "已选择" else "未选择", if (isCurrent) { if (playing) "正在播放" else "已暂停" } else null).joinToString("，")
                 }
             }
             .padding(horizontal = 12.dp, vertical = if (auxio) 10.dp else 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (showIndex != null && !auxio) {
-            Text(
-                text = showIndex.toString().padStart(2, '0'),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.width(SongRowColumns.IndexWidth).padding(end = 10.dp),
-            )
-        }
-        Box(Modifier.size(if (auxio) 48.dp else SongRowColumns.CoverSize)) {
-            AlbumArtwork(song.accent, Modifier.fillMaxSize(), artworkUrl = song.artworkUrl)
+        Box(Modifier.size(if (auxio) 48.dp else SongRowColumns.CoverSize), contentAlignment = Alignment.Center) {
+            if (numberInsteadOfArtwork) {
+                Text((showIndex ?: 1).toString(), style = MaterialTheme.typography.titleMedium,
+                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                AlbumArtwork(song.accent, Modifier.fillMaxSize(), artworkUrl = song.artworkUrl)
+            }
+            if (isCurrent && !isSelected) {
+                Icon(if (playing) Icons.Rounded.Equalizer else Icons.Rounded.Pause,
+                    contentDescription = if (playing) "正在播放" else "已暂停",
+                    tint = if (numberInsteadOfArtwork) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.align(Alignment.BottomEnd).size(20.dp)
+                        .background(if (numberInsteadOfArtwork) Color.Transparent else MaterialTheme.colorScheme.primary, CircleShape)
+                        .padding(2.dp))
+            }
             if (isSelected) {
                 Box(Modifier.align(Alignment.TopEnd).size(20.dp).clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primary).testTag("song-selection-badge"),
@@ -361,7 +372,7 @@ fun SongRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.titleMedium,
-                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                color = if (isSelected || isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.height(3.dp))
             Text(

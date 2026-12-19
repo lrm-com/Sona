@@ -274,6 +274,7 @@ fun LazyListScope.SongListItems(
     showAlbumSubtitle: Boolean = true,
     // 详情类列表统一 Auxio 平铺行（首页直接调用 SongRow，不受此默认影响）。
     auxio: Boolean = true,
+    numberInsteadOfArtwork: Boolean = false,
 ) {
     items(songs.size, key = { "song-$it" }) { index ->
         // 圆角行容器在 SongRow 内部，这里只叠定位高亮描边。
@@ -285,6 +286,7 @@ fun LazyListScope.SongListItems(
                 showDuration = showDuration,
                 showAlbumSubtitle = showAlbumSubtitle,
                 auxio = auxio,
+                numberInsteadOfArtwork = numberInsteadOfArtwork,
                 // m3e 分段列表：首行上大、末行下大、中间四角小。
                 rowPosition = GroupPosition.of(index, songs.size),
                 onClick = { onClick(index) },
@@ -310,24 +312,10 @@ private fun HighlightSongRow(
         content()
         if (alpha > 0.01f) {
             Canvas(Modifier.matchParentSize()) {
-                // 描边贴着 SongRow 的圆角行容器（外层 12/2dp 留白 + 1dp 内缩）。
-                val insetX = 13.dp.toPx()
-                val insetY = 3.dp.toPx()
-                val radius = (SonaUi.cardRadius.toPx() - 1.dp.toPx()).coerceAtLeast(0f)
-                val topLeft = Offset(insetX, insetY)
-                val boxSize = Size(size.width - insetX * 2, size.height - insetY * 2)
-                drawRoundRect(
-                    color = accent.copy(alpha = 0.16f * alpha),
-                    topLeft = topLeft,
-                    size = boxSize,
-                    cornerRadius = CornerRadius(radius, radius),
-                )
-                drawRoundRect(
-                    color = accent.copy(alpha = 0.95f * alpha),
-                    topLeft = topLeft,
-                    size = boxSize,
-                    cornerRadius = CornerRadius(radius, radius),
-                    style = Stroke(width = 2.dp.toPx()),
+                drawRect(
+                    color = accent.copy(alpha = 0.12f * alpha),
+                    topLeft = Offset(16.dp.toPx(), 0f),
+                    size = Size((size.width - 32.dp.toPx()).coerceAtLeast(0f), size.height),
                 )
             }
         }
