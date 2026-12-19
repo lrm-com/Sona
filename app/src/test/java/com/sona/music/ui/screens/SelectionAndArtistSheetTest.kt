@@ -51,6 +51,15 @@ class SelectionAndArtistSheetTest {
         compose.runOnIdle { assertEquals(3, submitted.size); assertEquals(0, plays) }
     }
 
+    @Test fun albumTrackNumberReplacesArtwork() {
+        compose.setContent { MaterialTheme {
+            SongRow(songs.first(), onClick = {}, showIndex = 3, auxio = true, numberInsteadOfArtwork = true)
+        } }
+        compose.onNodeWithTag("song-track-number", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("song-row-artwork", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("3").assertIsDisplayed()
+    }
+
     @Test fun thirtyArtistsAtLargeFontCanScrollToAndSelectTheLastIdentity() {
         val artists = List(30) { SongArtist(it + 1L, "艺术家 ${it + 1}") }
         var selected = 0L

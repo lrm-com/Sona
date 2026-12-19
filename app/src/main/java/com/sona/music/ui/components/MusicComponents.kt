@@ -345,9 +345,10 @@ fun SongRow(
         Box(Modifier.size(if (auxio) 48.dp else SongRowColumns.CoverSize), contentAlignment = Alignment.Center) {
             if (numberInsteadOfArtwork) {
                 Text((showIndex ?: 1).toString(), style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.testTag("song-track-number"),
                     color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                AlbumArtwork(song.accent, Modifier.fillMaxSize(), artworkUrl = song.artworkUrl)
+                AlbumArtwork(song.accent, Modifier.fillMaxSize().testTag("song-row-artwork"), artworkUrl = song.artworkUrl)
             }
             if (isCurrent && !isSelected) {
                 Icon(if (playing) Icons.Rounded.Equalizer else Icons.Rounded.Pause,
@@ -558,7 +559,7 @@ fun SettingRow(
             scaleY = pressScale
         }
         // 圆角按真实行高夹紧：全圆档（44.8dp）也不会把 72dp 的行裁成胶囊或裁没。
-        .background(MaterialTheme.colorScheme.surfaceContainerHigh, SonaUi.groupedShape(position))
+        .background(MaterialTheme.colorScheme.surfaceContainer, SonaUi.groupedShape(position))
         .then(
             if (onClick != null) {
                 Modifier.clickable(

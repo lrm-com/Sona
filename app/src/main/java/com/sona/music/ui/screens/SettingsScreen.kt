@@ -810,7 +810,7 @@ private fun SeedThemeSheet(
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
-            TextButton(onClick = onCancel) { Text("重置") }
+            TextButton(onClick = { hexInput = ""; showCustom = false; onCancel() }) { Text("重置") }
         }
     }
 }
@@ -933,7 +933,7 @@ private fun CustomSeedRow(
                 )
             }
             Row(
-                Modifier.fillMaxWidth().padding(top = 10.dp),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 CUSTOM_SEED_PRESETS.forEach { argb ->
