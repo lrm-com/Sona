@@ -3,6 +3,11 @@ package com.sona.music.ui.components
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -88,4 +93,24 @@ class GroupedListTest {
         val height = compose.onNodeWithText("标准").fetchSemanticsNode().boundsInRoot.height
         assertNotEquals(0f, height)
     }
+    @Test fun materialSettingRowHandlesLargeTextAndKeepsSwitchInteractive() {
+        var enabled by mutableStateOf(false)
+        compose.setContent {
+            MaterialTheme {
+                val current = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(current.density, 1.8f)) {
+                    Box(Modifier.size(360.dp, 480.dp)) {
+                        SettingRow(title = "较大的设置标题", subtitle = "一段可以换行的设置说明文字",
+                            leading = { Text("图") },
+                            trailing = { Switch(checked = enabled, onCheckedChange = { enabled = it }) })
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("较大的设置标题").assertIsDisplayed()
+        compose.onNodeWithText("一段可以换行的设置说明文字").assertIsDisplayed()
+        compose.onNode(isToggleable()).performClick()
+        compose.runOnIdle { assertEquals(true, enabled) }
+    }
+
 }

@@ -1,13 +1,9 @@
 package com.sona.music.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,11 +26,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -68,7 +62,7 @@ internal fun GroupedItemSurface(
     )
 }
 
-/** 分段列表一行的外层：负责按压缩放 + 语义（可选中的行）。 */
+/** 分段列表一行：主题色面、Material 状态层与可选中语义。 */
 @Composable
 internal fun GroupedItem(
     position: GroupPosition,
@@ -79,23 +73,11 @@ internal fun GroupedItem(
     background: androidx.compose.ui.graphics.Color? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.98f else 1f,
-        animationSpec = spring(dampingRatio = 1.1f, stiffness = 600f),
-        label = "groupedItemPressScale",
-    )
     val tint = background ?: MaterialTheme.colorScheme.surfaceContainerHigh
     Column(
         modifier
             .fillMaxWidth()
             .padding(vertical = SonaUi.groupedItemGap / 2)
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
-            // 圆角由 ClampedRoundedShape 按真实行高夹紧：全圆档不会裁成胶囊、也不会吃掉勾选圆。
             .background(tint, SonaUi.groupedShape(position))
             .then(
                 if (onClick != null) {
@@ -104,12 +86,7 @@ internal fun GroupedItem(
                             selected?.let { this.selected = it }
                             role = Role.Button
                         }
-                        .clickable(
-                            interactionSource = interaction,
-                            indication = androidx.compose.foundation.LocalIndication.current,
-                            enabled = enabled,
-                            onClick = onClick,
-                        )
+                        .clickable(enabled = enabled, onClick = onClick)
                 } else {
                     Modifier
                 },
@@ -148,7 +125,7 @@ internal fun ChoiceRow(
     val container by animateColorAsState(
         targetValue = when {
             selected -> MaterialTheme.colorScheme.secondaryContainer
-            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+            else -> MaterialTheme.colorScheme.surfaceContainer
         },
         animationSpec = tween(SonaUi.motionStandardMillis),
         label = "choiceRowContainer",

@@ -7,11 +7,6 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -24,7 +19,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -56,6 +50,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -528,7 +524,7 @@ fun ExpandableText(
 /**
  * m3e 分段列表里的设置行：同一 `SettingsCard` 里的相邻行只隔 2dp，内侧小圆角贴合、
  * 整组外侧大圆角（[com.sona.music.ui.theme.GroupPosition]）。72dp 最小行高 + 40dp 色调图标底，
- * 按压缩放只作用于行容器本身，行缝不跟着抖。
+ * 使用 Material ListItem、主题色面及系统状态层；内容不被背景形状裁剪。
  *
  * [position] 决定本行的四个角取外侧还是内侧半径；调用方用 `GroupPosition.of(index, count)`。
  */
@@ -542,69 +538,38 @@ fun SettingRow(
     position: GroupPosition = GroupPosition.SINGLE,
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.98f else 1f,
-        animationSpec = spring(dampingRatio = 1.1f, stiffness = 600f),
-        label = "settingPressScale",
-    )
     val rowModifier = Modifier
         .fillMaxWidth()
         // 外侧 16dp 页边距；行与行之间只留 SonaUi.groupedItemGap（2dp），
         // 让整组读作一块圆角板，而不是一串独立卡片。
         .padding(horizontal = LocalGroupRowInset.current, vertical = SonaUi.groupedItemGap / 2)
-        .graphicsLayer {
-            scaleX = pressScale
-            scaleY = pressScale
-        }
-        // 圆角按真实行高夹紧：全圆档（44.8dp）也不会把 72dp 的行裁成胶囊或裁没。
-        .background(MaterialTheme.colorScheme.surfaceContainer, SonaUi.groupedShape(position))
+        // Only the tonal background has a shape. Text and switches are never clipped.
+        .background(MaterialTheme.colorScheme.surfaceContainerLow, SonaUi.groupedShape(position))
         .then(
             if (onClick != null) {
-                Modifier.clickable(
-                    interactionSource = interaction,
-                    indication = LocalIndication.current,
-                    onClick = onClick,
-                )
+                Modifier.clickable(onClick = onClick)
             } else {
                 Modifier
             },
         )
-    val rowContent: @Composable RowScope.() -> Unit = {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            CompositionLocalProvider(
-                LocalContentColor provides MaterialTheme.colorScheme.onPrimaryContainer,
-            ) { leading() }
-        }
-        Column(Modifier.weight(1f).padding(start = 4.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-            if (subtitle != null) {
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-        }
-        trailing()
-    }
     Column(rowModifier) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 72.dp)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            content = rowContent,
+        ListItem(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            headlineContent = { Text(title) },
+            supportingContent = subtitle?.let { text -> { Text(text) } },
+            leadingContent = {
+                Box(
+                    modifier = Modifier.size(40.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onPrimaryContainer) {
+                        leading()
+                    }
+                }
+            },
+            trailingContent = trailing,
         )
         content()
     }
