@@ -72,19 +72,15 @@ internal fun rememberStaggeredEntry(
  * 纯画布绘制，不依赖位图，任何尺寸/密度下都清晰，并且跟随主题 accent。
  */
 @Composable
-internal fun SonaMark(size: Dp, modifier: Modifier = Modifier) {
+internal fun SonaMark(size: Dp, modifier: Modifier = Modifier, active: Boolean = false) {
     val accent = MaterialTheme.colorScheme.primary
     val container = MaterialTheme.colorScheme.primaryContainer
     val onContainer = MaterialTheme.colorScheme.onPrimaryContainer
-    Canvas(modifier.size(size)) {
+    androidx.compose.foundation.layout.Box(modifier.size(size)) {
+        OrganicBlob(active = active, color = container, modifier = Modifier.fillMaxSize())
+        Canvas(Modifier.fillMaxSize()) {
         val w = this.size.width
         val h = this.size.height
-        val radius = w * 0.3f
-        drawRoundRect(
-            color = container,
-            cornerRadius = CornerRadius(radius, radius),
-            size = Size(w, h),
-        )
         val barWidth = w * 0.13f
         val gap = w * 0.1f
         val centerX = w / 2f
@@ -100,4 +96,5 @@ internal fun SonaMark(size: Dp, modifier: Modifier = Modifier) {
             )
         }
     }
+}
 }

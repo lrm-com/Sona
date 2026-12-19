@@ -1269,6 +1269,7 @@ fun SonaApp(
                 onUpdate = { transform ->
                     val next = transform(settings)
                     settingsRepository.update { next }
+                    if (next.playbackMode != settings.playbackMode) syncPlaybackContext(next.playbackMode)
                     if (next.audioEffect != settings.audioEffect || next.audioQuality != settings.audioQuality) {
                         if (radioPlayback) SonaPlaybackService.startRadio(context, action = "reload")
                         else currentSong?.let {

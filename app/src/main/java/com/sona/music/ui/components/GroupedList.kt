@@ -63,8 +63,7 @@ internal fun GroupedItemSurface(
         modifier
             .fillMaxWidth()
             .padding(vertical = SonaUi.groupedItemGap / 2)
-            .clip(SonaUi.groupedShape(position))
-            .background(color),
+            .background(color, SonaUi.groupedShape(position)),
         content = content,
     )
 }
@@ -97,8 +96,7 @@ internal fun GroupedItem(
                 scaleY = pressScale
             }
             // 圆角由 ClampedRoundedShape 按真实行高夹紧：全圆档不会裁成胶囊、也不会吃掉勾选圆。
-            .clip(SonaUi.groupedShape(position))
-            .background(tint)
+            .background(tint, SonaUi.groupedShape(position))
             .then(
                 if (onClick != null) {
                     Modifier

@@ -558,8 +558,7 @@ fun SettingRow(
             scaleY = pressScale
         }
         // 圆角按真实行高夹紧：全圆档（44.8dp）也不会把 72dp 的行裁成胶囊或裁没。
-        .clip(SonaUi.groupedShape(position))
-        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        .background(MaterialTheme.colorScheme.surfaceContainerHigh, SonaUi.groupedShape(position))
         .then(
             if (onClick != null) {
                 Modifier.clickable(

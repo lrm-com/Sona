@@ -113,7 +113,7 @@ fun OnboardingScreen(
                 },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SonaMark(size = 34.dp)
+            SonaMark(size = 34.dp, active = currentPage > 0)
             Text(
                 "Sona",
                 style = MaterialTheme.typography.titleMedium,

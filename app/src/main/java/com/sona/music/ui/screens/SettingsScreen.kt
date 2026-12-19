@@ -93,6 +93,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.sona.music.data.SeedTheme
 import com.sona.music.data.ShapeScale
+import com.sona.music.data.PlaybackMode
 import com.sona.music.data.FloatingLyricsColor
 import com.sona.music.data.AudioEffectMode
 import com.sona.music.data.AudioQuality
@@ -318,9 +319,40 @@ fun SettingsScreen(
         if (settingsPage == "播放与存储") {
         item { SectionHeader("播放与存储") }
         item {
+            SpeedQuickSettings(current = settings.playbackSpeed,
+                onSelect = { speed -> onUpdate { it.copy(playbackSpeed = speed) } })
+        }
+        item {
             SettingsCard {
+                var showPlaybackMode by remember { mutableStateOf(false) }
+                val modeLabel = when (settings.playbackMode) {
+                    PlaybackMode.SEQUENCE -> "顺序播放"
+                    PlaybackMode.LIST_LOOP -> "列表循环"
+                    PlaybackMode.SINGLE_LOOP -> "单曲循环"
+                    PlaybackMode.SHUFFLE -> "随机播放"
+                }
                 SettingRow(
                     position = GroupPosition.FIRST,
+                    title = "播放模式", subtitle = modeLabel,
+                    leading = { Icon(Icons.Rounded.MusicNote, contentDescription = null) },
+                    trailing = {
+                        Box {
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+                            DropdownMenu(expanded = showPlaybackMode, onDismissRequest = { showPlaybackMode = false }) {
+                                PlaybackMode.entries.forEach { mode ->
+                                    DropdownMenuItem(text = { Text(when (mode) {
+                                        PlaybackMode.SEQUENCE -> "顺序播放"
+                                        PlaybackMode.LIST_LOOP -> "列表循环"
+                                        PlaybackMode.SINGLE_LOOP -> "单曲循环"
+                                        PlaybackMode.SHUFFLE -> "随机播放"
+                                    }) }, onClick = { onUpdate { it.copy(playbackMode = mode) }; showPlaybackMode = false })
+                                }
+                            }
+                        }
+                    }, onClick = { showPlaybackMode = true },
+                )
+                SettingRow(
+                    position = GroupPosition.MIDDLE,
                     title = "在线播放音质",
                     subtitle = buildString {
                         append("偏好 ").append(settings.audioQuality.label)
