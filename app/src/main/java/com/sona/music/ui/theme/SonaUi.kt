@@ -6,9 +6,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+
+/**
+ * 分段行相对"分组底板"的左右内缩。裸列表（LazyColumn 里直接排行）用 16dp 页边距；
+ * 放进 [com.sona.music.ui.screens.SettingsCard] 这类底板时由底板提供 0dp，
+ * 让行铺满底板宽度、只靠 2dp 缝和 tonal 差分组。
+ */
+val LocalGroupRowInset = staticCompositionLocalOf { 16.dp }
 
 /** Shared Material 3 Expressive layout, shape and motion tokens. */
 internal object SonaUi {
@@ -16,10 +25,22 @@ internal object SonaUi {
     val sectionGap = 12.dp
     val compactGap = 8.dp
 
+    /** 分段列表（歌曲/设置/歌单行）在同一分组内的间距，不含两侧外边距。 */
+    val groupedItemGap = 2.dp
+
     /**
-     * 圆角程度 (ShapeScale) multiplier applied to every shared radius — m3e `scaleR`
-     * semantics: square x0.35, round x1, full x1.6. Written by [SonaTheme]'s SideEffect;
-     * [artworkShape] reads it too so cover corners track the same dial.
+     * 长列表行（歌曲行）的分段间距：m3e 的 list 是一整条连续的面，行间只有发丝级分隔，
+     * 否则一屏十几行会散成一地小卡片。设置/选项这类短列表仍用 [groupedItemGap]。
+     */
+    val groupedRowGap = 1.dp
+
+    /**
+     * 圆角程度 (ShapeScale) 的倍率，作用于所有共享半径 —— m3e `scaleR` 语义：
+     * 方形 ×0.35、圆角 ×1、全圆 ×1.6。由 [SonaTheme] 的 SideEffect 写入；
+     * [artworkShape] 也读它，所以封面圆角跟着同一个 dial 走。
+     *
+     * 注意：乘完之后**可能超过元素高度的一半**（全圆档 28dp → 44.8dp），
+     * 所以所有形状都要经过 `ClampedRoundedShape` 的运行时夹紧，否则 `clip` 会退化成空裁剪。
      */
     var shapeScaleFactor: Float by mutableStateOf(1f)
         private set
@@ -29,11 +50,50 @@ internal object SonaUi {
     }
 
     val cardRadius: Dp get() = 20.dp * shapeScaleFactor
-    val cardShape: RoundedCornerShape get() = RoundedCornerShape(cardRadius)
-    val controlShape: RoundedCornerShape get() = RoundedCornerShape(16.dp * shapeScaleFactor)
-    val sheetShape: RoundedCornerShape get() = RoundedCornerShape(28.dp * shapeScaleFactor)
-    val expressiveShape: RoundedCornerShape get() = RoundedCornerShape(32.dp * shapeScaleFactor)
+
+    // 形状 token 全部走自夹紧实现（见 SonaShapes.ClampedRoundedShape）：
+    // 全圆档 44.8dp 的小卡片 / 48dp 封面之前会被裁成空轮廓。
+    val cardShape: Shape get() = cornerShape(cardRadius)
+    val controlShape: Shape get() = cornerShape(16.dp * shapeScaleFactor)
+    val sheetShape: Shape get() = cornerShape(28.dp * shapeScaleFactor)
+    val expressiveShape: Shape get() = cornerShape(32.dp * shapeScaleFactor)
     val listItemRadius: Dp get() = 28.dp * shapeScaleFactor
+
+    /** 分组容器外侧的大圆角（整个列表块的四角）。 */
+    val groupOuterRadius: Dp get() = SonaGroupShapes.outerRadius
+
+    /** 分组内相邻行的内侧小圆角。 */
+    val groupInnerRadius: Dp get() = SonaGroupShapes.innerRadius
+
+    /**
+     * 分段行的形状：首行上大、末行下大、中间四角小。
+     *
+     * [minHeight] 是这个元素的最小高度：圆角会被夹到它的一半以内。小尺寸元素
+     * （56dp 选项行、40dp 图标底、38dp 双色圆、24dp 勾选圆）必须传，否则"全圆"档
+     * 外半径 44.8dp 会把它们裁成胶囊或直接裁没 —— 这是"切圆角后部分消失"的根因。
+     */
+    fun groupedShape(position: GroupPosition, minHeight: Dp? = null): Shape =
+        groupedRowShape(position, minHeight)
+
+    /** 自夹紧的单一半径形状（封面 / 图标底 / 圆点），小元素不会被裁没。 */
+    fun shapeOf(radius: Dp, minHeight: Dp? = null): Shape =
+        cornerShape(radius, minHeight)
+
+    /** m3e 小控件（chip / 图标按钮）用的胶囊。 */
+    /** 胶囊：半径 = 元素高度的一半（由 `ClampedRoundedShape` 按真实尺寸算），永不为负。 */
+    val pillShape: Shape get() = cornerShape(999.dp)
+
+    /** 给不吃卡片 token 的组件单独按 dial 取值（如电台面板的 24/28dp）。 */
+    fun radius(base: Dp): Dp = base * shapeScaleFactor
+
+    /**
+     * 列表里的小封面（榜单单封面、推荐封面等 56–96dp 的方形图）用的固定圆角：
+     * 比 card 小一档，随 dial 缩放，避免"大图 12%、小图同比例"导致的过圆。
+     */
+    val coverShape: Shape get() = cornerShape(radius(12.dp), null)
+
+    /** 小封面（行内 48–58dp 缩略图）：额外按尺寸夹紧。 */
+    fun coverShapeIn(minHeight: Dp): Shape = cornerShape(radius(12.dp), minHeight)
 
     /** 封面圆角随圆角程度缩放：12% 基准 × shapeScaleFactor（方4% ~ 圆19%）。 */
     val artworkShape: RoundedCornerShape

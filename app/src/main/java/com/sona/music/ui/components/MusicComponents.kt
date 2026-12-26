@@ -7,21 +7,18 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,6 +32,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.Pause
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sona.music.playback.SonaPlaybackService
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -48,6 +50,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -69,6 +73,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
+import com.sona.music.ui.theme.GroupPosition
+import com.sona.music.ui.theme.LocalGroupRowInset
 import com.sona.music.ui.theme.SonaUi
 import com.sona.music.model.Playlist
 import com.sona.music.model.PlaylistKind
@@ -289,10 +295,16 @@ fun SongRow(
     showAlbumSubtitle: Boolean = true,
     // Auxio 同款：圆角方形封面 + 标题/歌手两行，无序号、无专辑/时长列（首页除外）。
     auxio: Boolean = false,
+    // 在分组列表里的位置：决定本行四角取外圈大圆角还是内圈小圆角。
+    rowPosition: GroupPosition = GroupPosition.SINGLE,
+    numberInsteadOfArtwork: Boolean = false,
 ) {
+    val timelineId by SonaPlaybackService.timelineSongId.collectAsStateWithLifecycle()
+    val playing by SonaPlaybackService.isPlaying.collectAsStateWithLifecycle()
+    val isCurrent = timelineId != null && timelineId == song.id
     val selection = LocalSongSelection.current?.state
     val selecting = selection?.active == true
-    var showProperties by remember(song.id) { mutableStateOf(false) }
+    val isSelected = selecting && selection?.contains(song) == true
     val selectionAction = selection?.takeIf { it.active }?.let { state ->
         CustomAccessibilityAction("切换${song.title}的选择状态") {
             state.toggle(song)
@@ -303,41 +315,61 @@ fun SongRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            // image-8 列表样式：每行一个圆角容器、行间留缝（靠在一起、但分开）。
-            .padding(horizontal = 12.dp, vertical = 2.dp)
-            .clip(SonaUi.cardShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            // m3e 分段列表：相邻行内侧小圆角贴合、组首组末外侧大圆角。
+            // 行间只留 1dp 发丝缝（m3e 的分段列表是一条连续的面），靠形状而非大缝隙分组。
+            .padding(horizontal = 16.dp)
+            .background(if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent)
             .nameActions(
                 listOfNotNull(song.title, song.artist, song.album.takeIf { subtitleAlbum })
                     .filter { it.isNotBlank() }.joinToString("\n"),
                 onClick = { if (selecting) selection?.toggle(song) else onClick() },
-                onLongClick = { showProperties = true },
-                longClickLabel = "歌曲属性",
+                onLongClick = selection?.let { state -> { if (state.active) state.toggle(song) else state.start(song) } } ?: onMore,
+                longClickLabel = if (selection != null) "选择歌曲" else "更多操作",
+                grouped = false,
             )
-            .semantics { if (selectionAction != null) customActions = listOf(selectionAction) }
+            .semantics {
+                if (isCurrent) stateDescription = if (playing) "正在播放" else "已暂停"
+                if (selectionAction != null) {
+                    customActions = listOf(selectionAction)
+                    selected = isSelected
+                    stateDescription = listOfNotNull(if (isSelected) "已选择" else "未选择", if (isCurrent) { if (playing) "正在播放" else "已暂停" } else null).joinToString("，")
+                }
+            }
             .padding(horizontal = 12.dp, vertical = if (auxio) 10.dp else 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (selecting) Checkbox(checked = selection?.contains(song) == true, onCheckedChange = { selection?.toggle(song) })
-        else if (showIndex != null && !auxio) {
-            Text(
-                text = showIndex.toString().padStart(2, '0'),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.width(SongRowColumns.IndexWidth).padding(end = 10.dp),
-            )
+        Box(Modifier.size(if (auxio) 48.dp else SongRowColumns.CoverSize), contentAlignment = Alignment.Center) {
+            if (numberInsteadOfArtwork) {
+                Text((showIndex ?: 1).toString(), style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.testTag("song-track-number"),
+                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                AlbumArtwork(song.accent, Modifier.fillMaxSize().testTag("song-row-artwork"), artworkUrl = song.artworkUrl)
+            }
+            if (isCurrent && !isSelected) {
+                Icon(if (playing) Icons.Rounded.Equalizer else Icons.Rounded.Pause,
+                    contentDescription = if (playing) "正在播放" else "已暂停",
+                    tint = if (numberInsteadOfArtwork) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.align(Alignment.BottomEnd).size(20.dp)
+                        .background(if (numberInsteadOfArtwork) Color.Transparent else MaterialTheme.colorScheme.primary, CircleShape)
+                        .padding(2.dp))
+            }
+            if (isSelected) {
+                Box(Modifier.align(Alignment.TopEnd).size(20.dp).clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary).testTag("song-selection-badge"),
+                    contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Check, contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
+                }
+            }
         }
-        AlbumArtwork(
-            song.accent,
-            Modifier.size(if (auxio) 48.dp else SongRowColumns.CoverSize),
-            artworkUrl = song.artworkUrl,
-        )
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(
                 song.title,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.titleMedium,
+                color = if (isSelected || isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.height(3.dp))
             Text(
@@ -349,7 +381,7 @@ fun SongRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         if (showAlbumColumn && !auxio) {
@@ -375,7 +407,6 @@ fun SongRow(
             Icon(Icons.Rounded.MoreVert, contentDescription = "更多")
         }
     }
-    if (showProperties) SongPropertiesDialog(song, onDismiss = { showProperties = false })
 }
 
 /** 详情页歌曲列表的粘性列头，列宽与 [SongRow] 保持一致。 */
@@ -387,10 +418,11 @@ fun SongListColumnHeader(
     background: Color = MaterialTheme.colorScheme.background,
 ) {
     Row(
+        // 行本身已是 16dp 外边距（见 SongRow），列头必须用同一基准才能对齐。
         modifier = modifier
             .fillMaxWidth()
             .background(background)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 28.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -490,10 +522,11 @@ fun ExpandableText(
 }
 
 /**
- * Connected-card list item: transparent on its section card (rows read as one unit
- * divided by hairlines), a 72dp minimum row height, and a 40dp tonal circle around the
- * leading icon. m3e press emphasis scales the row slightly under the finger and springs
- * it back on release.
+ * m3e 分段列表里的设置行：同一 `SettingsCard` 里的相邻行只隔 2dp，内侧小圆角贴合、
+ * 整组外侧大圆角（[com.sona.music.ui.theme.GroupPosition]）。72dp 最小行高 + 40dp 色调图标底，
+ * 使用 Material ListItem、主题色面及系统状态层；内容不被背景形状裁剪。
+ *
+ * [position] 决定本行的四个角取外侧还是内侧半径；调用方用 `GroupPosition.of(index, count)`。
  */
 @Composable
 fun SettingRow(
@@ -502,71 +535,41 @@ fun SettingRow(
     leading: @Composable () -> Unit,
     trailing: @Composable () -> Unit = {},
     onClick: (() -> Unit)? = null,
+    position: GroupPosition = GroupPosition.SINGLE,
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.97f else 1f,
-        animationSpec = spring(dampingRatio = 1.1f, stiffness = 600f),
-        label = "settingPressScale",
-    )
     val rowModifier = Modifier
         .fillMaxWidth()
-        // image-8 列表样式：每行一个圆角容器、行间留缝（与 SongRow 同款）；
-        // padding 在最外层，按压缩放只作用于容器本身，行缝不跟着抖。
-        .padding(horizontal = 12.dp, vertical = 2.dp)
-        .heightIn(min = 72.dp)
-        .graphicsLayer {
-            scaleX = pressScale
-            scaleY = pressScale
-        }
-        .clip(SonaUi.cardShape)
-        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        // 外侧 16dp 页边距；行与行之间只留 SonaUi.groupedItemGap（2dp），
+        // 让整组读作一块圆角板，而不是一串独立卡片。
+        .padding(horizontal = LocalGroupRowInset.current, vertical = SonaUi.groupedItemGap / 2)
+        // Only the tonal background has a shape. Text and switches are never clipped.
+        .background(MaterialTheme.colorScheme.surfaceContainerLow, SonaUi.groupedShape(position))
         .then(
             if (onClick != null) {
-                Modifier.clickable(
-                    interactionSource = interaction,
-                    indication = LocalIndication.current,
-                    onClick = onClick,
-                )
+                Modifier.clickable(onClick = onClick)
             } else {
                 Modifier
             },
         )
-    val rowContent: @Composable RowScope.() -> Unit = {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            CompositionLocalProvider(
-                LocalContentColor provides MaterialTheme.colorScheme.onPrimaryContainer,
-            ) { leading() }
-        }
-        Column(Modifier.weight(1f).padding(start = 4.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-            if (subtitle != null) {
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-        }
-        trailing()
-    }
     Column(rowModifier) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            content = rowContent,
+        ListItem(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            headlineContent = { Text(title) },
+            supportingContent = if (subtitle != null) { { Text(subtitle) } } else null,
+            leadingContent = {
+                Box(
+                    modifier = Modifier.size(40.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onPrimaryContainer) {
+                        leading()
+                    }
+                }
+            },
+            trailingContent = trailing,
         )
         content()
     }

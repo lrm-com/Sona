@@ -53,6 +53,7 @@ fun QueueSheet(
     onMove: (Int, Int) -> Unit,
     onClear: () -> Unit,
     onDismiss: () -> Unit,
+    onMore: (Song) -> Unit = {},
     dynamicQueue: Boolean = false,
 ) {
     val currentIndex = songs.indexOfFirst { it.id == currentSong.id }
@@ -81,7 +82,6 @@ fun QueueSheet(
             // full occurrence-aware playback selection is managed separately from this list.
             itemsIndexed(songs) { index, song ->
                 var dragDistance by remember(index, song.id) { mutableFloatStateOf(0f) }
-                var showProperties by remember(index, song.id) { mutableStateOf(false) }
                 val active = index == currentIndex
                 Row(
                     modifier = Modifier
@@ -91,8 +91,8 @@ fun QueueSheet(
                         .nameActions(
                             "${song.title}\n${song.artist}",
                             onClick = { onSelect(song) },
-                            onLongClick = { showProperties = true },
-                            longClickLabel = "歌曲属性",
+                            onLongClick = { onMore(song) },
+                            longClickLabel = "更多操作",
                         )
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -138,7 +138,6 @@ fun QueueSheet(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (showProperties) SongPropertiesDialog(song, onDismiss = { showProperties = false })
             }
             item { Spacer(Modifier.height(16.dp)) }
         }

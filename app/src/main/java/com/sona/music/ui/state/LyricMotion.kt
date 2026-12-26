@@ -54,6 +54,22 @@ internal fun lyricStaggerCascadeDelays(visibleIndices: List<Int>, activeIndex: I
     return delays
 }
 
+/** Computes ordered visual tops, including rows that enter after the wave was captured. */
+internal fun nonOverlappingLyricTops(rows: List<Triple<Int, Int, Float?>>): List<Float> {
+    var previousBottom = Float.NEGATIVE_INFINITY
+    var previousLayoutBottom = 0
+    var inheritedTranslation = 0f
+    return rows.mapIndexed { index, (top, height, requestedTranslation) ->
+        val gap = if (index == 0) 0 else (top - previousLayoutBottom).coerceAtLeast(0)
+        val requested = requestedTranslation ?: inheritedTranslation
+        val visualTop = maxOf(top + requested, previousBottom + gap)
+        inheritedTranslation = visualTop - top
+        previousBottom = visualTop + height
+        previousLayoutBottom = top + height
+        visualTop
+    }
+}
+
 /**
  * AMLL's interval spring policy (`getPosYSpringPolicy`), now used for each line's own
  * position spring inside the stagger wave: the gap to the next line, clamped to

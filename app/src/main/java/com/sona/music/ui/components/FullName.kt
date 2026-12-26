@@ -63,15 +63,22 @@ internal fun Modifier.nameActions(
 /**
  * The press wave is clipped to the card path, not the content layer. Clipping the clickable
  * Row/Column itself also clips descenders and subtitle text at the rounded bottom corners.
+ *
+ * `enabled` 有默认值：分段列表行只想设置 `grouped` 时不必再重复写 `enabled = true`。
+ * `grouped` 放在最后，所以尾随 lambda（`nameActions(title) { ... }`）仍然命中
+ * 上面那个「最后一个参数是函数类型」的短重载，不会被这个长重载抢走。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun Modifier.nameActions(
     value: String,
-    enabled: Boolean,
+    enabled: Boolean = true,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     longClickLabel: String = "显示完整名称",
+    // 分段列表行：波纹裁剪半径跟随组形状（外侧 28dp）。行本身已被 groupedShape 裁剪，
+    // 这里取更大的半径只是为了不把波纹在内侧小圆角处切掉一块。
+    grouped: Boolean = false,
 ): Modifier {
     val longAction = onLongClick ?: rememberFullNameAction(value)
     val interactions = remember { MutableInteractionSource() }
@@ -100,7 +107,10 @@ internal fun Modifier.nameActions(
     }
 
     return drawWithCache {
-        val radius = minOf(SonaUi.cardRadius.toPx(), size.minDimension / 2f)
+        val radius = minOf(
+            (if (grouped) SonaUi.groupOuterRadius else SonaUi.cardRadius).toPx(),
+            size.minDimension / 2f,
+        )
         val shapePath = Path().apply {
             addRoundRect(
                 RoundRect(

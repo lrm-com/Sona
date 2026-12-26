@@ -15,6 +15,8 @@ import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,11 +26,19 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.sona.music.BuildConfig
 import com.sona.music.R
+import com.sona.music.ui.theme.GroupPosition
+import com.sona.music.ui.theme.SonaUi
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AboutScreen(onBack: () -> Unit) {
     val uriHandler = LocalUriHandler.current
+    var legalDocument by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    if (legalDocument != null) LegalDocumentDialog(
+        title = if (legalDocument == "terms") "用户协议" else "隐私政策",
+        content = if (legalDocument == "terms") USER_AGREEMENT else PRIVACY_POLICY,
+        onDismiss = { legalDocument = null },
+    )
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
         TopAppBar(title = { Text("关于 Sona") }, navigationIcon = {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回") }
@@ -39,7 +49,7 @@ internal fun AboutScreen(onBack: () -> Unit) {
         ) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(28.dp),
+                shape = SonaUi.groupedShape(GroupPosition.SINGLE),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
             ) {
                 Column(
@@ -51,7 +61,7 @@ internal fun AboutScreen(onBack: () -> Unit) {
                         painter = painterResource(R.drawable.ic_sona_brand),
                         contentDescription = "Sona 标志",
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(104.dp).clip(RoundedCornerShape(24.dp)),
+                        modifier = Modifier.size(104.dp).clip(SonaUi.groupedShape(GroupPosition.SINGLE)),
                     )
                     Text("Sona", style = MaterialTheme.typography.headlineMedium)
                     Text("听见热爱", style = MaterialTheme.typography.titleMedium,
@@ -84,9 +94,12 @@ internal fun AboutScreen(onBack: () -> Unit) {
                 onClick = { uriHandler.openUri("https://github.com/lrm-com/Sona/issues") },
             )
 
+            TextButton(onClick = { legalDocument = "terms" }) { Text("用户协议") }
+            TextButton(onClick = { legalDocument = "privacy" }) { Text("隐私政策") }
             Text("关于应用", style = MaterialTheme.typography.titleMedium)
+            Text("个人开发者 · lrm-com@outlook.com · GPL-3.0-or-later", style = MaterialTheme.typography.bodyMedium)
             Text(
-                "Sona 是一款专注音乐聆听体验的 Android 音乐播放器。你可以发现每日推荐与私人电台、管理喜欢和收藏的歌单，并在播放时查看逐字歌词、译文与音译。",
+                "Sona 是独立开发的第三方酷狗音乐概念客户端，与酷狗音乐没有官方关联或授权关系。你可以发现每日推荐与私人电台、管理喜欢和收藏的歌单，并在播放时查看逐字歌词、译文与音译。",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -97,7 +110,7 @@ internal fun AboutScreen(onBack: () -> Unit) {
             )
 
             Text("开源组件", style = MaterialTheme.typography.titleMedium)
-            Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(
+            Card(shape = SonaUi.groupedShape(GroupPosition.SINGLE), colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             )) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -127,7 +140,7 @@ private fun AboutLinkCard(
 ) {
     Card(
         onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
+        shape = SonaUi.groupedShape(GroupPosition.SINGLE),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Row(

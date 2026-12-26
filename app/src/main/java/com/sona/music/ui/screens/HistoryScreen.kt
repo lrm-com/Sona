@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.sona.music.model.Song
 import com.sona.music.ui.components.SonaCircularProgressIndicator
 import com.sona.music.ui.components.SongRow
+import com.sona.music.ui.theme.GroupPosition
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,6 +83,7 @@ fun HistoryScreen(
                 song = song,
                 showIndex = index + 1,
                 auxio = true,
+                rowPosition = GroupPosition.of(index, songs.size),
                 onClick = { onPlaySong(song) },
                 onMore = { onMoreSong(song) },
             )

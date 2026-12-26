@@ -12,11 +12,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Sort
@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.sona.music.ui.state.LocalSongSelection
+import com.sona.music.ui.theme.GroupPosition
 import com.sona.music.ui.theme.SonaUi
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -54,11 +55,21 @@ internal fun SongSelectionToolbar() {
         title = { Text("已选 ${state.count} 首", style = MaterialTheme.typography.titleMedium) },
         navigationIcon = { IconButton(onClick = state::finish) { Icon(Icons.Rounded.Close, "退出歌曲选择") } },
         actions = {
-            TextButton(onClick = {
-                if (context.available.isNotEmpty() && context.available.all(state::contains)) state.clearSelection()
-                else state.selectAll(context.available)
-            }) { Text(if (context.available.isNotEmpty() && context.available.all(state::contains)) "清空" else "全选已加载") }
-            IconButton(onClick = { context.onAdd(state.songs) }, enabled = state.count > 0) { Icon(Icons.Rounded.PlaylistAdd, "批量添加到歌单") }
+            var menuOpen by remember { mutableStateOf(false) }
+            IconButton(onClick = { context.onAdd(state.songs) }, enabled = state.count > 0) {
+                Icon(Icons.Rounded.PlaylistAdd, "批量添加到歌单")
+            }
+            Box {
+                IconButton(onClick = { menuOpen = true }) { Icon(Icons.Rounded.MoreVert, "选择操作") }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(text = { Text("全选已加载") }, onClick = {
+                        state.selectAll(context.available); menuOpen = false
+                    })
+                    DropdownMenuItem(text = { Text("清空选择") }, onClick = {
+                        state.clearSelection(); menuOpen = false
+                    })
+                }
+            }
         })
 }
 
@@ -119,8 +130,8 @@ internal fun PageToolsFab(
             ),
         ) {
             Surface(
-                // R_FULL = 28dp, the same list/menu radius m3e-canvas uses.
-                shape = RoundedCornerShape(28.dp),
+                // 与列表容器同源的组外侧圆角（吃"圆角程度"dial）。
+                shape = SonaUi.groupedShape(GroupPosition.SINGLE),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shadowElevation = 4.dp,
             ) {
