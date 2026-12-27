@@ -5,6 +5,7 @@ package com.sona.music.ui.components
 
 import com.sona.music.ui.state.LocalSongSelection
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.material.icons.rounded.Clear
@@ -196,7 +197,9 @@ fun DetailSearchPage(
  */
 @Composable
 fun SearchPromptHint(subtitle: String, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+    // 调用方在页内搜索的容器里直接调用（不传 modifier），所以默认就要铺满，
+    // 否则插图会贴在顶部而不是居中。
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         SonaEmptyState("输入关键词开始搜索", subtitle, icon = Icons.Rounded.Search)
     }
 }
