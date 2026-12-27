@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sona.music.ui.theme.GroupPosition
 import com.sona.music.ui.theme.SonaUi
+import androidx.compose.material3.HorizontalDivider
 
 /**
  * Material 3 Expressive 的**分段列表**容器：同一个组里相邻行只隔 [SonaUi.groupedItemGap]，
@@ -62,6 +63,24 @@ internal fun GroupedItemSurface(
             .padding(vertical = SonaUi.groupedItemGap / 2)
             .background(color, SonaUi.groupedShape(position)),
         content = content,
+    )
+}
+
+/**
+ * 内容列表（歌单/专辑/歌曲）的分隔线。
+ *
+ * 这一轮把内容列表的圆角矩形容器全部去掉：一行内容的容器本身不携带任何信息
+ * （既不是可选中项，也不是卡片），只会让整页变成"一叠灰盒子"。改成
+ * 透明底 + 一条缩进到标题起始位置的分隔线，密度更高、也更接近 M3 的列表观感。
+ *
+ * 设置页里携带选中状态的选项组**不走**这里，那里的容器是选中反馈的一部分。
+ */
+@Composable
+internal fun ListRowDivider(inset: Dp = 99.dp) {
+    HorizontalDivider(
+        modifier = Modifier.padding(start = inset),
+        thickness = 1.dp,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
     )
 }
 

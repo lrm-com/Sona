@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.sona.music.data.LyricAnimationMode
 import com.sona.music.data.AudioEffectMode
@@ -91,25 +92,74 @@ internal val PlaybackSpeedOptions = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 
 internal fun formatPlaybackSpeed(speed: Float): String =
     if (speed % 1f == 0f) "${speed.toInt()}×" else "${speed}×"
 
+/**
+ * 倍速：一行标题 + 一条离散滑块。
+ *
+ * 旧实现是 7 个整行 [ChoiceRow]（≈500dp）再加一个与分组标题重复的"倍速"标题，
+ * 在一个 3/4 高的 sheet 里读起来非常散。现在压成 3 行，和播放页设置页共用同一个滑块。
+ */
 @Composable
 internal fun SpeedQuickSettings(
     current: Float,
     onSelect: (Float) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
-        Text("倍速", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 4.dp))
+    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "播放倍速",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                formatPlaybackSpeed(current),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        PlaybackSpeedSlider(current = current, onSelect = onSelect)
         Text(
-            "当前 ${formatPlaybackSpeed(current)}",
-            style = MaterialTheme.typography.bodyMedium,
+            "影响全部播放来源；FM 电台与峰值模式不受影响。",
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 4.dp),
         )
-        PlaybackSpeedOptions.forEachIndexed { index, speed ->
-            ChoiceRow(
-                title = formatPlaybackSpeed(speed),
-                selected = abs(speed - current) < 0.01f,
-                position = GroupPosition.of(index, PlaybackSpeedOptions.size),
-                onClick = { onSelect(speed) },
+    }
+}
+
+/** 0.5×–2.0× 的离散滑块，7 个档位。播放页 sheet 与设置页共用。 */
+@Composable
+internal fun PlaybackSpeedSlider(
+    current: Float,
+    onSelect: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val index = PlaybackSpeedOptions.indexOfFirst { abs(it - current) < 0.01f }.coerceAtLeast(0)
+    Column(modifier) {
+        Slider(
+            value = index.toFloat(),
+            onValueChange = { raw ->
+                val next = PlaybackSpeedOptions[
+                    raw.roundToInt().coerceIn(0, PlaybackSpeedOptions.lastIndex)
+                ]
+                if (abs(next - current) > 0.01f) onSelect(next)
+            },
+            valueRange = 0f..PlaybackSpeedOptions.lastIndex.toFloat(),
+            steps = PlaybackSpeedOptions.size - 2,
+            modifier = Modifier.fillMaxWidth().semantics {
+                contentDescription = "播放倍速 " + formatPlaybackSpeed(current)
+            },
+        )
+        Row(Modifier.fillMaxWidth()) {
+            Text(
+                formatPlaybackSpeed(PlaybackSpeedOptions.first()),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                formatPlaybackSpeed(PlaybackSpeedOptions.last()),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

@@ -9,6 +9,12 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Repeat
+import com.sona.music.data.PlayerBackdropStyle
 import com.sona.music.ui.components.SonaTopBar
 import com.sona.music.BuildConfig
 import androidx.compose.foundation.background
@@ -86,6 +92,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.SearchBar
+import androidx.compose.material3.SearchBarDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -141,6 +150,7 @@ fun SettingsScreen(
     var showQualitySheet by remember { mutableStateOf(false) }
     var showEffectSheet by remember { mutableStateOf(false) }
     var showSeedSheet by remember { mutableStateOf(false) }
+    var showBackdropSheet by remember { mutableStateOf(false) }
     val colorSources = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         ThemeColorSource.entries
     } else {
@@ -154,38 +164,29 @@ fun SettingsScreen(
         onUpdate { it.copy(floatingLyricsEnabled = Settings.canDrawOverlays(context)) }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding().testTag("settings-list"),
-        contentPadding = PaddingValues(bottom = 20.dp),
-    ) {
-        item {
-            SonaTopBar(
-                title = settingsPage.ifEmpty { "设置" },
-                onBack = { if (settingsPage.isEmpty()) onBack() else settingsPage = "" },
-                // 二级页切换时标题做一次极短的位移淡入，而不是硬切字符串。
-                animateTitle = true,
+    // 顶栏 + 搜索固定在列表之上：它们不参与滚动，列表内容不会从状态栏下面穿过去。
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        SonaTopBar(
+            title = settingsPage.ifEmpty { "设置" },
+            onBack = { if (settingsPage.isEmpty()) onBack() else settingsPage = "" },
+            // 二级页切换时标题做一次极短的位移淡入，而不是硬切字符串。
+            animateTitle = true,
+        )
+        if (settingsPage.isEmpty()) {
+            // 与详情页搜索共用 M3 的 SearchBar，不再另起一套圆角输入框。
+            SettingsSearchBar(
+                query = settingsQuery,
+                onQueryChange = { settingsQuery = it },
+                modifier = Modifier.fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .testTag("settings-search"),
             )
         }
-        if (settingsPage.isEmpty()) {
-            item {
-                OutlinedTextField(
-                    value = settingsQuery,
-                    onValueChange = { settingsQuery = it },
-                    singleLine = true,
-                    placeholder = { Text("搜索设置项") },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (settingsQuery.isNotEmpty()) IconButton(onClick = { settingsQuery = "" }) {
-                            Icon(Icons.Rounded.Clear, contentDescription = "清除搜索")
-                        }
-                    },
-                    shape = SonaUi.pillShape,
-                    modifier = Modifier.fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
-                        .testTag("settings-search"),
-                )
-            }
-        }
+        LazyColumn(
+            modifier = Modifier.weight(1f).navigationBarsPadding().testTag("settings-list"),
+            contentPadding = PaddingValues(bottom = 20.dp),
+        ) {
+
         if (settingsPage.isEmpty() && settingsQuery.isBlank()) {
             item {
                 SettingsCard {
@@ -377,11 +378,7 @@ fun SettingsScreen(
         }
         }
         if (settingsPage == "播放") {
-        item { SectionHeader("播放") }
-        item {
-            SpeedQuickSettings(current = settings.playbackSpeed,
-                onSelect = { speed -> onUpdate { it.copy(playbackSpeed = speed) } })
-        }
+        item { SectionHeader("播放体验") }
         item {
             SettingsCard {
                 var showPlaybackMode by remember { mutableStateOf(false) }
@@ -393,8 +390,37 @@ fun SettingsScreen(
                 }
                 SettingRow(
                     position = GroupPosition.FIRST,
+                    title = "播放页背景",
+                    subtitle = "${settings.playerBackdropStyle.label} · 由封面派生",
+                    leading = { Icon(Icons.Rounded.Wallpaper, contentDescription = null) },
+                    trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
+                    onClick = { showBackdropSheet = true },
+                )
+                // 倍速只占一行：一个数值 + 一条滑块。之前铺 7 行选项，把整个"播放"页推得很散。
+                SettingRow(
+                    position = GroupPosition.MIDDLE,
+                    title = "播放倍速",
+                    subtitle = "对所有播放来源生效",
+                    leading = { Icon(Icons.Rounded.Speed, contentDescription = null) },
+                    trailing = {
+                        Text(
+                            formatPlaybackSpeed(settings.playbackSpeed),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                ) {
+                    PlaybackSpeedSlider(
+                        current = settings.playbackSpeed,
+                        onSelect = { speed -> onUpdate { it.copy(playbackSpeed = speed) } },
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(start = 20.dp, end = 20.dp, bottom = 4.dp),
+                    )
+                }
+                SettingRow(
+                    position = GroupPosition.MIDDLE,
                     title = "播放模式", subtitle = modeLabel,
-                    leading = { Icon(Icons.Rounded.MusicNote, contentDescription = null) },
+                    leading = { Icon(Icons.Rounded.Repeat, contentDescription = null) },
                     trailing = {
                         Box {
                             Icon(Icons.Rounded.ChevronRight, contentDescription = null)
@@ -413,6 +439,47 @@ fun SettingsScreen(
                 )
                 SettingRow(
                     position = GroupPosition.MIDDLE,
+                    title = "沉浸式播放器",
+                    subtitle = "封面与歌词优先，仅保留核心播放控制",
+                    leading = { Icon(Icons.Rounded.Fullscreen, contentDescription = null) },
+                    trailing = {
+                        Switch(
+                            checked = settings.immersivePlayer,
+                            onCheckedChange = { enabled -> onUpdate { it.copy(immersivePlayer = enabled) } },
+                        )
+                    },
+                )
+                SettingRow(
+                    position = GroupPosition.MIDDLE,
+                    title = "波浪进度条",
+                    subtitle = "播放时流动，暂停时平滑收拢",
+                    leading = { Icon(Icons.Rounded.Waves, contentDescription = null) },
+                    trailing = {
+                        Switch(
+                            checked = settings.wavyProgress,
+                            onCheckedChange = { enabled -> onUpdate { it.copy(wavyProgress = enabled) } },
+                        )
+                    },
+                )
+                SettingRow(
+                    position = GroupPosition.LAST,
+                    title = "播放页保持亮屏",
+                    subtitle = "仅完整播放页在前台时生效，暂停时也保持亮屏",
+                    leading = { Icon(Icons.Rounded.WbSunny, contentDescription = null) },
+                    trailing = {
+                        Switch(
+                            checked = settings.keepScreenOn,
+                            onCheckedChange = { enabled -> onUpdate { it.copy(keepScreenOn = enabled) } },
+                        )
+                    },
+                )
+            }
+        }
+        item { SectionHeader("音质与音效") }
+        item {
+            SettingsCard {
+                SettingRow(
+                    position = GroupPosition.FIRST,
                     title = "在线播放音质",
                     subtitle = buildString {
                         append("偏好 ").append(settings.audioQuality.label)
@@ -423,15 +490,20 @@ fun SettingsScreen(
                     onClick = { showQualitySheet = true },
                 )
                 SettingRow(
-                    position = GroupPosition.MIDDLE,
+                    position = GroupPosition.LAST,
                     title = "音效",
                     subtitle = settings.audioEffect.label,
                     leading = { Icon(Icons.Rounded.GraphicEq, contentDescription = null) },
                     trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
                     onClick = { showEffectSheet = true },
                 )
+            }
+        }
+        item { SectionHeader("会员") }
+        item {
+            SettingsCard {
                 SettingRow(
-                    position = GroupPosition.LAST,
+                    position = GroupPosition.SINGLE,
                     title = "每日概念会员",
                     subtitle = "登录后每天尝试领取一次",
                     leading = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
@@ -459,47 +531,6 @@ fun SettingsScreen(
                     )
                 }
             }
-        }
-        if (settingsPage == "显示") {
-            item { SectionHeader("显示") }
-            item { SettingsCard {
-                SettingRow(
-                    position = GroupPosition.FIRST,
-                    title = "播放页保持亮屏",
-                    subtitle = "仅完整播放页在前台时生效，暂停时也保持亮屏",
-                    leading = { Icon(Icons.Rounded.WbSunny, contentDescription = null) },
-                    trailing = {
-                        Switch(
-                            checked = settings.keepScreenOn,
-                            onCheckedChange = { enabled -> onUpdate { it.copy(keepScreenOn = enabled) } },
-                        )
-                    },
-                )
-                SettingRow(
-                    position = GroupPosition.MIDDLE,
-                    title = "波浪进度条",
-                    subtitle = "播放时流动，暂停时平滑收拢",
-                    leading = { Icon(Icons.Rounded.Waves, contentDescription = null) },
-                    trailing = {
-                        Switch(
-                            checked = settings.wavyProgress,
-                            onCheckedChange = { enabled -> onUpdate { it.copy(wavyProgress = enabled) } },
-                        )
-                    },
-                )
-                SettingRow(
-                    position = GroupPosition.LAST,
-                    title = "沉浸式播放器",
-                    subtitle = "封面与歌词优先，仅保留核心播放控制",
-                    leading = { Icon(Icons.Rounded.Fullscreen, contentDescription = null) },
-                    trailing = {
-                        Switch(
-                            checked = settings.immersivePlayer,
-                            onCheckedChange = { enabled -> onUpdate { it.copy(immersivePlayer = enabled) } },
-                        )
-                    },
-                )
-            } }
         }
         if (settingsPage == "歌词") {
         item { SectionHeader("歌词") }
@@ -663,8 +694,45 @@ fun SettingsScreen(
                 )
             }
         }
+        }
+        }
     }
 
+
+    if (showBackdropSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showBackdropSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+                Text(
+                    "播放页背景",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
+                )
+                Text(
+                    "两种风格都由当前封面派生颜色，切换后回到播放页即时生效。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 12.dp),
+                )
+                PlayerBackdropStyle.entries.forEachIndexed { index, style ->
+                    ChoiceRow(
+                        title = style.label,
+                        subtitle = when (style) {
+                            PlayerBackdropStyle.ORGANIC -> "封面重度模糊 + 单层渐变遮罩，颜色有结构感（新版）"
+                            PlayerBackdropStyle.CLASSIC -> "封面主色平铺，底部渐黑（旧版）"
+                        },
+                        selected = settings.playerBackdropStyle == style,
+                        position = GroupPosition.of(index, PlayerBackdropStyle.entries.size),
+                        onClick = {
+                            onUpdate { it.copy(playerBackdropStyle = style) }
+                            showBackdropSheet = false
+                        },
+                    )
+                }
+            }
+        }
     }
 
     if (showQualitySheet) {
@@ -806,10 +874,9 @@ private fun <T> PillChoiceRow(
 /** 一级入口。缓存从"播放与存储"里拆出来：一页混五件事读起来太重。 */
 private val settingsCategories = listOf(
     "外观" to Icons.Rounded.Palette,
-    "播放" to Icons.Rounded.MusicNote,
+    "播放" to Icons.Rounded.PlayCircle,
+    "歌词" to Icons.Rounded.Lyrics,
     "存储" to Icons.Rounded.Storage,
-    "歌词" to Icons.Rounded.MusicNote,
-    "显示" to Icons.Rounded.Fullscreen,
 )
 
 /** 设置项索引：搜索命中的是条目，不是分类，点进去直接落到所在页。 */
@@ -820,7 +887,8 @@ private val settingsEntries = listOf(
     SettingsEntry("圆角程度", "形状 圆角 方圆 shape corner", "外观"),
     SettingsEntry("AMOLED 纯黑背景", "纯黑 黑色 oled amoled 深色", "外观"),
     SettingsEntry("主题色 / 色彩方案", "主题色 莫奈 monet 封面取色 种子 自定义 hex", "外观"),
-    SettingsEntry("播放速度", "倍速 速度 speed 变速", "播放"),
+    SettingsEntry("播放页背景", "背景 封面 模糊 磨砂 backdrop blur", "播放"),
+    SettingsEntry("播放倍速", "倍速 速度 speed 变速", "播放"),
     SettingsEntry("播放模式", "顺序 列表循环 单曲循环 随机 shuffle", "播放"),
     SettingsEntry("在线播放音质", "音质 品质 hq flac 无损", "播放"),
     SettingsEntry("音效", "音效 蝰蛇 3d effect", "播放"),
@@ -831,9 +899,9 @@ private val settingsEntries = listOf(
     SettingsEntry("通知栏歌词", "通知 状态栏 歌词 notification", "歌词"),
     SettingsEntry("蓝牙歌词", "蓝牙 车机 歌词 bluetooth", "歌词"),
     SettingsEntry("桌面歌词", "悬浮 桌面 歌词 悬浮窗 字色", "歌词"),
-    SettingsEntry("播放页保持亮屏", "亮屏 常亮 屏幕 唤醒", "显示"),
-    SettingsEntry("波浪进度条", "进度条 波浪 动画 wavy", "显示"),
-    SettingsEntry("沉浸式播放器", "沉浸 全屏 播放器 immersive", "显示"),
+    SettingsEntry("播放页保持亮屏", "亮屏 常亮 屏幕 唤醒", "播放"),
+    SettingsEntry("波浪进度条", "进度条 波浪 动画 wavy", "播放"),
+    SettingsEntry("沉浸式播放器", "沉浸 全屏 播放器 immersive", "播放"),
     SettingsEntry("关于 / 版本 / 开源许可", "关于 版本 开源 许可 gpl 协议", ""),
 )
 
@@ -848,51 +916,125 @@ private fun settingsSearch(query: String): List<SettingsEntry> {
     }
 }
 
-/** 外观预览：把当前色板与圆角档位同时摆出来，选完不用退出设置看效果。 */
+/**
+ * 外观预览：标题、色板与一组真实控件。
+ *
+ * 旧实现三处毛病：① 色块标签是 `primary / container / secondary / surface` 英文 token，
+ * 对用户没有意义；② 色块 34dp 与 44dp 交替高矮，看起来像排版事故而不是"圆角档位"；
+ * ③ AMOLED 下 surface 色接近纯黑，整排色块几乎看不见。
+ * 现在：中文名、等高色块、圆角跟随当前档位，下面直接摆按钮/标签/开关看实际效果。
+ */
 @Composable
 private fun AppearancePreviewCard() {
     val scheme = MaterialTheme.colorScheme
     val swatches = listOf(
-        "primary" to scheme.primary,
-        "container" to scheme.primaryContainer,
-        "secondary" to scheme.secondaryContainer,
-        "tertiary" to scheme.tertiaryContainer,
-        "surface" to scheme.surfaceContainerHighest,
+        "主色" to scheme.primary,
+        "主容器" to scheme.primaryContainer,
+        "次级" to scheme.secondaryContainer,
+        "第三" to scheme.tertiaryContainer,
+        "表面" to scheme.surfaceContainerHighest,
     )
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
         Text(
-            "预览 · 当前色板与圆角",
+            "预览 · 当前配色与圆角",
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
         )
-        Row(
+        Column(
             Modifier.fillMaxWidth()
                 .clip(SonaUi.groupedShape(GroupPosition.SINGLE))
                 .background(MaterialTheme.colorScheme.surfaceContainer)
                 .padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            swatches.forEachIndexed { index, (label, color) ->
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(
-                        Modifier.fillMaxWidth()
-                            .height(if (index % 2 == 0) 34.dp else 44.dp)
-                            // 交替两档半径，圆角 dial 的效果一眼可见。
-                            .clip(SonaUi.shapeOf(SonaUi.radius(if (index % 2 == 0) 10.dp else 18.dp)))
-                            .background(color),
-                    )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                swatches.forEach { (label, color) ->
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            Modifier.fillMaxWidth().height(40.dp)
+                                // 圆角跟随当前档位：调圆角时这一排会一起变，效果直接可见。
+                                .clip(SonaUi.shapeOf(SonaUi.radius(12.dp)))
+                                .background(color),
+                        )
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                }
+            }
+            HorizontalDivider(
+                Modifier.padding(vertical = 12.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .clip(SonaUi.shapeOf(SonaUi.radius(20.dp)))
+                        .background(MaterialTheme.colorScheme.primary)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
                     Text(
-                        label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        modifier = Modifier.padding(top = 6.dp),
+                        "按钮",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onPrimary,
                     )
                 }
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier
+                        .clip(SonaUi.shapeOf(SonaUi.radius(20.dp)))
+                        .background(MaterialTheme.colorScheme.secondaryContainer)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        "标签",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                Switch(checked = true, onCheckedChange = null)
             }
         }
     }
+}
+
+/** 设置页搜索：与详情页共用 M3 的 [SearchBar]，只是不展开成全屏搜索态。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SearchBar(
+        modifier = modifier,
+        expanded = false,
+        onExpandedChange = {},
+        inputField = {
+            SearchBarDefaults.InputField(
+                query = query,
+                onQueryChange = onQueryChange,
+                onSearch = {},
+                expanded = false,
+                onExpandedChange = {},
+                placeholder = { Text("搜索设置项") },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(Icons.Rounded.Clear, contentDescription = "清除搜索")
+                        }
+                    }
+                },
+            )
+        },
+        content = {},
+    )
 }
 
 @Composable

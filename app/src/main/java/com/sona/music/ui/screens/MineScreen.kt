@@ -5,11 +5,11 @@ package com.sona.music.ui.screens
 
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.PlaylistAdd
+import com.sona.music.ui.components.ListRowDivider
 import com.sona.music.ui.components.SonaEmptyState
 import com.sona.music.ui.components.SonaTopBar
 import com.sona.music.ui.components.nameActions
 import com.sona.music.ui.components.AccountProfileCard
-import com.sona.music.ui.theme.GroupPosition
 import com.sona.music.ui.theme.SonaUi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -212,12 +212,12 @@ fun MineScreen(
             }
         }
         if (loggedIn) item {
+            // 无容器：透明底 + 分隔线。历史/歌单都是"一行内容"，不是卡片。
+            Column {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = SonaUi.groupedItemGap / 2)
-                    .clip(SonaUi.groupedShape(GroupPosition.SINGLE))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                     .nameActions("播放历史") { onOpenHistory() }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -241,6 +241,8 @@ fun MineScreen(
                     )
                 }
                 Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+            }
+                ListRowDivider()
             }
         }
         item {
@@ -279,17 +281,17 @@ fun MineScreen(
         }
         if (selectedPlaylistTab == 0) {
             items(specialPlaylists.size) { index ->
-                PlaylistRow(specialPlaylists[index], onOpenPlaylist, GroupPosition.of(index, specialPlaylists.size))
+                PlaylistRow(specialPlaylists[index], onOpenPlaylist)
             }
             items(regularCreatedPlaylists.size) { index ->
-                PlaylistRow(regularCreatedPlaylists[index], onOpenPlaylist, GroupPosition.of(index, regularCreatedPlaylists.size))
+                PlaylistRow(regularCreatedPlaylists[index], onOpenPlaylist)
             }
             if (!isLoading && specialPlaylists.isEmpty() && regularCreatedPlaylists.isEmpty()) item {
                 EmptyPlaylistTab("暂无自建歌单")
             }
         } else {
             items(collectedPlaylists.size) { index ->
-                PlaylistRow(collectedPlaylists[index], onOpenPlaylist, GroupPosition.of(index, collectedPlaylists.size))
+                PlaylistRow(collectedPlaylists[index], onOpenPlaylist)
             }
             if (!isLoading && collectedPlaylists.isEmpty()) item {
                 EmptyPlaylistTab("暂无收藏歌单")
@@ -312,16 +314,14 @@ private fun EmptyPlaylistTab(message: String) {
 private fun PlaylistRow(
     playlist: Playlist,
     onOpenPlaylist: (Playlist) -> Unit,
-    position: GroupPosition = GroupPosition.SINGLE,
 ) {
-    // m3e 分段列表：相邻歌单行内侧小圆角贴合、首末行外侧大圆角。
+    // 无容器行：透明底 + 缩进分隔线，封面保留自身圆角。
+    Column {
     Row(
         modifier = Modifier.fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = SonaUi.groupedRowGap / 2)
-            .clip(SonaUi.groupedShape(position))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(horizontal = 16.dp)
             .nameActions(playlist.title) { onOpenPlaylist(playlist) }
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PlaylistArtwork(playlist, Modifier.size(58.dp))
@@ -339,6 +339,8 @@ private fun PlaylistRow(
             )
         }
         Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+    }
+        ListRowDivider()
     }
 }
 
