@@ -207,8 +207,8 @@ private data class SongActionTarget(
 )
 private const val MAX_VIP_CLAIM_ATTEMPTS_PER_DAY = 3
 
-@OptIn(ExperimentalMaterial3Api::class)
-@OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+// @OptIn 不可重复标注：m3 的实验 API 与 sharedBounds 共用一行。
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun SonaApp(
     settingsRepository: SettingsRepository,
