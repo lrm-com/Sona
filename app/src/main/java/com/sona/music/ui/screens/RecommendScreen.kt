@@ -70,17 +70,18 @@ fun RecommendScreen(
     onPlayAll: () -> Unit,
     onLogin: () -> Unit,
 ) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(bottom = 20.dp),
-    ) {
-        item {
-            if (LocalSongSelection.current?.state?.active == true) SongSelectionToolbar() else SonaTopBar(
-                title = kind.title,
-                onBack = onBack,
-                divider = false,
-            )
-        }
+    // 顶栏固定在列表之上（Column + weight），不再是列表的第一个 item：
+    // 否则列表一滚动就钻进状态栏下面，标题与状态栏的衔接也无从统一。
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        if (LocalSongSelection.current?.state?.active == true) SongSelectionToolbar() else SonaTopBar(
+            title = kind.title,
+            onBack = onBack,
+            divider = false,
+        )
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(bottom = 20.dp),
+        ) {
         item {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 14.dp),
@@ -174,6 +175,7 @@ fun RecommendScreen(
                     )
                 }
             }
+        }
         }
     }
 }

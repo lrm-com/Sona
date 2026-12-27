@@ -50,17 +50,18 @@ fun ChartsScreen(
     onRefresh: () -> Unit,
     onOpenChart: (KugouRank) -> Unit,
 ) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(bottom = 20.dp),
-    ) {
-        item {
-            SonaTopBar(
-                title = "排行榜",
-                onBack = onBack,
-                divider = false,
-            )
-        }
+    // 顶栏固定在列表之上（Column + weight），不再是列表的第一个 item：
+    // 否则列表一滚动就钻进状态栏下面，标题与状态栏的衔接也无从统一。
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        SonaTopBar(
+            title = "排行榜",
+            onBack = onBack,
+            divider = false,
+        )
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(bottom = 20.dp),
+        ) {
         when {
             isLoading && ranks.isEmpty() -> item {
                 Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
@@ -81,6 +82,7 @@ fun ChartsScreen(
             else -> items(ranks, key = { it.rankId }) { rank ->
                 ChartRow(rank = rank, onClick = { onOpenChart(rank) })
             }
+        }
         }
     }
 }

@@ -49,6 +49,7 @@ import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import com.sona.music.model.Song
 import com.sona.music.model.Playlist
+import com.sona.music.ui.components.SonaTopBar
 import com.sona.music.ui.components.PlaylistTile
 import com.sona.music.ui.components.SectionHeader
 import com.sona.music.ui.theme.GroupPosition
@@ -103,62 +104,51 @@ fun HomeScreen(
             }
         },
     ) {
-        Box(Modifier.fillMaxSize()) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 16.dp),
-            ) {
-        item {
-            Row(
+        Column(Modifier.fillMaxSize()) {
+            // 首页也用 SonaTopBar：标题/副标题/操作区与其余页面同构，滚动遮罩与无障碍语义一致。
+            SonaTopBar(
+                title = "Sona",
+                subtitle = "听见热爱",
+                actions = {
+                    IconButton(onClick = onOpenSearch) {
+                        Icon(Icons.Rounded.Search, contentDescription = "搜索")
+                    }
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(start = 16.dp, end = 8.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .size(48.dp)
+                    // 涟漪随圆形裁剪（方形 Box 上的 clickable 会画出圆角矩形波纹）。
+                    .clip(CircleShape)
+                    .clickable(onClick = onOpenProfile),
+                contentAlignment = Alignment.Center,
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Sona", style = MaterialTheme.typography.headlineMedium)
-                    Text(
-                        "听见热爱",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                IconButton(onClick = onOpenSearch) {
-                    Icon(Icons.Rounded.Search, contentDescription = "搜索")
-                }
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        // 涟漪随圆形裁剪（方形 Box 上的 clickable 会画出圆角矩形波纹）。
-                        .clip(CircleShape)
-                        .clickable(onClick = onOpenProfile),
-                    contentAlignment = Alignment.Center,
+                Surface(
+                    modifier = Modifier.size(38.dp),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 ) {
-                    Surface(
-                        modifier = Modifier.size(38.dp),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ) {
-                        if (!avatarUrl.isNullOrBlank()) {
-                            AsyncImage(
-                                model = avatarUrl,
-                                contentDescription = "我的",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        } else {
-                            Icon(
-                                Icons.Rounded.Person,
-                                contentDescription = "我的",
-                                modifier = Modifier.padding(8.dp),
-                            )
-                        }
+                    if (!avatarUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = avatarUrl,
+                            contentDescription = "我的",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Icon(
+                            Icons.Rounded.Person,
+                            contentDescription = "我的",
+                            modifier = Modifier.padding(8.dp),
+                        )
                     }
                 }
             }
-        }
+                },
+            )
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(bottom = 16.dp),
+            ) {
         item(key = "personal-radio") { radioContent() }
         item {
             SectionHeader(

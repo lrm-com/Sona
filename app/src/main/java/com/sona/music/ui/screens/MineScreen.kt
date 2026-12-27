@@ -94,23 +94,23 @@ fun MineScreen(
     val collectedPlaylists = playlists.filter {
         it !in specialPlaylists && (it.kind == PlaylistKind.FAVORITE || it.kind == PlaylistKind.COLLECTED)
     }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(bottom = 20.dp),
-    ) {
-        item {
-            SonaTopBar(
-                title = "我的",
-                onBack = onBack,
-                divider = false,
-                actions = {
-                    // 刷新 / 导入歌单 moved to the bottom tools pill (PageToolsFab).
-                    androidx.compose.material3.IconButton(onClick = onSettings) {
-                        Icon(Icons.Rounded.Settings, contentDescription = "设置")
-                    }
-                },
-            )
-        }
+    // 顶栏固定在列表之上（Column + weight），不再是列表的第一个 item。
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        SonaTopBar(
+            title = "我的",
+            onBack = onBack,
+            divider = false,
+            actions = {
+                // 刷新 / 导入歌单 moved to the bottom tools pill (PageToolsFab).
+                androidx.compose.material3.IconButton(onClick = onSettings) {
+                    Icon(Icons.Rounded.Settings, contentDescription = "设置")
+                }
+            },
+        )
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(bottom = 20.dp),
+        ) {
         item {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -296,6 +296,7 @@ fun MineScreen(
             if (!isLoading && collectedPlaylists.isEmpty()) item {
                 EmptyPlaylistTab("暂无收藏歌单")
             }
+        }
         }
     }
 }

@@ -10,6 +10,7 @@ import com.sona.music.ui.state.LocalSongSelection
 import com.sona.music.ui.components.SongSelectionToolbar
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -46,17 +47,18 @@ fun HistoryScreen(
     onPlaySong: (Song) -> Unit,
     onMoreSong: (Song) -> Unit,
 ) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(bottom = 20.dp),
-    ) {
-        item {
-            if (LocalSongSelection.current?.state?.active == true) SongSelectionToolbar() else SonaTopBar(
-                title = "播放历史",
-                onBack = onBack,
-                divider = false,
-            )
-        }
+    // 顶栏固定在列表之上（Column + weight），不再是列表的第一个 item：
+    // 否则列表一滚动就钻进状态栏下面，标题与状态栏的衔接也无从统一。
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        if (LocalSongSelection.current?.state?.active == true) SongSelectionToolbar() else SonaTopBar(
+            title = "播放历史",
+            onBack = onBack,
+            divider = false,
+        )
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(bottom = 20.dp),
+        ) {
         item {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 6.dp),
@@ -90,6 +92,7 @@ fun HistoryScreen(
                 onClick = { onPlaySong(song) },
                 onMore = { onMoreSong(song) },
             )
+        }
         }
     }
 }
