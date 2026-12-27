@@ -117,6 +117,22 @@ internal object SonaUi {
     val artworkShape: RoundedCornerShape
         get() = RoundedCornerShape(percent = (12 * shapeScaleFactor).roundToInt())
 
+    /**
+     * 图标尺寸只有四档。之前全仓散落 18/20/22/24/28/32/36/52dp 八种，
+     * 同一屏里两个"行内小图标"可能一个 20 一个 22，读起来就是不整齐。
+     *
+     * - [iconSizeInline]：行内徽标、开关旁的小勾
+     * - [iconSizeDefault]：列表行图标、顶栏动作、按钮图标
+     * - [iconSizeLarge]：播放页次级控制、封面占位
+     * - [iconSizeTransport]：上一首/下一首这类主传输图标
+     * - [iconSizeHero]：播放/暂停按钮里的图标
+     */
+    val iconSizeInline = 18.dp
+    val iconSizeDefault = 24.dp
+    val iconSizeLarge = 28.dp
+    val iconSizeTransport = 36.dp
+    val iconSizeHero = 52.dp
+
     const val motionShortMillis = 160
     const val motionStandardMillis = 240
     const val motionEmphasizedMillis = 360

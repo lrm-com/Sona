@@ -68,6 +68,8 @@ import com.sona.music.model.Song
 import com.sona.music.ui.components.PlaybackWaveTrack
 import com.sona.music.ui.components.LocalWavyProgress
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.unit.Dp
+import com.sona.music.ui.theme.SonaUi
 
 @Composable
 internal fun FullControls(
@@ -246,7 +248,7 @@ private fun MainTransport(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         FilledTonalIconButton(onClick = onPrevious, enabled = canPrevious && transportEnabled, modifier = Modifier.size(68.dp)) {
-            Icon(Icons.Rounded.SkipPrevious, contentDescription = "上一首", modifier = Modifier.size(36.dp))
+            Icon(Icons.Rounded.SkipPrevious, contentDescription = "上一首", modifier = Modifier.size(SonaUi.iconSizeTransport))
         }
         // 主操作**必须是正圆**：M3E 的有机轮廓只用于插画/装饰，给按钮用会被读成"渲染坏了"。
         // 强调只靠颜色与尺寸，图形切换仍然走 AnimatedContent。
@@ -272,12 +274,12 @@ private fun MainTransport(
                 Icon(
                     if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = if (playing) "暂停" else "播放",
-                    modifier = Modifier.size(52.dp),
+                    modifier = Modifier.size(SonaUi.iconSizeHero),
                 )
             }
         }
         FilledTonalIconButton(onClick = onNext, enabled = transportEnabled, modifier = Modifier.size(68.dp)) {
-            Icon(Icons.Rounded.SkipNext, contentDescription = "下一首", modifier = Modifier.size(36.dp))
+            Icon(Icons.Rounded.SkipNext, contentDescription = "下一首", modifier = Modifier.size(SonaUi.iconSizeTransport))
         }
     }
 }
@@ -287,12 +289,12 @@ private fun PlayerIcon(
     icon: ImageVector,
     description: String,
     onClick: () -> Unit = {},
-    iconSize: Int = 28,
+    iconSize: Dp = SonaUi.iconSizeLarge,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     enabled: Boolean = true,
 ) {
     IconButton(onClick = onClick, enabled = enabled) {
-        Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(iconSize.dp))
+        Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(iconSize))
     }
 }
 
