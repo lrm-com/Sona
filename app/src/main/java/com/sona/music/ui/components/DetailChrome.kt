@@ -196,42 +196,10 @@ fun DetailSearchPage(
  */
 @Composable
 fun SearchPromptHint(subtitle: String, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(horizontal = 32.dp),
-        ) {
-            // 与列表空态同一套插图：团块底 + 图标，全应用的空态长相一致。
-            val breathe = rememberBreatheAmount()
-            Box(Modifier.size(72.dp)) {
-                Box(
-                    Modifier.fillMaxSize()
-                        .clip(OrganicBlobShape(0.10f + 0.16f * breathe))
-                        .background(MaterialTheme.colorScheme.surfaceContainer),
-                )
-                Icon(
-                    Icons.Rounded.Search,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.Center).size(30.dp),
-                )
-            }
-            Text(
-                "输入关键词开始搜索",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(top = 14.dp),
-            )
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        }
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        SonaEmptyState("输入关键词开始搜索", subtitle, icon = Icons.Rounded.Search)
     }
 }
-
 @Composable
 internal fun DetailOverflowMenu(
     onRefresh: (() -> Unit)? = null,

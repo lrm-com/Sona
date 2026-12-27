@@ -76,6 +76,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.material.icons.rounded.MusicNote
+import com.sona.music.ui.components.SonaEmptyState
 import com.sona.music.ui.components.TimedLyricParagraph
 import com.sona.music.ui.components.rememberLyricPosition
 import com.sona.music.ui.components.rememberPlayerMotionEnabled
@@ -294,12 +296,13 @@ internal fun LyricsPage(
                     )
                 }
                 lyrics.isEmpty() -> item {
-                    Text(
-                        error ?: "暂无歌词",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = settings.lyricFontSize.sp,
-                        modifier = Modifier.fillMaxWidth().padding(top = 72.dp),
-                        textAlign = if (settings.lyricCentered) TextAlign.Center else TextAlign.Start,
+                    // 整页只有一行灰字，是全 App 最空的界面；给小尺寸团块插画。
+                    SonaEmptyState(
+                        title = error ?: "暂无歌词",
+                        subtitle = if (error != null) "歌词加载失败，可以稍后重试" else "这首歌没有提供歌词",
+                        icon = Icons.Rounded.MusicNote,
+                        compact = true,
+                        modifier = Modifier.padding(top = 48.dp),
                     )
                 }
             }

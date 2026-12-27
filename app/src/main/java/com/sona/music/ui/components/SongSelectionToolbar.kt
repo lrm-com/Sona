@@ -171,13 +171,7 @@ internal fun PageToolsFab(
                 }
             }
         }
-        // 工具 FAB 的按压形变：圆 → 有机形，与列表浮动按钮同一套手感。
-        val fabInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-        FloatingActionButton(
-            onClick = { expanded = !expanded },
-            interactionSource = fabInteraction,
-            modifier = Modifier.pressMorph(fabInteraction),
-        ) {
+        FloatingActionButton(onClick = { expanded = !expanded }) {
             Icon(Icons.Rounded.Menu, contentDescription = "页面工具")
         }
     }

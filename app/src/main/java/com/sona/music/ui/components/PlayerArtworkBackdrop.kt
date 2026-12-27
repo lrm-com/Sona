@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -19,27 +20,39 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import com.sona.music.data.PlayerBackdropStyle
 
 /**
- * 播放页的封面派生背景。
+ * 播放页背景（两种风格，设置项 `播放页背景` 可切换，默认 [PlayerBackdropStyle.ORGANIC]）。
  *
- * 结构参照"上取封面色 → 下压黑"的沉浸式播放页：顶部保留封面主色（略微压暗以托住
- * 白色状态栏图标），向下连续掉进纯黑，底部控制区完全落在黑色上。
+ * ORGANIC（新版，"上取封面色 → 下压黑"）：
+ * - 用封面的**重度模糊图**打底，而不是纯色 —— 纯色没有结构，看起来只是"深色背景"。
+ * - 只叠**一层**连续竖直遮罩。旧实现在渐变之上又平涂了一层 12% 黑给顶栏，
+ *   两者交界处出现一条硬边、且顶部整体偏灰（用户反馈的"偏色/色差带"），这里去掉那一层。
+ * - 遮罩曲线在顶部保留可读性的同时尽量让封面色透出来：
+ *   0.34（状态栏）→ 0.26（标题区，露出颜色）→ 0.34 → 0.60 → 0.84 → 0.97。
+ * - 底部 26% 再收口到纯黑：控制区、进度条、星级落在真正的黑色上。
  *
- * 旧实现的两个问题：
- * 1. 遮罩用的是 `background` 色而不是黑，底部 0.88 的 alpha 把封面色洗成灰底，
- *    整屏读起来是"深灰 + 一点颜色"，而不是"封面色掉进黑里"。
- * 2. 模糊之后没有饱和度补偿，模糊本身会降低色浓度，颜色进一步发灰。
- *
- * 模糊位图来自 [DetailArtwork.blurred]（小图 CPU 三趟盒式模糊），这里只做绘制期的
- * 饱和度补偿，不额外生成位图，滚动与切歌都不会新增分配。
+ * CLASSIC（旧版）：封面主色平铺 + 底部渐黑。保留给喜欢干净底的用户。
  */
 @Composable
-internal fun PlayerArtworkBackdrop(artwork: DetailArtwork, modifier: Modifier = Modifier) {
-    // 模糊会降低观感色浓度；按经验补 25% 饱和度，接近封面原色的鲜艳度。
-    // 显式写出 4x5 矩阵，不依赖 ColorMatrix 的便捷方法在不同 Compose 版本上的行为。
+internal fun PlayerArtworkBackdrop(
+    artwork: DetailArtwork,
+    style: PlayerBackdropStyle = PlayerBackdropStyle.ORGANIC,
+    modifier: Modifier = Modifier,
+) {
+    when (style) {
+        PlayerBackdropStyle.ORGANIC -> OrganicBackdrop(artwork, modifier)
+        PlayerBackdropStyle.CLASSIC -> ClassicBackdrop(modifier)
+    }
+}
+
+@Composable
+private fun OrganicBackdrop(artwork: DetailArtwork, modifier: Modifier) {
+    // 模糊会降低色浓度；补 20% 饱和度。补得太多（>1.3）会让暖色封面整体发黄。
+    // 显式写出 4x5 矩阵，不依赖 ColorMatrix 便捷方法在不同 Compose 版本上的行为。
     val saturation = remember {
-        val s = 1.25f
+        val s = 1.20f
         val inv = 1f - s
         val lr = 0.213f
         val lg = 0.715f
@@ -55,7 +68,7 @@ internal fun PlayerArtworkBackdrop(artwork: DetailArtwork, modifier: Modifier = 
             ),
         )
     }
-    Box(modifier.fillMaxSize().background(Color.Black)) {
+    Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         artwork.blurred?.let { bitmap ->
             Image(
                 bitmap.asImageBitmap(),
@@ -65,36 +78,39 @@ internal fun PlayerArtworkBackdrop(artwork: DetailArtwork, modifier: Modifier = 
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        // 黑色竖直遮罩：顶部只压 0.18（保留封面色），到底部 0.92。
-        // 用黑色而不是 background 色，才有"从彩色掉进黑"的过渡，不会出现灰底感。
+        // 唯一的一层遮罩：顶部压暗托住状态栏/标题，中段回退让封面色透出来，底部掉进黑。
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.18f),
-                    0.40f to Color.Black.copy(alpha = 0.45f),
-                    0.72f to Color.Black.copy(alpha = 0.78f),
-                    1f to Color.Black.copy(alpha = 0.92f),
+                    0f to Color.Black.copy(alpha = 0.34f),
+                    0.10f to Color.Black.copy(alpha = 0.26f),
+                    0.34f to Color.Black.copy(alpha = 0.34f),
+                    0.60f to Color.Black.copy(alpha = 0.60f),
+                    0.84f to Color.Black.copy(alpha = 0.84f),
+                    1f to Color.Black.copy(alpha = 0.97f),
                 ),
             ),
         )
-        // 底部收口到纯黑：控制区、星级、进度条都落在真正的黑色上。
+        // 底部收口到纯黑（与控制区等高），避免黑到"将近黑"的半灰。
         Box(
             Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.22f)
+                .fillMaxHeight(0.26f)
                 .align(Alignment.BottomCenter)
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        1f to Color.Black,
-                    ),
-                ),
+                .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black)),
         )
     }
 }
 
-/**
- * 播放页顶栏的底衬：把封面色再压暗一档，让标题与状态栏图标在浅色封面上也读得清。
- * 单独抽出来是因为背景本身仍是封面图，派生色需要同一份来源。
- */
-internal val PlayerHeaderScrim: Color = Color.Black.copy(alpha = 0.12f)
+@Composable
+private fun ClassicBackdrop(modifier: Modifier) {
+    Box(
+        modifier.fillMaxSize().background(
+            Brush.verticalGradient(
+                0f to MaterialTheme.colorScheme.background,
+                0.55f to MaterialTheme.colorScheme.background,
+                1f to Color.Black,
+            ),
+        ),
+    )
+}

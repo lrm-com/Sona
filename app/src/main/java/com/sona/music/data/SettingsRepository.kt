@@ -43,6 +43,15 @@ enum class FloatingLyricsColor(val argb: Int, val label: String) {
     }
 }
 enum class PlaybackMode { SEQUENCE, LIST_LOOP, SINGLE_LOOP, SHUFFLE }
+
+/** 播放页背景风格：都依赖封面派生色，只是绘制方式不同。 */
+enum class PlayerBackdropStyle(val label: String) {
+    /** 新版：封面重模糊图 + 单层连续遮罩，颜色有结构感。 */
+    ORGANIC("动态模糊"),
+
+    /** 旧版：封面主色平铺，底部渐黑。 */
+    CLASSIC("纯色渐变"),
+}
 enum class AudioQuality(val apiValue: String, val label: String) {
     STANDARD("128", "标准"),
     HIGH("320", "高品"),
@@ -122,6 +131,7 @@ data class SonaSettings(
     val audioEffect: AudioEffectMode = AudioEffectMode.ORIGINAL,
     /** 全局播放倍速，0.5×–2.0×；FM 电台同受其影响（peak 模式不与倍速混用）。 */
     val playbackSpeed: Float = 1f,
+    val playerBackdropStyle: PlayerBackdropStyle = PlayerBackdropStyle.ORGANIC,
     val immersivePlayer: Boolean = false,
     val keepScreenOn: Boolean = false,
     val lyricFontSize: Int = 24,
@@ -172,6 +182,7 @@ class SettingsRepository(context: Context) {
             .putString("audio_quality", next.audioQuality.name)
             .putString("audio_effect", next.audioEffect.name)
             .putFloat("playback_speed", next.playbackSpeed.coerceIn(0.5f, 2f))
+            .putString("player_backdrop_style", next.playerBackdropStyle.name)
             .putBoolean("immersive_player", next.immersivePlayer)
             .putBoolean("keep_screen_on", next.keepScreenOn)
             .putInt("lyric_font_size", next.lyricFontSize)
@@ -261,6 +272,10 @@ class SettingsRepository(context: Context) {
         audioQuality = enumValueOrDefault(preferences.getString("audio_quality", null), AudioQuality.HIGH),
         audioEffect = enumValueOrDefault(preferences.getString("audio_effect", null), AudioEffectMode.ORIGINAL),
         playbackSpeed = preferences.getFloat("playback_speed", 1f).coerceIn(0.5f, 2f),
+        playerBackdropStyle = enumValueOrDefault(
+            preferences.getString("player_backdrop_style", null),
+            PlayerBackdropStyle.ORGANIC,
+        ),
         immersivePlayer = preferences.getBoolean("immersive_player", false),
         keepScreenOn = preferences.getBoolean("keep_screen_on", false),
         lyricFontSize = preferences.getInt("lyric_font_size", 24),

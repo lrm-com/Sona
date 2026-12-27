@@ -8,8 +8,6 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,7 +15,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
@@ -26,78 +23,100 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
- * M3 Expressive 的有机形状（blob）与其配套的 Morphing。
+ * M3 Expressive 的有机形状（organic shape / blob）与其 Morphing。
  *
- * 四条对称的三次贝塞尔在圆与柔和的有机形之间插值：[morph] = 0 是正圆，
- * 1 是完全展开的团块。所有用到 blob 的地方共用 [organicBlobPath] 这一份几何，
- * 避免"启动页一个形状、播放按钮另一个形状"。
+ * 设计约束（这一条比实现重要）：
+ * - 有机形状是**插画与装饰**语言，不是可点控件的轮廓。主操作按钮（播放/暂停）、
+ *   FAB、列表行、头像都保持规整形状，否则会读成"渲染坏了"。
+ * - 一幅插画里各块轮廓必须不同，所以形状由 [BlobVariant] 决定，而不是复用同一条 path。
+ * - 所有 blob 共用 [blobPath] 这一份几何，禁止各自手搓贝塞尔。
  */
-internal fun organicBlobPath(size: Size, morph: Float): Path {
-    val w = size.width
-    val h = size.height
+internal enum class BlobVariant(
+    /** 瓣数：越多越"花"。 */
+    val lobes: Int,
+    /** 起伏幅度：0 是正圆，0.1 已经相当不规则。 */
+    val amplitude: Float,
+    /** 相位：同瓣数的两块靠相位错开，避免看起来是复制粘贴。 */
+    val phase: Float,
+) {
+    /** 多瓣柔和：空态插画里的主团块。 */
+    LOBED(lobes = 7, amplitude = 0.052f, phase = 0f),
+
+    /** 轻起伏，接近圆：次级团块。 */
+    SOFT(lobes = 5, amplitude = 0.030f, phase = 0.9f),
+
+    /** 角感更强：小块装饰。 */
+    ANGULAR(lobes = 6, amplitude = 0.082f, phase = 2.1f),
+
+    /** 不规则椭圆：最小块的点缀。 */
+    PEBBLE(lobes = 3, amplitude = 0.055f, phase = 3.4f),
+}
+
+/**
+ * 生成一条有机轮廓。[morph] 0 → 正圆，1 → 该变体的完整起伏。
+ *
+ * 用 72 段折线逼近：在 28–152dp 的尺寸上肉眼看不出折角，
+ * 却避免了为每个变体手写四段贝塞尔、且能任意调瓣数。
+ */
+internal fun blobPath(size: Size, variant: BlobVariant, morph: Float): Path {
     val t = morph.coerceIn(0f, 1f)
-    return Path().apply {
-        moveTo(w * .5f, h * (.04f + .03f * t))
-        cubicTo(w * (.75f + .06f * t), h * (.04f - .02f * t), w * (.96f + .02f * t), h * (.25f + .05f * t), w * .96f, h * .5f)
-        cubicTo(w * (.96f - .04f * t), h * (.75f + .05f * t), w * (.75f + .02f * t), h * (.96f - .04f * t), w * .5f, h * .96f)
-        cubicTo(w * (.25f - .05f * t), h * (.96f + .01f * t), w * (.04f + .03f * t), h * (.75f - .04f * t), w * .04f, h * .5f)
-        cubicTo(w * (.04f + .05f * t), h * (.25f - .04f * t), w * (.25f - .02f * t), h * (.04f + .04f * t), w * .5f, h * (.04f + .03f * t))
-        close()
+    val cx = size.width / 2f
+    val cy = size.height / 2f
+    val rx = size.width / 2f
+    val ry = size.height / 2f
+    val steps = 72
+    val path = Path()
+    for (i in 0..steps) {
+        val angle = i * 2.0 * PI / steps
+        val wobble = 1f + variant.amplitude * t * sin(variant.lobes * angle + variant.phase)
+        val x = cx + cos(angle).toFloat() * rx * wobble
+        val y = cy + sin(angle).toFloat() * ry * wobble
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
     }
+    path.close()
+    return path
 }
 
 /** 把 blob 几何包装成 [Shape]，这样 clip / Surface / Card 都能吃到形变。 */
-internal class OrganicBlobShape(private val morph: Float) : Shape {
+internal class OrganicBlobShape(
+    private val morph: Float,
+    private val variant: BlobVariant = BlobVariant.SOFT,
+) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
-        Outline.Generic(organicBlobPath(size, morph))
+        Outline.Generic(blobPath(size, variant, morph))
 }
 
-/** 四条贝塞尔描边版 blob（不填充），用于骨架与空态的"呼吸"轮廓。 */
+/** 会形变的单块团块：开屏标志、以及需要"呼吸"的装饰。 */
 @Composable
-internal fun OrganicBlob(active: Boolean, color: Color, modifier: Modifier = Modifier) {
+internal fun OrganicBlob(
+    active: Boolean,
+    color: Color,
+    modifier: Modifier = Modifier,
+    variant: BlobVariant = BlobVariant.LOBED,
+    strength: Float = 1f,
+) {
     val motion = rememberPlayerMotionEnabled()
     val amount by animateFloatAsState(
         targetValue = if (active) 1f else 0f,
         animationSpec = if (motion) spring(dampingRatio = 0.85f, stiffness = 300f) else snap(),
         label = "organicShapeMorph",
     )
-    Canvas(modifier) { drawPath(organicBlobPath(size, amount), color) }
+    Canvas(modifier) { drawPath(blobPath(size, variant, amount * strength), color) }
 }
 
 /**
- * 按压时的形状响应：按下圆 → 有机形，松手弹回。
- *
- * 必须传入控件自己正在用的 [interaction]（通常由 Button/FAB 的 `interactionSource`
- * 参数提供），否则拿不到按压状态。系统关闭动画或省电模式下直接返回原 Modifier，
- * 不做任何形变。
- */
-@Composable
-internal fun Modifier.pressMorph(
-    interaction: MutableInteractionSource,
-    strength: Float = 0.34f,
-): Modifier {
-    val motion = rememberPlayerMotionEnabled()
-    if (!motion) return this
-    val pressed by interaction.collectIsPressedAsState()
-    val amount by animateFloatAsState(
-        targetValue = if (pressed) strength else 0f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 620f),
-        label = "pressMorph",
-    )
-    if (amount <= 0.01f) return this
-    return clip(OrganicBlobShape(amount))
-}
-
-/**
- * 缓慢的 0→1→0 呼吸量，用于空态插图。
+ * 缓慢的 0→1→0 呼吸量。
  *
  * 不用 `rememberInfiniteTransition`：那个在省电模式与"移除动画"下仍会逐帧推进。
- * 这里由协程按周期翻转目标值，[enabled] 为 false 时停在中点不动。
+ * 这里由协程按周期翻转目标值，条件不满足时停住不动。
  */
 @Composable
-internal fun rememberBreatheAmount(periodMillis: Int = 4200, enabled: Boolean = true): Float {
+internal fun rememberBreatheAmount(periodMillis: Int = 6400, enabled: Boolean = true): Float {
     val motion = rememberPlayerMotionEnabled()
     var target by remember { mutableStateOf(false) }
     LaunchedEffect(motion, enabled, periodMillis) {
@@ -115,5 +134,9 @@ internal fun rememberBreatheAmount(periodMillis: Int = 4200, enabled: Boolean = 
     return value
 }
 
-/** 静态有机圆角：给骨架这类"数量多、不能逐帧动"的占位块用，零动画开销。 */
-internal fun organicSkeletonShape(morph: Float = 0.28f): Shape = OrganicBlobShape(morph)
+/**
+ * 播放页播放按钮**不再**做形状形变（见文件头的约束）。这里保留一个占位说明，
+ * 避免以后有人又把 blob 加回主操作按钮：需要强调时用颜色/尺寸，不要用轮廓。
+ */
+internal fun organicSkeletonShape(morph: Float = 0.26f): Shape =
+    OrganicBlobShape(morph, BlobVariant.SOFT)

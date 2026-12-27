@@ -3,6 +3,9 @@
 
 package com.sona.music.ui.screens
 
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material3.FilledTonalButton
+import com.sona.music.ui.components.SonaEmptyState
 import com.sona.music.ui.components.SonaTopBar
 import com.sona.music.ui.state.LocalSongSelection
 import com.sona.music.ui.components.SongSelectionToolbar
@@ -130,17 +133,14 @@ fun RecommendScreen(
                 }
             }
             songs.isEmpty() -> item {
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 34.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(error ?: "${kind.title}暂无内容", style = MaterialTheme.typography.titleMedium)
-                    if (error != null) {
-                        TextButton(onClick = onRefresh, modifier = Modifier.padding(top = 6.dp)) {
-                            Text("重试")
-                        }
-                    }
-                }
+                SonaEmptyState(
+                    title = error ?: "${kind.title}暂无内容",
+                    subtitle = if (error != null) "网络或服务可能暂时不可用" else "稍后再来看看",
+                    icon = Icons.Rounded.Explore,
+                    actions = if (error != null) {
+                        { FilledTonalButton(onClick = onRefresh) { Text("重试") } }
+                    } else null,
+                )
             }
             else -> {
                 item {

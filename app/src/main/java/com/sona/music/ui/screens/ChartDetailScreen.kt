@@ -35,6 +35,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import androidx.compose.material3.FilledTonalButton
+import com.sona.music.ui.components.SonaEmptyState
 import com.sona.music.ui.components.SonaTopBar
 import com.sona.music.data.KugouRank
 import com.sona.music.model.Song
@@ -110,17 +112,14 @@ fun ChartDetailScreen(
                 }
             }
             songs.isEmpty() -> item {
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 34.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(error ?: "${rank.name}暂无内容", style = MaterialTheme.typography.titleMedium)
-                    if (error != null) {
-                        TextButton(onClick = onRefresh, modifier = Modifier.padding(top = 6.dp)) {
-                            Text("重试")
-                        }
-                    }
-                }
+                SonaEmptyState(
+                    title = error ?: "${rank.name}暂无内容",
+                    subtitle = if (error != null) "网络或服务可能暂时不可用" else "稍后再来看看，或换个榜单",
+                    icon = Icons.Rounded.Leaderboard,
+                    actions = if (error != null) {
+                        { FilledTonalButton(onClick = onRefresh) { Text("重试") } }
+                    } else null,
+                )
             }
             else -> {
                 item {

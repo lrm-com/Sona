@@ -66,8 +66,8 @@ import androidx.compose.ui.unit.dp
 import com.sona.music.data.PlaybackMode
 import com.sona.music.model.Song
 import com.sona.music.ui.components.PlaybackWaveTrack
-import com.sona.music.ui.components.OrganicBlob
 import com.sona.music.ui.components.LocalWavyProgress
+import androidx.compose.foundation.shape.CircleShape
 
 @Composable
 internal fun FullControls(
@@ -248,14 +248,19 @@ private fun MainTransport(
         FilledTonalIconButton(onClick = onPrevious, enabled = canPrevious && transportEnabled, modifier = Modifier.size(68.dp)) {
             Icon(Icons.Rounded.SkipPrevious, contentDescription = "上一首", modifier = Modifier.size(36.dp))
         }
-        Box(Modifier.size(88.dp), contentAlignment = Alignment.Center) {
-            OrganicBlob(active = isPlaying,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = if (transportEnabled) 1f else 0.38f),
-                modifier = Modifier.matchParentSize())
-            FilledIconButton(onClick = onToggle, enabled = transportEnabled, modifier = Modifier.matchParentSize(),
-                colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color.Transparent,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    disabledContainerColor = Color.Transparent)) {
+        // 主操作**必须是正圆**：M3E 的有机轮廓只用于插画/装饰，给按钮用会被读成"渲染坏了"。
+        // 强调只靠颜色与尺寸，图形切换仍然走 AnimatedContent。
+        FilledIconButton(
+            onClick = onToggle,
+            enabled = transportEnabled,
+            modifier = Modifier.size(88.dp),
+            // 显式指定正圆，不依赖 IconButtonDefaults 在 Expressive 主题下的形状 token。
+            shape = CircleShape,
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ),
+        ) {
             AnimatedContent(
                 targetState = isPlaying,
                 transitionSpec = {
@@ -269,7 +274,6 @@ private fun MainTransport(
                     contentDescription = if (playing) "暂停" else "播放",
                     modifier = Modifier.size(52.dp),
                 )
-            }
             }
         }
         FilledTonalIconButton(onClick = onNext, enabled = transportEnabled, modifier = Modifier.size(68.dp)) {

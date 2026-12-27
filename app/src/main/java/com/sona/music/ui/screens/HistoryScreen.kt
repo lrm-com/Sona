@@ -3,6 +3,8 @@
 
 package com.sona.music.ui.screens
 
+import androidx.compose.material.icons.rounded.History
+import com.sona.music.ui.components.SonaEmptyState
 import com.sona.music.ui.components.SonaTopBar
 import com.sona.music.ui.state.LocalSongSelection
 import com.sona.music.ui.components.SongSelectionToolbar
@@ -71,10 +73,10 @@ fun HistoryScreen(
             }
         } else if (songs.isEmpty()) {
             item {
-                Text(
-                    error ?: "还没有播放历史",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
+                SonaEmptyState(
+                    title = error ?: "还没有播放历史",
+                    subtitle = if (error != null) "加载失败，返回后再试一次" else "你播放过的歌曲会出现在这里",
+                    icon = Icons.Rounded.History,
                 )
             }
         }

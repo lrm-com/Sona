@@ -71,7 +71,8 @@ fun DetailArtworkTheme(artworkUrl: String?, content: @Composable () -> Unit) {
                 )
                 if (result !is SuccessResult) return@withContext DetailArtwork()
                 val source = result.drawable.toBitmap(config = Bitmap.Config.ARGB_8888)
-                val scale = 96f / maxOf(source.width, source.height)
+                // 96px 的模糊图放全屏只剩色块，没有结构；160px 才看得出"封面的形状"。
+                val scale = 160f / maxOf(source.width, source.height)
                 val small = Bitmap.createScaledBitmap(
                     source, (source.width * scale).toInt().coerceAtLeast(1),
                     (source.height * scale).toInt().coerceAtLeast(1), true,

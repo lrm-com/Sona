@@ -3,6 +3,9 @@
 
 package com.sona.music.ui.screens
 
+import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import com.sona.music.ui.components.SonaEmptyState
 import com.sona.music.ui.components.SonaTopBar
 import com.sona.music.ui.components.nameActions
 import com.sona.music.ui.components.AccountProfileCard
@@ -266,10 +269,11 @@ fun MineScreen(
             }
         } else if (loggedIn && playlists.isEmpty()) {
             item {
-                Text(
-                    loadError ?: "此账号还没有歌单",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
+                SonaEmptyState(
+                    title = loadError ?: "这个账号还没有歌单",
+                    subtitle = "在酷狗里创建或收藏的歌单会同步到这里",
+                    icon = Icons.Rounded.QueueMusic,
+                    compact = true,
                 )
             }
         }
@@ -296,10 +300,11 @@ fun MineScreen(
 
 @Composable
 private fun EmptyPlaylistTab(message: String) {
-    Text(
-        message,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp),
+    SonaEmptyState(
+        title = message,
+        subtitle = "新建歌单后可以在这里管理",
+        icon = Icons.Rounded.PlaylistAdd,
+        compact = true,
     )
 }
 

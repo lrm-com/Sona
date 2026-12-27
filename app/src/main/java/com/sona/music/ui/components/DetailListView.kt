@@ -359,14 +359,11 @@ private const val SkeletonRowCount = 10
 
 @Composable
 private fun ListFloatButton(onClick: () -> Unit, content: @Composable () -> Unit) {
-    // 按下时圆 → 有机形（M3E 的按压形状响应），松手弹回。
-    val interaction = remember { MutableInteractionSource() }
+    // 形状保持正圆：M3E 的不规则轮廓只用于插画/装饰，主操作与 FAB 一律规整。
     SmallFloatingActionButton(
         onClick = onClick,
-        interactionSource = interaction,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.pressMorph(interaction),
     ) {
         content()
     }
@@ -471,37 +468,6 @@ private fun SongRowSkeleton() {
 
 @Composable
 fun ListEmptyState(message: String, subtitle: String, modifier: Modifier = Modifier) {
-    // 空态插图的团块缓慢呼吸（约 4.2s 一轮）；省电/关闭动画时停在圆。
-    val breathe = rememberBreatheAmount()
-    Column(
-        modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(Modifier.size(72.dp)) {
-            Box(
-                Modifier.fillMaxSize()
-                    .clip(OrganicBlobShape(0.10f + 0.16f * breathe))
-                    .background(MaterialTheme.colorScheme.surfaceContainer),
-            )
-            Icon(
-                Icons.Rounded.SearchOff,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.align(Alignment.Center).size(32.dp),
-            )
-        }
-        Spacer(Modifier.height(16.dp))
-        Text(
-            message,
-            style = MaterialTheme.typography.titleMedium,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-    }
+    // 统一空态：7 处空态原先有 4 种实现、6 处只有一行灰字，现在全部走这里。
+    SonaEmptyState(message, subtitle, modifier, icon = Icons.Rounded.SearchOff)
 }

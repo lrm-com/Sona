@@ -68,7 +68,6 @@ import com.sona.music.model.Song
 import com.sona.music.model.SongArtist
 import com.sona.music.playback.PlaybackAudioInfo
 import com.sona.music.ui.components.AlbumArtwork
-import com.sona.music.ui.components.PlayerHeaderScrim
 import com.sona.music.ui.components.rememberPlayerResumed
 import com.sona.music.ui.components.PlayerArtworkTheme
 import com.sona.music.ui.theme.SonaUi
@@ -78,6 +77,9 @@ import com.sona.music.ui.components.LocalDetailArtwork
 import com.sona.music.ui.components.PlayerArtworkBackdrop
 import com.sona.music.ui.components.PlayerKeepScreenOn
 import com.sona.music.ui.components.rememberPlayerDismissConnection
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.geometry.Offset
+import com.sona.music.data.PlayerBackdropStyle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -149,7 +151,11 @@ fun PlayerScreen(
     BackHandler(onBack = onClose)
     val accentScheme = MaterialTheme.colorScheme
     val transitionOffsetPx = with(LocalDensity.current) { 18.dp.toPx() }
-    PlayerBackdrop(song = song, transitionProgress = transitionProgress()) {
+    PlayerBackdrop(
+        song = song,
+        transitionProgress = transitionProgress(),
+        style = settings.playerBackdropStyle,
+    ) {
         val immersive = settings.immersivePlayer
         val fullControlsVisible = !(pagerState.currentPage == 2 && settings.hideLyricControls)
         // Measure real controls rather than guessing fixed 96/236dp overlay insets. Text scale,
@@ -364,21 +370,34 @@ private fun PlayerContentPager(
 }
 
 @Composable
-private fun PlayerBackdrop(song: Song, transitionProgress: Float, content: @Composable () -> Unit) {
+private fun PlayerBackdrop(
+    song: Song,
+    transitionProgress: Float,
+    style: PlayerBackdropStyle,
+    content: @Composable () -> Unit,
+) {
     PlayerArtworkTheme(song.artworkUrl, transitionProgress) {
         Box(Modifier.fillMaxSize()) {
-            PlayerArtworkBackdrop(LocalDetailArtwork.current)
+            PlayerArtworkBackdrop(LocalDetailArtwork.current, style = style)
             content()
         }
     }
 }
 
 @Composable
+/** 顶栏文字投影：只为在亮封面上保住轮廓，不参与构图。 */
+private val HeaderTextShadow = Shadow(
+    color = Color.Black.copy(alpha = 0.45f),
+    offset = Offset(0f, 1f),
+    blurRadius = 6f,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 private fun PlayerHeader(song: Song, playbackSourceLabel: String, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    // 顶栏本身**不加**底色：底色由背景遮罩的顶部一段连续给出。
+    // 之前这里平涂了 12% 黑，和下面的渐变交出一条硬边，读起来就是"顶部色差带"。
     TopAppBar(
-        // 底衬只压暗一档：背景仍是封面图，纯透明时浅色封面上标题与图标读不清。
-        modifier = modifier.background(PlayerHeaderScrim),
+        modifier = modifier,
         windowInsets = WindowInsets(0, 0, 0, 0),
         navigationIcon = {
             IconButton(onClick = onClose) {
@@ -387,16 +406,19 @@ private fun PlayerHeader(song: Song, playbackSourceLabel: String, onClose: () ->
         },
         title = {
             Column {
+                // 白色 + 轻微投影：既不改色调（onSurfaceVariant 在白 0.72 叠暖色封面上会泛黄），
+                // 也不需要再加一层底色来保可读性。
                 Text(
                     "正在播放",
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleLarge.copy(shadow = HeaderTextShadow),
+                    color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     playbackSourceLabel.ifBlank { "当前播放队列" },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium.copy(shadow = HeaderTextShadow),
+                    color = Color.White.copy(alpha = 0.82f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -404,7 +426,10 @@ private fun PlayerHeader(song: Song, playbackSourceLabel: String, onClose: () ->
         },
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = Color.Transparent,
-            scrolledContainerColor = MaterialTheme.colorScheme.surface,
+            scrolledContainerColor = Color.Transparent,
+            titleContentColor = Color.White,
+            navigationIconContentColor = Color.White,
+            actionIconContentColor = Color.White,
         ),
     )
 }
