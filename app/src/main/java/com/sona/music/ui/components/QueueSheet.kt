@@ -121,7 +121,7 @@ fun QueueSheet(
                     }
                     if (!dynamicQueue) Icon(
                         Icons.Rounded.DragHandle,
-                        contentDescription = "拖动排序",
+                        // 本调用末尾已有 contentDescription = "拖动手柄排序"，这里不能再加一个。
                         modifier = Modifier.size(48.dp).semantics {
                             customActions = buildList {
                                 if (index > 0) add(CustomAccessibilityAction("上移") { onMove(index, index - 1); true })
