@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
@@ -141,7 +142,7 @@ fun SongCollectionScreen(
                                     }
                                 }
                                 albums.isEmpty() && albumsError == null -> item(key = "albums-empty") {
-                                    ListEmptyState("没有找到相关专辑", "换个关键词，或稍后再来看看")
+                                    ListEmptyState("没有找到相关专辑", "换个关键词，或稍后再来看看", icon = Icons.Rounded.SearchOff)
                                 }
                                 albumView == AlbumView.GRID -> albumGridItems(albums, albumColumns, onOpenAlbum)
                                 else -> albumListItems(albums, onOpenAlbum)
@@ -184,7 +185,7 @@ fun SongCollectionScreen(
                     songs.isEmpty() && matchedAlbums.isEmpty() -> Box(
                         Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
-                    ) { ListEmptyState("没有找到相关内容", "换个关键词，或稍后再来看看") }
+                    ) { ListEmptyState("没有找到相关内容", "换个关键词，或稍后再来看看", icon = Icons.Rounded.SearchOff) }
                     else -> {
                         val searchListState = rememberLazyListState()
                         val highlight = songs.indexOfFirst { it.id == currentSongId }

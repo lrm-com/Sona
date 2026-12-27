@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LocationSearching
@@ -69,6 +70,7 @@ import com.sona.music.model.Song
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.graphics.vector.ImageVector
 
 /** 「定位当前播放」后的行高亮持续时间。 */
 private const val LocateHighlightMillis = 1_600L
@@ -467,7 +469,13 @@ private fun SongRowSkeleton() {
 }
 
 @Composable
-fun ListEmptyState(message: String, subtitle: String, modifier: Modifier = Modifier) {
+fun ListEmptyState(
+    message: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    // 默认是"列表里没有歌"，用音符；只有搜索结果为空时才传 SearchOff —— 语义与图形要对得上。
+    icon: ImageVector = Icons.Rounded.MusicNote,
+) {
     // 统一空态：7 处空态原先有 4 种实现、6 处只有一行灰字，现在全部走这里。
-    SonaEmptyState(message, subtitle, modifier, icon = Icons.Rounded.SearchOff)
+    SonaEmptyState(message, subtitle, modifier, icon = icon)
 }
