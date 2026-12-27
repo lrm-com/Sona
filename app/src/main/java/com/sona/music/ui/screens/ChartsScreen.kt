@@ -3,6 +3,8 @@
 
 package com.sona.music.ui.screens
 
+import androidx.compose.material3.FilledTonalButton
+import com.sona.music.ui.components.SonaEmptyState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -69,15 +71,12 @@ fun ChartsScreen(
                 }
             }
             ranks.isEmpty() -> item {
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 34.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(error ?: "榜单加载失败", style = MaterialTheme.typography.titleMedium)
-                    TextButton(onClick = onRefresh, modifier = Modifier.padding(top = 6.dp)) {
-                        Text("重试")
-                    }
-                }
+                SonaEmptyState(
+                    title = error ?: "榜单加载失败",
+                    subtitle = "网络或服务可能暂时不可用",
+                    icon = Icons.Rounded.Leaderboard,
+                    actions = { FilledTonalButton(onClick = onRefresh) { Text("重试") } },
+                )
             }
             else -> items(ranks, key = { it.rankId }) { rank ->
                 ChartRow(rank = rank, onClick = { onOpenChart(rank) })
