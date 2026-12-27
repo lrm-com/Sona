@@ -158,11 +158,29 @@
 12 处 `ModalBottomSheet` 的 `skipPartiallyExpanded` 混用（3 开 9 关）已统一为 `true`：
 这些弹层都是短列表，半展开只会多一次拖动。
 
+## 7. 第三轮：把上一轮的"仍未做"做掉（dev.29）
+
+1. **`DropdownMenu` 全部下线**（全仓 0 处）。新增 `SonaActionSheet` + `SonaActionRow`：
+   统一标题、可选副标题、整行 56dp、与设置页共用分组形状。转换点：设置页的播放模式与
+   主题色来源、多选工具条的批量操作、页面工具条的排序、详情页 ⋮、以及自写排序弹层。
+   理由：手机上下拉菜单贴着图标按钮弹出，被屏幕边缘挤成窄条，一行只有光秃秃的文字。
+2. **`AlertDialog` 长内容**：协议 / 隐私政策（整篇法律文本）从对话框改为底部弹层，
+   正文区 460dp 可滚动。`FullName`（显示完整名称）保留对话框——它是短内容 + 复制操作，
+   属于 dialog 的正常用法。
+3. **图标尺寸刻度**：`SonaUi.iconSizeInline/Default/Large/Transport/Hero`（18/24/28/36/52）。
+   已应用：播放页传输图标、播放/暂停主图标、播放页次级控制。
+4. **时长刻度**：`SonaUi.motionInstant/Micro/Subtle/Short/Quick/Settle/Standard/Emphasized`
+   （100/120/140/160/180/220/240/360）。全仓 `tween(字面量)` 已换成 token，**数值不变**，
+   只是集中到一处；剩一个 `tween(90)` 属于一次性微调。
+5. **顶栏高度**：详情页顶栏与多选工具条原来是 `expandedHeight = 56.dp`，而 `SonaTopBar`
+   与播放页顶栏是 M3 默认 64dp —— 进出详情页、进入多选时内容会跳一档。现已统一 64dp。
+   （详情页顶栏仍是"封面沉浸"覆盖层，不并入 `Column + weight` 结构：那是这一屏的刻意设计。）
+
 ## 仍未做
 
-1. `DropdownMenu`（播放模式 / 主题色 / 排序）仍是下拉，未改成 sheet 或 `SegmentedButton`。
-2. 图标尺寸 18/20/24/28/36/52dp 六档、`tween(120…420)` 未抽成 token。
-3. `AlertDialog` 中 `FullName` / `LegalDocuments` 属长内容误用（应改整页或 sheet）。
-4. 详情页（`DetailChrome`）的顶栏未并入统一结构。
-5. 本轮仍未编译验证（沙箱无 Android SDK / Gradle）；真机重点看：播放页三种封面下的
-   顶栏可读性、切换背景风格、空态插画构图、我的页列表分隔线、设置页分组与搜索框。
+1. 详情页顶栏与 `SonaTopBar` 仍是两个实现（沉浸覆盖 vs 固定栏），只是高度/字号/颜色策略已对齐。
+2. `SegmentedButton` 未用于任何"四选一"（播放模式仍是弹层里的 `ChoiceRow`）。
+3. 图标 token 只应用到播放页；设置页/我的页/详情页里仍是字面量（逐个替换属纯机械工作）。
+4. 本轮仍未编译验证（沙箱无 Android SDK / Gradle）；真机重点看：播放页三种封面下的
+   顶栏可读性、切换背景风格、空态插画构图、我的页列表分隔线、设置页分组与搜索框、
+   各弹层的标题与行高、多选工具条与详情页 ⋮ 的弹层。
