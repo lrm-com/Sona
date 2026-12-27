@@ -232,7 +232,8 @@ fun PlayerScreen(
             }
         }
         if (showQualitySettings) {
-            ModalBottomSheet(onDismissRequest = { showQualitySettings = false }) {
+            ModalBottomSheet(onDismissRequest = { showQualitySettings = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                 QualityQuickSettings(
                     preferred = settings.audioQuality,
                     actual = audioInfo,
@@ -258,7 +259,8 @@ fun PlayerScreen(
             }
         }
         if (showSleepTimer) {
-            ModalBottomSheet(onDismissRequest = { showSleepTimer = false }) {
+            ModalBottomSheet(onDismissRequest = { showSleepTimer = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                 SleepTimerSheet(
                     remainingMs = sleepTimerRemainingMs,
                     totalMs = sleepTimerTotalMs,

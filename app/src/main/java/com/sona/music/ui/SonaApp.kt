@@ -1883,7 +1883,8 @@ fun SonaApp(
             }
 
             artistChoiceSong?.let { song ->
-                ModalBottomSheet(onDismissRequest = { artistChoiceSong = null }) {
+                ModalBottomSheet(onDismissRequest = { artistChoiceSong = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                     ArtistChoiceSheet(
                         song = song,
                         onSelect = { artist ->
@@ -1896,7 +1897,8 @@ fun SonaApp(
             }
 
             if (showPlaylistSort) {
-                ModalBottomSheet(onDismissRequest = { showPlaylistSort = false }) {
+                ModalBottomSheet(onDismissRequest = { showPlaylistSort = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                     PlaylistSortSheet(
                         selected = playlistSort,
                         direction = playlistSortDirection,

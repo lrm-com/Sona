@@ -98,3 +98,71 @@
    `./gradlew :app:assembleDebug`、`:app:testDebugUnitTest` 与真机目视需要在本地跑。
    重点看：播放页背景三档封面（浅色/深色/无封面）、九屏顶栏滚动、列表边距与列头对齐、
    涟漪、blob 手感、设置搜索。
+
+---
+
+# 第二轮收口（dev.28 之后，同分支）
+
+这一轮针对四条实测反馈：**播放按钮变形、播放页偏色、"正在播放"发黄、背景不像参考图**，
+外加"设置项散开""列表还是一叠灰盒子""顶栏只换了底色"。所有改动都在原生 Compose 内完成。
+
+## 1. 有机形状的正确用法（blob）
+
+- 之前的错误：把 `organicBlobPath` 做成 `Modifier.pressMorph` 挂在 FAB / 播放按钮上，
+  按下时圆 → 不规则。**方向错了**：M3E 的有机形状是**插画语言**，不是控件形变。
+- 现在 `OrganicBlob.kt` 提供 `blobPath(size, variant, morph)` 与
+  `BlobVariant { LOBED, SOFT, ANGULAR, PEBBLE }`（瓣数/幅度/相位不同，靠 72 段折线逼近，
+  28–152dp 上无肉眼折角）。一幅插画里每块轮廓都不同，避免"复制粘贴感"。
+- `EmptyState.kt` 新增 `BlobIllustration`（固定构图：1 大 + 2 中 + 2 小）与
+  `SonaEmptyState`。7 处空态原先 4 种实现、6 处只有一行灰字，现已全部统一。
+- **纪律**：一屏只有一处插画；主操作按钮（播放/暂停）、FAB、列表行、头像一律规整形状。
+  `pressMorph` 已从仓库删除。
+
+## 2. 播放页
+
+- 播放/暂停按钮回到**正圆** 88dp（显式 `shape = CircleShape`），只保留图形切换动画。
+- 顶栏不再平涂 12% 黑：那层与背景的竖向渐变交出一条硬边，就是"顶部色差带"。
+  现在背景只有**一层**连续遮罩，顶栏透明，文字用纯白 + 极轻投影
+  （`onSurfaceVariant` 在白 0.72 叠暖色封面上会泛黄，这是"正在播放"偏色的来源）。
+- 遮罩曲线：0.34（状态栏）→ 0.26（标题区露出封面色）→ 0.34 → 0.60 → 0.84 → 0.97，
+  底部 26% 再收口纯黑。模糊源 96px → **160px**（96px 放全屏只剩色块，没有结构），
+  饱和度补偿 1.25 → 1.20（补太多会让暖色封面整体发黄）。
+- 背景做成设置项 `PlayerBackdropStyle { ORGANIC, CLASSIC }`，**默认 ORGANIC（新版）**，
+  CLASSIC 是"封面主色平铺 + 底部渐黑"的旧观感。
+
+## 3. 列表去容器
+
+内容列表（我的页歌单/历史、专辑列表）不再用圆角矩形容器：透明底 + `ListRowDivider()`
+缩进分隔线，封面保留自身形状。设置页里**携带选中状态**的选项组不走这条，
+那里的容器是选中反馈的一部分。
+
+## 4. 顶栏结构
+
+`Home / Mine / Charts / ChartDetail / Recommend / History` 原来把 `SonaTopBar` 放在
+`LazyColumn` 的第一个 item 里 —— 列表一滚就钻进状态栏下面。现在统一为
+`Column { SonaTopBar(...); LazyColumn(Modifier.weight(1f)) }`（About/Cache/Login/Licenses
+早就是这个结构）。首页的自绘大标题 Row 也换成 `SonaTopBar(title, subtitle, actions)`。
+
+## 5. 设置
+
+- 一级入口：**外观 / 播放 / 歌词 / 存储**（原"显示"三项其实都是播放项，已并入播放）。
+- 播放页分三组：**播放体验**（背景/倍速/播放模式/沉浸式/波浪进度条/保持亮屏）、
+  **音质与音效**、**会员**。
+- 倍速从 7 行 `ChoiceRow` 压成**一行 + 离散滑块**（`PlaybackSpeedSlider`，播放页 sheet 与
+  设置页共用）。原先它自带一个"倍速"标题，与 `SectionHeader("播放")` 重复。
+- 外观预览卡：中文色名、等高色块、圆角跟随当前档位，并摆一组真实控件（按钮/标签/开关）。
+- 设置搜索改用 M3 `SearchBar`，并**固定在顶栏下**（不再作为列表首个 item）。
+
+## 6. 弹层
+
+12 处 `ModalBottomSheet` 的 `skipPartiallyExpanded` 混用（3 开 9 关）已统一为 `true`：
+这些弹层都是短列表，半展开只会多一次拖动。
+
+## 仍未做
+
+1. `DropdownMenu`（播放模式 / 主题色 / 排序）仍是下拉，未改成 sheet 或 `SegmentedButton`。
+2. 图标尺寸 18/20/24/28/36/52dp 六档、`tween(120…420)` 未抽成 token。
+3. `AlertDialog` 中 `FullName` / `LegalDocuments` 属长内容误用（应改整页或 sheet）。
+4. 详情页（`DetailChrome`）的顶栏未并入统一结构。
+5. 本轮仍未编译验证（沙箱无 Android SDK / Gradle）；真机重点看：播放页三种封面下的
+   顶栏可读性、切换背景风格、空态插画构图、我的页列表分隔线、设置页分组与搜索框。

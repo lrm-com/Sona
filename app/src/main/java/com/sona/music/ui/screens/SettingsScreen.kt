@@ -736,7 +736,8 @@ fun SettingsScreen(
     }
 
     if (showQualitySheet) {
-        ModalBottomSheet(onDismissRequest = { showQualitySheet = false }) {
+        ModalBottomSheet(onDismissRequest = { showQualitySheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             SettingsQualitySheet(
                 selected = settings.audioQuality,
                 currentAudioQuality = currentAudioQuality,
