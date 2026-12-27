@@ -386,7 +386,6 @@ private fun PlayerBackdrop(
     }
 }
 
-@Composable
 /** 顶栏文字投影：只为在亮封面上保住轮廓，不参与构图。 */
 private val HeaderTextShadow = Shadow(
     color = Color.Black.copy(alpha = 0.45f),
@@ -394,6 +393,7 @@ private val HeaderTextShadow = Shadow(
     blurRadius = 6f,
 )
 
+@Composable
 @OptIn(ExperimentalMaterial3Api::class)
 private fun PlayerHeader(song: Song, playbackSourceLabel: String, onClose: () -> Unit, modifier: Modifier = Modifier) {
     // 顶栏本身**不加**底色：底色由背景遮罩的顶部一段连续给出。

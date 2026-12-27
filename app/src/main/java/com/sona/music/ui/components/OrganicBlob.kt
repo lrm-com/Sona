@@ -70,12 +70,15 @@ internal fun blobPath(size: Size, variant: BlobVariant, morph: Float): Path {
     val rx = size.width / 2f
     val ry = size.height / 2f
     val steps = 72
+    // 全部按 Float 算：kotlin.math 的 sin/cos 有 Float 重载，混进一个 Double 就会让整串
+    // 表达式升级成 Double，进而在 sin(Float) 上炸掉（上一版就是这么编不过的）。
+    val twoPi = (2.0 * PI).toFloat()
     val path = Path()
     for (i in 0..steps) {
-        val angle = i * 2.0 * PI / steps
+        val angle = i * twoPi / steps
         val wobble = 1f + variant.amplitude * t * sin(variant.lobes * angle + variant.phase)
-        val x = cx + cos(angle).toFloat() * rx * wobble
-        val y = cy + sin(angle).toFloat() * ry * wobble
+        val x = cx + cos(angle) * rx * wobble
+        val y = cy + sin(angle) * ry * wobble
         if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
     }
     path.close()
