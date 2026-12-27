@@ -190,7 +190,7 @@
 
 ---
 
-# 第五轮（dev.29 之后）：圆角 / 按压 / 列表规格 / 动效 / 开屏
+# 第五轮（dev.30）：圆角 / 按压 / 列表规格 / 动效 / 容器变换 / 开屏
 
 诊断全文见 [`docs/ui-audit-round5.md`](ui-audit-round5.md)。参考实现：`CYQawa/YunX`
 （容器变换 + `MotionScheme.expressive()`）与 `OxygenCobalt/Auxio`（列表行几何）。
