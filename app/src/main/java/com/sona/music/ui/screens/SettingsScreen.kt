@@ -15,6 +15,7 @@ import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Repeat
 import com.sona.music.data.PlayerBackdropStyle
+import com.sona.music.ui.components.SonaActionSheet
 import com.sona.music.ui.components.SonaTopBar
 import com.sona.music.BuildConfig
 import androidx.compose.foundation.background
@@ -151,6 +152,8 @@ fun SettingsScreen(
     var showEffectSheet by remember { mutableStateOf(false) }
     var showSeedSheet by remember { mutableStateOf(false) }
     var showBackdropSheet by remember { mutableStateOf(false) }
+    var showPlaybackModeSheet by remember { mutableStateOf(false) }
+    var showColorSourceSheet by remember { mutableStateOf(false) }
     val colorSources = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         ThemeColorSource.entries
     } else {
@@ -254,7 +257,6 @@ fun SettingsScreen(
                         )
                     },
                 )
-                var showColorMenu by remember { mutableStateOf(false) }
                 SettingRow(
                     position = GroupPosition.of(2, if (activeColorSource == ThemeColorSource.MANUAL) 4 else 3),
                     title = "主题色",
@@ -267,54 +269,21 @@ fun SettingsScreen(
                     },
                     leading = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
                     trailing = {
-                        Box {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Box(
-                                    Modifier
-                                        .size(22.dp)
-                                        .clip(CircleShape)
-                                        // 与当前实际主题的强调色保持一致。
-                                        .background(MaterialTheme.colorScheme.primary),
-                                )
-                                Icon(Icons.Rounded.ChevronRight, contentDescription = null)
-                            }
-                            DropdownMenu(
-                                expanded = showColorMenu,
-                                onDismissRequest = { showColorMenu = false },
-                            ) {
-                                listOf(
-                                    ThemeColorSource.MANUAL,
-                                    ThemeColorSource.COVER,
-                                    ThemeColorSource.MONET,
-                                ).filter { it in colorSources }.forEach { source ->
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                when (source) {
-                                                    ThemeColorSource.MANUAL -> "手动"
-                                                    ThemeColorSource.COVER -> "跟随封面"
-                                                    ThemeColorSource.MONET -> "跟随系统"
-                                                },
-                                            )
-                                        },
-                                        onClick = {
-                                            onUpdate { it.copy(themeColorSource = source) }
-                                            showColorMenu = false
-                                        },
-                                        trailingIcon = if (activeColorSource == source) {
-                                            { Icon(Icons.Rounded.Check, contentDescription = null) }
-                                        } else {
-                                            null
-                                        },
-                                    )
-                                }
-                            }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    // 与当前实际主题的强调色保持一致。
+                                    .background(MaterialTheme.colorScheme.primary),
+                            )
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = null)
                         }
                     },
-                    onClick = { showColorMenu = true },
+                    onClick = { showColorSourceSheet = true },
                 )
                 // 手动模式下展开色彩方案，选择后即时更新主题。
                 AnimatedVisibility(
@@ -381,7 +350,6 @@ fun SettingsScreen(
         item { SectionHeader("播放体验") }
         item {
             SettingsCard {
-                var showPlaybackMode by remember { mutableStateOf(false) }
                 val modeLabel = when (settings.playbackMode) {
                     PlaybackMode.SEQUENCE -> "顺序播放"
                     PlaybackMode.LIST_LOOP -> "列表循环"
@@ -421,21 +389,8 @@ fun SettingsScreen(
                     position = GroupPosition.MIDDLE,
                     title = "播放模式", subtitle = modeLabel,
                     leading = { Icon(Icons.Rounded.Repeat, contentDescription = null) },
-                    trailing = {
-                        Box {
-                            Icon(Icons.Rounded.ChevronRight, contentDescription = null)
-                            DropdownMenu(expanded = showPlaybackMode, onDismissRequest = { showPlaybackMode = false }) {
-                                PlaybackMode.entries.forEach { mode ->
-                                    DropdownMenuItem(text = { Text(when (mode) {
-                                        PlaybackMode.SEQUENCE -> "顺序播放"
-                                        PlaybackMode.LIST_LOOP -> "列表循环"
-                                        PlaybackMode.SINGLE_LOOP -> "单曲循环"
-                                        PlaybackMode.SHUFFLE -> "随机播放"
-                                    }) }, onClick = { onUpdate { it.copy(playbackMode = mode) }; showPlaybackMode = false })
-                                }
-                            }
-                        }
-                    }, onClick = { showPlaybackMode = true },
+                    trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
+                    onClick = { showPlaybackModeSheet = true },
                 )
                 SettingRow(
                     position = GroupPosition.MIDDLE,
@@ -698,6 +653,71 @@ fun SettingsScreen(
         }
     }
 
+
+    if (showPlaybackModeSheet) {
+        SonaActionSheet(
+            title = "播放模式",
+            subtitle = "只影响队列推进顺序，不改变当前歌曲",
+            onDismiss = { showPlaybackModeSheet = false },
+        ) {
+            PlaybackMode.entries.forEachIndexed { index, mode ->
+                val label = when (mode) {
+                    PlaybackMode.SEQUENCE -> "顺序播放"
+                    PlaybackMode.LIST_LOOP -> "列表循环"
+                    PlaybackMode.SINGLE_LOOP -> "单曲循环"
+                    PlaybackMode.SHUFFLE -> "随机播放"
+                }
+                ChoiceRow(
+                    title = label,
+                    subtitle = when (mode) {
+                        PlaybackMode.SEQUENCE -> "播完最后一首就停下"
+                        PlaybackMode.LIST_LOOP -> "播到队尾后从头继续"
+                        PlaybackMode.SINGLE_LOOP -> "反复播放当前这一首"
+                        PlaybackMode.SHUFFLE -> "随机打乱队列顺序"
+                    },
+                    selected = settings.playbackMode == mode,
+                    position = GroupPosition.of(index, PlaybackMode.entries.size),
+                    onClick = {
+                        onUpdate { it.copy(playbackMode = mode) }
+                        showPlaybackModeSheet = false
+                    },
+                )
+            }
+        }
+    }
+
+    if (showColorSourceSheet) {
+        SonaActionSheet(
+            title = "主题色来源",
+            subtitle = "改的是配色从哪里取，不影响下面的色彩方案",
+            onDismiss = { showColorSourceSheet = false },
+        ) {
+            listOf(ThemeColorSource.MANUAL, ThemeColorSource.COVER, ThemeColorSource.MONET)
+                .filter { it in colorSources }
+                .let { sources ->
+                    sources.forEachIndexed { index, source ->
+                        ChoiceRow(
+                            title = when (source) {
+                                ThemeColorSource.MANUAL -> "手动"
+                                ThemeColorSource.COVER -> "跟随封面"
+                                ThemeColorSource.MONET -> "跟随系统"
+                            },
+                            subtitle = when (source) {
+                                ThemeColorSource.MANUAL -> "从下面的色彩方案或自定义色取"
+                                ThemeColorSource.COVER -> "播放页按当前封面取色"
+                                ThemeColorSource.MONET -> "跟随 Android 系统壁纸配色"
+                            },
+                            selected = activeColorSource == source,
+                            position = GroupPosition.of(index, sources.size),
+                            onClick = {
+                                onUpdate { it.copy(themeColorSource = source) }
+                                showColorSourceSheet = false
+                            },
+                        )
+                    }
+                }
+        }
+    }
 
     if (showBackdropSheet) {
         ModalBottomSheet(

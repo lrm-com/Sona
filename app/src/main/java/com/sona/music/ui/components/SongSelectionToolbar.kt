@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -53,27 +55,40 @@ import com.sona.music.ui.theme.SonaUi
 internal fun SongSelectionToolbar() {
     val context = LocalSongSelection.current ?: return
     val state = context.state
+    var menuOpen by remember { mutableStateOf(false) }
     BackHandler(state.active) { state.finish() }
     TopAppBar(modifier = Modifier.statusBarsPadding(), expandedHeight = 56.dp, windowInsets = WindowInsets(0, 0, 0, 0),
         title = { Text("已选 ${state.count} 首", style = MaterialTheme.typography.titleMedium) },
         navigationIcon = { IconButton(onClick = state::finish) { Icon(Icons.Rounded.Close, "退出歌曲选择") } },
         actions = {
-            var menuOpen by remember { mutableStateOf(false) }
             IconButton(onClick = { context.onAdd(state.songs) }, enabled = state.count > 0) {
                 Icon(Icons.Rounded.PlaylistAdd, "批量添加到歌单")
             }
-            Box {
-                IconButton(onClick = { menuOpen = true }) { Icon(Icons.Rounded.MoreVert, "选择操作") }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(text = { Text("全选已加载") }, onClick = {
-                        state.selectAll(context.available); menuOpen = false
-                    })
-                    DropdownMenuItem(text = { Text("清空选择") }, onClick = {
-                        state.clearSelection(); menuOpen = false
-                    })
-                }
-            }
+            // 两个批量操作也走底部弹层：手机上 ⋮ 菜单贴着右上角弹出，容易被挤成窄条。
+            IconButton(onClick = { menuOpen = true }) { Icon(Icons.Rounded.MoreVert, "选择操作") }
         })
+    if (menuOpen) {
+        SonaActionSheet(
+            title = "选择操作",
+            subtitle = "已选 ${state.count} 首 · 共 ${context.available.size} 首",
+            onDismiss = { menuOpen = false },
+        ) {
+            SonaActionRow(
+                title = "全选已加载",
+                subtitle = "把当前列表里已加载的歌曲全部选中",
+                icon = Icons.Rounded.DoneAll,
+                position = GroupPosition.FIRST,
+                onClick = { state.selectAll(context.available); menuOpen = false },
+            )
+            SonaActionRow(
+                title = "清空选择",
+                subtitle = "退出多选前先取消全部选中",
+                icon = Icons.Rounded.Clear,
+                position = GroupPosition.LAST,
+                onClick = { state.clearSelection(); menuOpen = false },
+            )
+        }
+    }
 }
 
 /** Sort choices rendered inside the tools pill (pages whose sort is a small dropdown,
@@ -142,19 +157,9 @@ internal fun PageToolsFab(
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (onSort != null || sortMenu != null) Box {
-                        IconButton(onClick = {
-                            if (sortMenu != null) sortMenuOpen = true else onSort?.invoke()
-                        }) { Icon(Icons.Rounded.Sort, contentDescription = "排序") }
-                        if (sortMenu != null) DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
-                            sortMenu.options.forEachIndexed { index, label ->
-                                DropdownMenuItem(
-                                    text = { Text((if (index == sortMenu.selectedIndex) "✓ " else "") + label) },
-                                    onClick = { sortMenuOpen = false; sortMenu.onSelect(index) },
-                                )
-                            }
-                        }
-                    }
+                    if (onSort != null || sortMenu != null) IconButton(onClick = {
+                        if (sortMenu != null) sortMenuOpen = true else onSort?.invoke()
+                    }) { Icon(Icons.Rounded.Sort, contentDescription = "排序") }
                     if (context != null) IconButton(onClick = { context.state.start() }) {
                         Icon(Icons.Rounded.Check, contentDescription = "多选")
                     }
@@ -173,6 +178,18 @@ internal fun PageToolsFab(
         }
         FloatingActionButton(onClick = { expanded = !expanded }) {
             Icon(Icons.Rounded.Menu, contentDescription = "页面工具")
+        }
+    }
+    if (sortMenu != null && sortMenuOpen) {
+        SonaActionSheet(title = "排序方式", onDismiss = { sortMenuOpen = false }) {
+            sortMenu.options.forEachIndexed { index, label ->
+                ChoiceRow(
+                    title = label,
+                    selected = index == sortMenu.selectedIndex,
+                    position = GroupPosition.of(index, sortMenu.options.size),
+                    onClick = { sortMenuOpen = false; sortMenu.onSelect(index) },
+                )
+            }
         }
     }
 }

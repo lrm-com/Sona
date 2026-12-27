@@ -4,13 +4,18 @@
 package com.sona.music.ui.screens
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
@@ -29,9 +34,35 @@ internal const val PRIVACY_POLICY = """Sona 隐私政策
 您可以联系上述邮箱咨询、申请访问、更正、删除个人信息或撤回同意；我们将依法处理。停止使用或清除应用数据可撤回对本应用处理的同意，但不影响撤回前已进行的处理。未成年人应在监护人指导下阅读并使用。
 更新日期：2026 年 12 月 5 日。"""
 
+/**
+ * 协议 / 隐私政策展示。
+ *
+ * 原来用 `AlertDialog` 装整篇法律文本：对话框在手机上只有半屏高、正文挤在 420dp 的
+ * 小滚动区里，字号与行距都被压扁，是典型的"长内容误用 dialog"。改成底部弹层：
+ * 宽高都更充裕、可以滚动、关闭手势与系统一致。
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun LegalDocumentDialog(title: String, content: String, onDismiss: () -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) },
-        text = { Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) { Text(content) } },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } })
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLarge)
+            Text(
+                content,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(top = 10.dp)
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
+            )
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.align(Alignment.End).padding(top = 8.dp),
+            ) { Text("关闭") }
+        }
+    }
 }

@@ -49,6 +49,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.sona.music.ui.theme.GroupPosition
 
 /**
  * 详情页沉浸封面的折叠进度（参考 Auxio `scroll|exitUntilCollapsed`）：
@@ -216,13 +220,24 @@ internal fun DetailOverflowMenu(
     // page-specific items (e.g. 收藏歌单) and disappears entirely when there are none.
     if (onRefresh == null && onSort == null && (extraLabel == null || onExtra == null)) return
     var expanded by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { expanded = true }) { Icon(Icons.Rounded.MoreVert, "更多详情操作") }
-        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-            onSort?.let { action -> DropdownMenuItem(text = { Text(sortLabel) }, onClick = { expanded = false; action() }) }
-            if (extraLabel != null && onExtra != null) DropdownMenuItem(
-                text = { Text(extraLabel) }, enabled = extraEnabled, onClick = { expanded = false; onExtra() })
-            onRefresh?.let { action -> DropdownMenuItem(text = { Text("刷新") }, onClick = { expanded = false; action() }) }
+    IconButton(onClick = { expanded = true }) { Icon(Icons.Rounded.MoreVert, "更多详情操作") }
+    if (expanded) {
+        // 详情页的更多操作也走底部弹层：与设置页/多选工具条一致，不再是贴着顶栏弹出的窄菜单。
+        val items = buildList {
+            if (onSort != null) add(Triple(sortLabel, null as ImageVector?, onSort))
+            if (extraLabel != null && onExtra != null) add(Triple(extraLabel, Icons.Rounded.PlaylistAdd, onExtra))
+            if (onRefresh != null) add(Triple("刷新", Icons.Rounded.Refresh, onRefresh))
+        }
+        SonaActionSheet(title = "更多操作", onDismiss = { expanded = false }) {
+            items.forEachIndexed { index, (label, icon, action) ->
+                SonaActionRow(
+                    title = label,
+                    icon = icon,
+                    enabled = if (label == extraLabel) extraEnabled else true,
+                    position = GroupPosition.of(index, items.size),
+                    onClick = { expanded = false; action() },
+                )
+            }
         }
     }
 }
