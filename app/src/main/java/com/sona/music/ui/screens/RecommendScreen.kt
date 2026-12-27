@@ -1,5 +1,9 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 lrm-com
+
 package com.sona.music.ui.screens
 
+import com.sona.music.ui.components.SonaTopBar
 import com.sona.music.ui.state.LocalSongSelection
 import com.sona.music.ui.components.SongSelectionToolbar
 
@@ -68,13 +72,10 @@ fun RecommendScreen(
         contentPadding = PaddingValues(bottom = 20.dp),
     ) {
         item {
-            if (LocalSongSelection.current?.state?.active == true) SongSelectionToolbar() else TopAppBar(
-                title = { Text(kind.title, style = MaterialTheme.typography.titleLarge) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
-                    }
-                },
+            if (LocalSongSelection.current?.state?.active == true) SongSelectionToolbar() else SonaTopBar(
+                title = kind.title,
+                onBack = onBack,
+                divider = false,
             )
         }
         item {

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 lrm-com
+
 package com.sona.music.ui.components
 
 import androidx.activity.compose.BackHandler
@@ -168,7 +171,13 @@ internal fun PageToolsFab(
                 }
             }
         }
-        FloatingActionButton(onClick = { expanded = !expanded }) {
+        // 工具 FAB 的按压形变：圆 → 有机形，与列表浮动按钮同一套手感。
+        val fabInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        FloatingActionButton(
+            onClick = { expanded = !expanded },
+            interactionSource = fabInteraction,
+            modifier = Modifier.pressMorph(fabInteraction),
+        ) {
             Icon(Icons.Rounded.Menu, contentDescription = "页面工具")
         }
     }

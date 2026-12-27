@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 lrm-com
+
 package com.sona.music.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
@@ -65,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import com.sona.music.model.Song
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.interaction.MutableInteractionSource
 
 /** 「定位当前播放」后的行高亮持续时间。 */
 private const val LocateHighlightMillis = 1_600L
@@ -314,8 +318,11 @@ private fun HighlightSongRow(
             Canvas(Modifier.matchParentSize()) {
                 drawRect(
                     color = accent.copy(alpha = 0.12f * alpha),
-                    topLeft = Offset(16.dp.toPx(), 0f),
-                    size = Size((size.width - 32.dp.toPx()).coerceAtLeast(0f), size.height),
+                    topLeft = Offset(SonaUi.listGutter.toPx(), 0f),
+                    size = Size(
+                        (size.width - SonaUi.listGutter.toPx() * 2f).coerceAtLeast(0f),
+                        size.height,
+                    ),
                 )
             }
         }
@@ -352,10 +359,14 @@ private const val SkeletonRowCount = 10
 
 @Composable
 private fun ListFloatButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+    // 按下时圆 → 有机形（M3E 的按压形状响应），松手弹回。
+    val interaction = remember { MutableInteractionSource() }
     SmallFloatingActionButton(
         onClick = onClick,
+        interactionSource = interaction,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.pressMorph(interaction),
     ) {
         content()
     }
@@ -406,8 +417,8 @@ private fun SongRowSkeleton() {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            // 与 SongRow 同款 image-8 圆角行容器，骨架和真实行不跳位。
-            .padding(horizontal = 12.dp, vertical = 2.dp)
+            // 与 SongRow 同款圆角行容器与外边距，骨架和真实行不跳位。
+            .padding(horizontal = SonaUi.listGutter, vertical = 2.dp)
             .clip(SonaUi.cardShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -417,9 +428,11 @@ private fun SongRowSkeleton() {
         Spacer(
             Modifier
                 .size(SongRowColumns.CoverSize)
+                // 骨架用静态有机圆角：形状语言与真实的 blob 一致，但不逐帧动，
+                // 十行占位不会有动画开销。
                 .background(
                     MaterialTheme.colorScheme.surfaceContainerHighest,
-                    MaterialTheme.shapes.small,
+                    organicSkeletonShape(),
                 ),
         )
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -458,20 +471,23 @@ private fun SongRowSkeleton() {
 
 @Composable
 fun ListEmptyState(message: String, subtitle: String, modifier: Modifier = Modifier) {
+    // 空态插图的团块缓慢呼吸（约 4.2s 一轮）；省电/关闭动画时停在圆。
+    val breathe = rememberBreatheAmount()
     Column(
         modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier.size(72.dp),
-        ) {
+        Box(Modifier.size(72.dp)) {
+            Box(
+                Modifier.fillMaxSize()
+                    .clip(OrganicBlobShape(0.10f + 0.16f * breathe))
+                    .background(MaterialTheme.colorScheme.surfaceContainer),
+            )
             Icon(
                 Icons.Rounded.SearchOff,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier.align(Alignment.Center).size(32.dp),
             )
         }
         Spacer(Modifier.height(16.dp))

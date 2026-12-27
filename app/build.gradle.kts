@@ -22,8 +22,8 @@ android {
         applicationId = "com.sona.music"
         minSdk = 26
         targetSdk = 35
-        versionCode = 27
-        versionName = "1.0.0-dev.27"
+        versionCode = 28
+        versionName = "1.0.0-dev.28"
         buildConfigField(
             "String",
             "KUGOU_GATEWAY_URL",
@@ -78,7 +78,11 @@ android {
     }
 
     packaging {
-        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        // Apache-2.0 §4 要求分发时附带许可证副本（GPL-3.0 §6 同理）。原先这里把
+        // META-INF/AL2.0 与 META-INF/LGPL2.1 直接 exclude，等于把 AndroidX / OkHttp
+        // 等依赖的许可文本从 APK 里删掉；多个 jar 提供同名文件时用 merges 合并，
+        // 既避免 duplicate file 冲突，又保留正文。
+        resources.merges += setOf("/META-INF/AL2.0", "/META-INF/LGPL2.1")
     }
 }
 
@@ -94,6 +98,9 @@ dependencies {
     implementation("androidx.compose.foundation:foundation:1.7.6")
     implementation("androidx.compose.material3:material3:1.4.0-alpha17")
     implementation("androidx.compose.material:material-icons-extended:1.7.6")
+    // RippleConfiguration 的 rippleAlpha 用的是 material.ripple.RippleAlpha（不是 material3
+    // 自己的类型）。material3 会传递进来，但这里显式声明，避免哪天传递依赖收紧就断编译。
+    implementation("androidx.compose.material:material-ripple:1.7.6")
 
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-session:1.5.1")

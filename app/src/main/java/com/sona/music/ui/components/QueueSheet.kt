@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 lrm-com
+
 package com.sona.music.ui.components
 
 import androidx.compose.foundation.background
@@ -118,6 +121,7 @@ fun QueueSheet(
                     }
                     if (!dynamicQueue) Icon(
                         Icons.Rounded.DragHandle,
+                        contentDescription = "拖动排序",
                         modifier = Modifier.size(48.dp).semantics {
                             customActions = buildList {
                                 if (index > 0) add(CustomAccessibilityAction("上移") { onMove(index, index - 1); true })

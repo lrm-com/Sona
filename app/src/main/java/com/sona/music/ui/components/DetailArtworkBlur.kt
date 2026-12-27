@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 lrm-com
+
 package com.sona.music.ui.components
 
 /** Edge-clamped, opaque RGB blur. The tiny working bitmap bounds CPU and memory cost. */

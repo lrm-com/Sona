@@ -13,3 +13,16 @@
 本轮改造共享设置行与分组选项组件、其下所有调用处，并保留先前的主题色阶、播放器和歌曲行设计。封面图片、歌词绘制、沉浸式渐变、电台唱片和复杂播放手势具有专门布局，不应机械替换为卡片；它们仍保留各自实现，并应在后续视觉验收中逐页检查。
 
 验证包括分组选择语义、大字号开关与文字、设置圆角切换像素渲染、各 API 构建与模拟器回归。模拟器不能替代真机上的不同字体、动态色和性能检查。
+
+## dev.28 起的硬约束（新增）
+
+- **列表边距只走 token**：`SonaUi.listGutter`(8) + `SonaUi.rowInset`(12) = `listContentInset`(20)。
+  列头、骨架、空态、定位高亮必须用同一基准，禁止再写字面量 16/28。
+- **顶栏只用 `SonaTopBar`**（或播放/详情页各自的封面 scrim）。禁止裸 `TopAppBar` 不设 colors：
+  默认 `surface` 容器与 `background` 画布有色差，会在屏幕顶部留一条色带。
+- **涟漪 alpha 全局统一**（pressed 0.10 / focused 0.10 / hovered 0.08 / dragged 0.16）。
+  自定义按压动效必须说明替代了什么 state layer，不能只是"忘记加 indication"。
+- **blob 只做原地形变**：不参与 shared element 转场；呼吸类动画不得使用
+  `rememberInfiniteTransition`（省电与"移除动画"下不会停），统一用 `rememberBreatheAmount`。
+- **播放页背景是"封面取色 → 黑"**，遮罩用黑色而非 `background` 色；
+  想调深请改 scrim 的分段 alpha，不要改回画布色。

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 lrm-com
+
 package com.sona.music.ui.screens
 
 import androidx.compose.foundation.background
@@ -32,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.sona.music.ui.components.SonaTopBar
 import com.sona.music.data.KugouRank
 import com.sona.music.model.Song
 import com.sona.music.ui.components.SonaCircularProgressIndicator
@@ -60,13 +64,10 @@ fun ChartDetailScreen(
         contentPadding = PaddingValues(bottom = 20.dp),
     ) {
         item {
-            if (LocalSongSelection.current?.state?.active == true) SongSelectionToolbar() else TopAppBar(
-                title = { Text(rank.name, style = MaterialTheme.typography.titleLarge) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
-                    }
-                },
+            if (LocalSongSelection.current?.state?.active == true) SongSelectionToolbar() else SonaTopBar(
+                title = rank.name,
+                onBack = onBack,
+                divider = false,
             )
         }
         item {

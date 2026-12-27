@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 lrm-com
+
 package com.sona.music.ui.components
 
 import androidx.compose.animation.animateColorAsState
@@ -163,7 +166,8 @@ internal fun ChoiceRow(
             Box(
                 Modifier
                     .size(24.dp)
-                    .clip(CircleShape)
+                    // 与歌曲行的播放/选中徽标同一套有机形状，不再是硬圆圈。
+                    .clip(OrganicBlobShape(0.28f))
                     .background(MaterialTheme.colorScheme.primary),
                 contentAlignment = Alignment.Center,
             ) {

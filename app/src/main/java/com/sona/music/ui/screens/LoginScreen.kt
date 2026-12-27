@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 lrm-com
+
 package com.sona.music.ui.screens
 
 import android.graphics.Bitmap
@@ -52,6 +55,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
+import com.sona.music.ui.components.SonaTopBar
 import com.sona.music.data.KugouDirectClient
 import com.sona.music.data.KugouAccountSelectionRequired
 import com.sona.music.data.KugouLoginCandidate
@@ -75,14 +79,7 @@ fun LoginScreen(client: KugouDirectClient, onBack: () -> Unit, onLogin: () -> Un
     val selected = LoginMethod.entries[selectedIndex]
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
-        TopAppBar(
-            title = { Text("登录酷狗") },
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
-                }
-            },
-        )
+        SonaTopBar(title = "登录酷狗", onBack = onBack)
         TabRow(selectedTabIndex = selectedIndex) {
             LoginMethod.entries.forEachIndexed { index, method ->
                 Tab(

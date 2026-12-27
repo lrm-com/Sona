@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 lrm-com
+
 package com.sona.music.ui.components
 
 import com.sona.music.ui.state.LocalSongSelection
@@ -24,6 +27,8 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -196,12 +201,21 @@ fun SearchPromptHint(subtitle: String, modifier: Modifier = Modifier) {
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.padding(horizontal = 32.dp),
         ) {
-            Icon(
-                Icons.Rounded.Search,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(40.dp),
-            )
+            // 与列表空态同一套插图：团块底 + 图标，全应用的空态长相一致。
+            val breathe = rememberBreatheAmount()
+            Box(Modifier.size(72.dp)) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .clip(OrganicBlobShape(0.10f + 0.16f * breathe))
+                        .background(MaterialTheme.colorScheme.surfaceContainer),
+                )
+                Icon(
+                    Icons.Rounded.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.Center).size(30.dp),
+                )
+            }
             Text(
                 "输入关键词开始搜索",
                 style = MaterialTheme.typography.titleMedium,

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 lrm-com
+
 package com.sona.music.ui.theme
 
 import androidx.compose.animation.core.SpringSpec
@@ -24,6 +27,21 @@ internal object SonaUi {
     val pageGutter = 16.dp
     val sectionGap = 12.dp
     val compactGap = 8.dp
+
+    /**
+     * 歌曲/选项列表的外壳边距：分组容器到屏幕左右边的距离。
+     *
+     * 旧实现是 16dp 外壳 + 12dp 行内 = 28dp 视觉边距，行容器又是透明的，
+     * 于是两侧各空出一大块没有任何视觉锚点的空白。M3E 的分组列表让容器更宽、
+     * 更贴边，改为 8dp；文字起点仍是 8 + 12 = 20dp，与封面/图标对齐。
+     */
+    val listGutter = 8.dp
+
+    /** 行内容相对分组容器的左右内缩（封面、图标、标题共用这个起点）。 */
+    val rowInset = 12.dp
+
+    /** 行内容的实际左边距 = [listGutter] + [rowInset]，列头/骨架/空态必须用同一值。 */
+    val listContentInset = listGutter + rowInset
 
     /** 分段列表（歌曲/设置/歌单行）在同一分组内的间距，不含两侧外边距。 */
     val groupedItemGap = 2.dp

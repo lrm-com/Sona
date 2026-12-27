@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 lrm-com
+
 package com.sona.music.ui.screens
 
 import androidx.activity.compose.BackHandler
@@ -65,9 +68,10 @@ import com.sona.music.model.Song
 import com.sona.music.model.SongArtist
 import com.sona.music.playback.PlaybackAudioInfo
 import com.sona.music.ui.components.AlbumArtwork
-import com.sona.music.ui.components.AlbumArtworkShape
+import com.sona.music.ui.components.PlayerHeaderScrim
 import com.sona.music.ui.components.rememberPlayerResumed
 import com.sona.music.ui.components.PlayerArtworkTheme
+import com.sona.music.ui.theme.SonaUi
 import com.sona.music.ui.state.PlayerUiState
 import com.sona.music.ui.state.rememberPlayerUiState
 import com.sona.music.ui.components.LocalDetailArtwork
@@ -373,7 +377,8 @@ private fun PlayerBackdrop(song: Song, transitionProgress: Float, content: @Comp
 @OptIn(ExperimentalMaterial3Api::class)
 private fun PlayerHeader(song: Song, playbackSourceLabel: String, onClose: () -> Unit, modifier: Modifier = Modifier) {
     TopAppBar(
-        modifier = modifier,
+        // 底衬只压暗一档：背景仍是封面图，纯透明时浅色封面上标题与图标读不清。
+        modifier = modifier.background(PlayerHeaderScrim),
         windowInsets = WindowInsets(0, 0, 0, 0),
         navigationIcon = {
             IconButton(onClick = onClose) {
@@ -425,9 +430,10 @@ private fun NowPlayingPage(
             val coverSize = minOf(maxWidth, maxHeight, 420.dp).coerceAtLeast(0.dp)
             Surface(
                 modifier = Modifier.size(coverSize).then(coverModifier),
-                shape = AlbumArtworkShape,
+                // 播放页封面是"浮在封面派生背景上"的大卡片：无投影、比列表小图更大的圆角。
+                shape = SonaUi.shapeOf(SonaUi.radius(34.dp), coverSize),
                 tonalElevation = 0.dp,
-                shadowElevation = 2.dp,
+                shadowElevation = 0.dp,
             ) {
                 AlbumArtwork(
                     accent = 0xFF555158,

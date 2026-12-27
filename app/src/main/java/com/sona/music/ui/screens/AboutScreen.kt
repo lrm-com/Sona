@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 lrm-com
+
 package com.sona.music.ui.screens
 
 import androidx.compose.foundation.Image
@@ -26,6 +29,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.sona.music.BuildConfig
 import com.sona.music.R
+import com.sona.music.ui.components.SonaTopBar
 import com.sona.music.ui.theme.GroupPosition
 import com.sona.music.ui.theme.SonaUi
 
@@ -34,15 +38,19 @@ import com.sona.music.ui.theme.SonaUi
 internal fun AboutScreen(onBack: () -> Unit) {
     val uriHandler = LocalUriHandler.current
     var legalDocument by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    // 开源许可作为关于页的子页面，返回键回到关于页而不直接退出。
+    var showLicenses by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (showLicenses) {
+        LicensesScreen(onBack = { showLicenses = false })
+        return
+    }
     if (legalDocument != null) LegalDocumentDialog(
         title = if (legalDocument == "terms") "用户协议" else "隐私政策",
         content = if (legalDocument == "terms") USER_AGREEMENT else PRIVACY_POLICY,
         onDismiss = { legalDocument = null },
     )
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
-        TopAppBar(title = { Text("关于 Sona") }, navigationIcon = {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回") }
-        })
+        SonaTopBar(title = "关于 Sona", onBack = onBack)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -109,18 +117,22 @@ internal fun AboutScreen(onBack: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            Text("开源组件", style = MaterialTheme.typography.titleMedium)
-            Card(shape = SonaUi.groupedShape(GroupPosition.SINGLE), colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            )) {
+            Text("开源许可", style = MaterialTheme.typography.titleMedium)
+            Card(
+                onClick = { showLicenses = true },
+                shape = SonaUi.groupedShape(GroupPosition.SINGLE),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            ) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text("AndroidX · Kotlin · Coil · OkHttp", style = MaterialTheme.typography.bodyLarge)
-                        Text("感谢开源社区的贡献。各组件许可请参阅其官方项目。",
+                        Text("开源许可与第三方声明", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "GPL-3.0-or-later · 依赖均为 Apache-2.0 · 可查看完整正文",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }

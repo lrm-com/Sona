@@ -1,5 +1,9 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 lrm-com
+
 package com.sona.music.ui.screens
 
+import com.sona.music.ui.components.SonaTopBar
 import com.sona.music.ui.components.nameActions
 import com.sona.music.ui.components.AccountProfileCard
 import com.sona.music.ui.theme.GroupPosition
@@ -92,13 +96,10 @@ fun MineScreen(
         contentPadding = PaddingValues(bottom = 20.dp),
     ) {
         item {
-            TopAppBar(
-                title = { Text("我的", style = MaterialTheme.typography.titleLarge) },
-                navigationIcon = {
-                    androidx.compose.material3.IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
-                    }
-                },
+            SonaTopBar(
+                title = "我的",
+                onBack = onBack,
+                divider = false,
                 actions = {
                     // 刷新 / 导入歌单 moved to the bottom tools pill (PageToolsFab).
                     androidx.compose.material3.IconButton(onClick = onSettings) {

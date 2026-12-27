@@ -2,7 +2,27 @@
 
 Sona is an independent third-party KuGou music client concept for Android, built with Kotlin, Jetpack Compose, Material 3, and Media3. It is not affiliated with or endorsed by KuGou. KuGou trademarks, music, artwork and other service content belong to their respective owners; this project does not grant rights to them.
 
-Source code is licensed under GPL-3.0-or-later; see [LICENSE](LICENSE). Third-party components and assets retain their own licenses.
+Source code is licensed under **GPL-3.0-or-later**; see [LICENSE](LICENSE).
+Third-party components and assets retain their own licenses; the full inventory is in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and is also shown inside the app under
+**设置 → 关于 → 开源许可**.
+
+## Source code and license
+
+Sona is distributed as a GPL-3.0-or-later work. In accordance with GPL-3.0 §6, the
+complete corresponding source for any released APK is this repository at the matching
+tag/commit:
+
+- Repository: <https://github.com/lrm-com/Sona>
+- License text: [LICENSE](LICENSE) (verbatim GPL-3.0, with the project's copyright and
+  "or any later version" grant at the top)
+- Build instructions: see [Build](#build) below
+
+If you redistribute a modified APK you must keep the same license, publish your source,
+and preserve the notices listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The two files under `app/src/main/res/raw/` (`license_gpl_3.txt`,
+`third_party_notices.txt`) are packaged mirrors of those documents — update them
+together when either one changes.
 
 ## Current app
 

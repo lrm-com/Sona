@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 lrm-com
+
 package com.sona.music.ui.theme
 
 import android.app.Activity
@@ -8,6 +11,9 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material.ripple.RippleAlpha
+import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
@@ -88,6 +94,20 @@ fun SonaTheme(settings: SonaSettings, coverSeedColor: Int? = null, artworkSystem
         CompositionLocalProvider(
             LocalContentColor provides MaterialTheme.colorScheme.onBackground,
             LocalCoverThemeSeed provides if (settings.themeColorSource == ThemeColorSource.COVER) coverSeedColor else null,
+            // 全应用统一涟漪规格（M3 state layer 基线值）。
+            //
+            // 之前每个 clickable 用的都是各版本 library 的默认 alpha，同一个界面里
+            // 按钮、列表行、图标按钮的按压浓淡各不相同。这里只固定 alpha、颜色仍留
+            // `Unspecified`（跟随 LocalContentColor），所以画在容器上的组件依旧会被
+            // 内容色染色，不会变成一律 primary。
+            LocalRippleConfiguration provides RippleConfiguration(
+                rippleAlpha = RippleAlpha(
+                    draggedAlpha = 0.16f,
+                    focusedAlpha = 0.10f,
+                    hoveredAlpha = 0.08f,
+                    pressedAlpha = 0.10f,
+                ),
+            ),
             content = content,
         )
     }

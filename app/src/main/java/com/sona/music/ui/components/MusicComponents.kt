@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 lrm-com
+
 package com.sona.music.ui.components
 
 import androidx.compose.foundation.Image
@@ -52,6 +55,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -312,12 +318,26 @@ fun SongRow(
         }
     }
     val subtitleAlbum = !auxio && (showAlbumColumn || showAlbumSubtitle)
+    // 徽标的形状跟随播放/选中状态做一次有机形变（不是硬切圆圈）。
+    // 这里刻意不查 rememberPlayerMotionEnabled()：那是每个列表行挂一个 lifecycle
+    // observer，一屏二十行不划算；徽标只是一次 200ms 左右的单发弹簧，不是循环动画。
+    val badgeSpec: AnimationSpec<Float> = spring(dampingRatio = 0.78f, stiffness = 460f)
+    val playingMorph by animateFloatAsState(
+        targetValue = if (playing && isCurrent) 0.32f else 0.10f,
+        animationSpec = badgeSpec,
+        label = "playingBadgeMorph",
+    )
+    val selectionMorph by animateFloatAsState(
+        targetValue = if (isSelected) 0.34f else 0.08f,
+        animationSpec = badgeSpec,
+        label = "selectionBadgeMorph",
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
             // m3e 分段列表：相邻行内侧小圆角贴合、组首组末外侧大圆角。
             // 行间只留 1dp 发丝缝（m3e 的分段列表是一条连续的面），靠形状而非大缝隙分组。
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = SonaUi.listGutter)
             .background(if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent)
             .nameActions(
                 listOfNotNull(song.title, song.artist, song.album.takeIf { subtitleAlbum })
@@ -335,7 +355,7 @@ fun SongRow(
                     stateDescription = listOfNotNull(if (isSelected) "已选择" else "未选择", if (isCurrent) { if (playing) "正在播放" else "已暂停" } else null).joinToString("，")
                 }
             }
-            .padding(horizontal = 12.dp, vertical = if (auxio) 10.dp else 7.dp),
+            .padding(horizontal = SonaUi.rowInset, vertical = if (auxio) 10.dp else 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(if (auxio) 48.dp else SongRowColumns.CoverSize), contentAlignment = Alignment.Center) {
@@ -350,12 +370,15 @@ fun SongRow(
                 Icon(if (playing) Icons.Rounded.Equalizer else Icons.Rounded.Pause,
                     contentDescription = if (playing) "正在播放" else "已暂停",
                     tint = if (numberInsteadOfArtwork) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.align(Alignment.BottomEnd).size(20.dp)
-                        .background(if (numberInsteadOfArtwork) Color.Transparent else MaterialTheme.colorScheme.primary, CircleShape)
+                    modifier = Modifier.align(Alignment.BottomEnd).size(22.dp)
+                        .background(
+                            if (numberInsteadOfArtwork) Color.Transparent else MaterialTheme.colorScheme.primary,
+                            OrganicBlobShape(playingMorph),
+                        )
                         .padding(2.dp))
             }
             if (isSelected) {
-                Box(Modifier.align(Alignment.TopEnd).size(20.dp).clip(CircleShape)
+                Box(Modifier.align(Alignment.TopEnd).size(22.dp).clip(OrganicBlobShape(selectionMorph))
                     .background(MaterialTheme.colorScheme.primary).testTag("song-selection-badge"),
                     contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.Check, contentDescription = null,
@@ -418,11 +441,11 @@ fun SongListColumnHeader(
     background: Color = MaterialTheme.colorScheme.background,
 ) {
     Row(
-        // 行本身已是 16dp 外边距（见 SongRow），列头必须用同一基准才能对齐。
+        // 行本身已是 listGutter + rowInset（见 SongRow），列头必须用同一基准才能对齐。
         modifier = modifier
             .fillMaxWidth()
             .background(background)
-            .padding(horizontal = 28.dp, vertical = 10.dp),
+            .padding(horizontal = SonaUi.listContentInset, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

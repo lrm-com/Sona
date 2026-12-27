@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 lrm-com
+
 package com.sona.music.data
 
 /** Route names and parameters match EchoMusic's pinned KuGouMusicApi submodule. */

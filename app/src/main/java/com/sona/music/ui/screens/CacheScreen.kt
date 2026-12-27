@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 lrm-com
+
 package com.sona.music.ui.screens
 
 import android.content.Context
@@ -37,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.sona.music.ui.components.SonaTopBar
 import com.sona.music.data.SonaSettings
 import com.sona.music.playback.SonaPlaybackService
 import com.sona.music.ui.theme.GroupPosition
@@ -62,14 +66,7 @@ fun CacheScreen(
     LaunchedEffect(Unit) { usage = context.cacheUsage() }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
-        TopAppBar(
-            title = { Text("缓存管理") },
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.Rounded.ArrowBack, contentDescription = "返回")
-                }
-            },
-        )
+        SonaTopBar(title = "缓存管理", onBack = onBack)
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,

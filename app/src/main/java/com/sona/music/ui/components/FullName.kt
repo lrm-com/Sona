@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 lrm-com
+
 package com.sona.music.ui.components
 
 import androidx.compose.animation.core.Animatable
@@ -95,7 +98,8 @@ internal fun Modifier.nameActions(
                     animation?.cancel()
                     animation = launch {
                         progress.snapTo(0f)
-                        progress.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+                        // 380ms 与 M3 的 pressed 状态层节奏一致（旧值 420ms 偏慢）。
+                        progress.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
                     }
                 }
                 is PressInteraction.Release, is PressInteraction.Cancel -> {
@@ -128,8 +132,10 @@ internal fun Modifier.nameActions(
             val amount = progress.value
             if (amount > 0f) {
                 clipPath(shapePath) {
+                    // M3 pressed state layer 基线是 0.10；这里用 0.12 是因为扩散成
+                    // 圆形后单位面积密度被摊薄，0.10 在深色画布上几乎看不见。
                     drawCircle(
-                        color = waveColor.copy(alpha = 0.17f * (1f - amount * 0.38f)),
+                        color = waveColor.copy(alpha = 0.12f * (1f - amount * 0.38f)),
                         center = pressPosition,
                         radius = farthestCorner * amount,
                     )

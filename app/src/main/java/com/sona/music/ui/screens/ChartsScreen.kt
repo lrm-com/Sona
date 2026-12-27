@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 lrm-com
+
 package com.sona.music.ui.screens
 
 import androidx.compose.foundation.background
@@ -31,6 +34,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.sona.music.ui.components.SonaTopBar
 import com.sona.music.data.KugouRank
 import com.sona.music.ui.components.SonaCircularProgressIndicator
 import com.sona.music.ui.theme.SonaUi
@@ -51,13 +55,10 @@ fun ChartsScreen(
         contentPadding = PaddingValues(bottom = 20.dp),
     ) {
         item {
-            TopAppBar(
-                title = { Text("排行榜", style = MaterialTheme.typography.titleLarge) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
-                    }
-                },
+            SonaTopBar(
+                title = "排行榜",
+                onBack = onBack,
+                divider = false,
             )
         }
         when {
