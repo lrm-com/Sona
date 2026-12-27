@@ -133,6 +133,13 @@ internal object SonaUi {
     val iconSizeTransport = 36.dp
     val iconSizeHero = 52.dp
 
+    // 时长刻度：只保留这几档。之前 100/120/140/180/220 这些字面量散在各处，
+    // 同一类反馈（比如两处淡出）可以一个 120 一个 140，改的时候也不知道该改哪一个。
+    const val motionInstantMillis = 100
+    const val motionMicroMillis = 120
+    const val motionSubtleMillis = 140
+    const val motionQuickMillis = 180
+    const val motionSettleMillis = 220
     const val motionShortMillis = 160
     const val motionStandardMillis = 240
     const val motionEmphasizedMillis = 360

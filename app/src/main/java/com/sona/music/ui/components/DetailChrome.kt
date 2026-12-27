@@ -104,7 +104,7 @@ fun DetailTopBar(
     Box(modifier.background(background.copy(alpha = bgRatio))) {
         TopAppBar(
             modifier = Modifier.statusBarsPadding().testTag("detail-top-bar"),
-            expandedHeight = 56.dp,
+            // 与 SonaTopBar / PlayerHeader 同高（M3 默认 64dp）：进出详情页时内容不会跳一档。
             windowInsets = WindowInsets(0, 0, 0, 0),
             title = {
                 Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = contentColor,

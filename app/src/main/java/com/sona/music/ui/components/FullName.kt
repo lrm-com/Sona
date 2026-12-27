@@ -104,7 +104,7 @@ internal fun Modifier.nameActions(
                 }
                 is PressInteraction.Release, is PressInteraction.Cancel -> {
                     animation?.cancel()
-                    animation = launch { progress.animateTo(0f, tween(240)) }
+                    animation = launch { progress.animateTo(0f, tween(SonaUi.motionStandardMillis)) }
                 }
             }
         }

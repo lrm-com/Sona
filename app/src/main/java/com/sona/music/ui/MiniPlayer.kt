@@ -49,6 +49,7 @@ import com.sona.music.model.Song
 import com.sona.music.ui.components.AlbumArtwork
 import com.sona.music.ui.components.LocalWavyProgress
 import com.sona.music.ui.components.MiniPlaybackProgress
+import com.sona.music.ui.theme.SonaUi
 
 
 @Composable
@@ -124,8 +125,8 @@ internal fun MiniPlayer(
                 AnimatedContent(
                     targetState = isPlaying,
                     transitionSpec = {
-                        (fadeIn(tween(140)) + scaleIn(tween(180), initialScale = 0.72f)) togetherWith
-                            (fadeOut(tween(100)) + scaleOut(tween(140), targetScale = 0.72f))
+                        (fadeIn(tween(SonaUi.motionSubtleMillis)) + scaleIn(tween(SonaUi.motionQuickMillis), initialScale = 0.72f)) togetherWith
+                            (fadeOut(tween(SonaUi.motionInstantMillis)) + scaleOut(tween(SonaUi.motionSubtleMillis), targetScale = 0.72f))
                     },
                     label = "miniPlayerToggle",
                 ) { playing ->

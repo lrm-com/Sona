@@ -318,7 +318,7 @@ internal fun LyricsPage(
                     animationSpec = tween(if (motion) 220 else 0), label = "lyricFocus")
                 val tapBackground by animateColorAsState(
                     targetValue = if (pressed || index == tappedIndex) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f) else Color.Transparent,
-                    animationSpec = tween(180),
+                    animationSpec = tween(SonaUi.motionQuickMillis),
                     label = "lyricTapBackground",
                 )
                 val highlightColor = MaterialTheme.colorScheme.onBackground
@@ -409,8 +409,8 @@ internal fun LyricsPage(
                 ) {
                     AnimatedVisibility(
                         visible = index == gapBeforeIndex,
-                        enter = fadeIn(tween(180)) + expandVertically(tween(220)),
-                        exit = fadeOut(tween(140)) + shrinkVertically(tween(220)),
+                        enter = fadeIn(tween(SonaUi.motionQuickMillis)) + expandVertically(tween(SonaUi.motionSettleMillis)),
+                        exit = fadeOut(tween(SonaUi.motionSubtleMillis)) + shrinkVertically(tween(SonaUi.motionSettleMillis)),
                     ) {
                         // Keep the same row index and scroll anchor as the following lyric.
                         LyricGapIndicator(
@@ -459,8 +459,8 @@ internal fun LyricsPage(
                     }
                     AnimatedVisibility(
                         visible = showTranslation && !line.translation.isNullOrBlank(),
-                        enter = fadeIn(tween(180)) + expandVertically(tween(220)),
-                        exit = fadeOut(tween(140)) + shrinkVertically(tween(220)),
+                        enter = fadeIn(tween(SonaUi.motionQuickMillis)) + expandVertically(tween(SonaUi.motionSettleMillis)),
+                        exit = fadeOut(tween(SonaUi.motionSubtleMillis)) + shrinkVertically(tween(SonaUi.motionSettleMillis)),
                     ) {
                         Text(
                             text = line.translation.orEmpty(),
@@ -473,8 +473,8 @@ internal fun LyricsPage(
                     }
                     AnimatedVisibility(
                         visible = showRomanization && !line.romanization.isNullOrBlank(),
-                        enter = fadeIn(tween(180)) + expandVertically(tween(220)),
-                        exit = fadeOut(tween(140)) + shrinkVertically(tween(220)),
+                        enter = fadeIn(tween(SonaUi.motionQuickMillis)) + expandVertically(tween(SonaUi.motionSettleMillis)),
+                        exit = fadeOut(tween(SonaUi.motionSubtleMillis)) + shrinkVertically(tween(SonaUi.motionSettleMillis)),
                     ) {
                         Text(
                             text = line.romanization.orEmpty(),

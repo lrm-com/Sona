@@ -266,8 +266,8 @@ private fun MainTransport(
             AnimatedContent(
                 targetState = isPlaying,
                 transitionSpec = {
-                    (fadeIn(tween(140)) + scaleIn(tween(180), initialScale = 0.72f)) togetherWith
-                        (fadeOut(tween(100)) + scaleOut(tween(140), targetScale = 0.72f))
+                    (fadeIn(tween(SonaUi.motionSubtleMillis)) + scaleIn(tween(SonaUi.motionQuickMillis), initialScale = 0.72f)) togetherWith
+                        (fadeOut(tween(SonaUi.motionInstantMillis)) + scaleOut(tween(SonaUi.motionSubtleMillis), targetScale = 0.72f))
                 },
                 label = "playPauseToggle",
             ) { playing ->

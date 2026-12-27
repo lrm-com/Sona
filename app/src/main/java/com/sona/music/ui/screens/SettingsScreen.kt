@@ -291,11 +291,11 @@ fun SettingsScreen(
                     enter = expandVertically(
                         expandFrom = Alignment.Top,
                         animationSpec = spring(dampingRatio = 1.1f, stiffness = 220f),
-                    ) + fadeIn(tween(160)),
+                    ) + fadeIn(tween(SonaUi.motionShortMillis)),
                     exit = shrinkVertically(
                         shrinkTowards = Alignment.Top,
                         animationSpec = spring(dampingRatio = 1.1f, stiffness = 220f),
-                    ) + fadeOut(tween(120)),
+                    ) + fadeOut(tween(SonaUi.motionMicroMillis)),
                 ) {
                     Column(Modifier.fillMaxWidth()) {
                         Box(
@@ -1235,7 +1235,7 @@ private fun CustomSeedRow(
     }
     AnimatedVisibility(
         visible = expanded,
-        enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(tween(120)),
+        enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(tween(SonaUi.motionMicroMillis)),
         exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(tween(90)),
     ) {
         Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 10.dp)) {

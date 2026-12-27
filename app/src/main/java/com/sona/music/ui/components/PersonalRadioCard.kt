@@ -166,7 +166,7 @@ private fun RadioRecordTrain(state: RadioState, spec: RadioLayout, motion: Boole
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spec.gap), contentPadding = PaddingValues(end = spec.discSize * 3)) {
             itemsIndexed(records, key = { index, track -> track?.key ?: "empty-record-$index" }) { index, track ->
-                val placement = if (motion) Modifier.animateItem(fadeInSpec = tween(180), fadeOutSpec = tween(160)) else Modifier
+                val placement = if (motion) Modifier.animateItem(fadeInSpec = tween(SonaUi.motionQuickMillis), fadeOutSpec = tween(SonaUi.motionShortMillis)) else Modifier
                 val current = index == 0
                 val extraGap = if (current) spec.leadingGap - spec.gap else 0.dp
                 Box(placement.width(spec.discSize + extraGap).height(spec.discSize)) {

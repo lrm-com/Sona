@@ -22,6 +22,7 @@ import com.sona.music.color.hct.Hct
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.sona.music.ui.theme.SonaUi
 
 @Immutable
 internal data class RadioPalette(
@@ -83,7 +84,7 @@ internal fun rememberRadioPalette(artworkUrl: String?): RadioPalette {
             control = foreground.copy(alpha = .09f), border = foreground.copy(alpha = .12f),
         )
     }
-    @Composable fun animated(color: Color) = animateColorAsState(color, tween(220), label = "radio-color").value
+    @Composable fun animated(color: Color) = animateColorAsState(color, tween(SonaUi.motionSettleMillis), label = "radio-color").value
     return target.copy(top = animated(target.top),
         accent = animated(target.accent), onAccent = animated(target.onAccent),
         foreground = animated(target.foreground), secondary = animated(target.secondary))

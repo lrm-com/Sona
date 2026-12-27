@@ -219,7 +219,7 @@ private fun FeatureTile(
     val (targetColor, contentColor) = featureTileColors(accentScheme, selected)
     val tileColor by animateColorAsState(
         targetColor,
-        animationSpec = tween(180), label = "featureTileColor",
+        animationSpec = tween(SonaUi.motionQuickMillis), label = "featureTileColor",
     )
     Surface(
         onClick = onClick,

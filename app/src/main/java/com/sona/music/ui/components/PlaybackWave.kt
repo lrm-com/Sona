@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.isActive
 import kotlin.math.PI
 import kotlin.math.sin
+import com.sona.music.ui.theme.SonaUi
 
 /** Stroke weight is independent of amplitude and touch/layout height. */
 internal object PlaybackWaveMetrics {
@@ -83,7 +84,7 @@ internal fun PlaybackWaveTrack(
 ) {
     val amplitudeFraction by animateFloatAsState(
         targetValue = if (playing && wavy) 1f else 0f,
-        animationSpec = tween(220),
+        animationSpec = tween(SonaUi.motionSettleMillis),
         label = "playbackWaveAmplitude",
     )
     var phase by remember { mutableFloatStateOf(0f) }

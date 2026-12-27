@@ -57,7 +57,8 @@ internal fun SongSelectionToolbar() {
     val state = context.state
     var menuOpen by remember { mutableStateOf(false) }
     BackHandler(state.active) { state.finish() }
-    TopAppBar(modifier = Modifier.statusBarsPadding(), expandedHeight = 56.dp, windowInsets = WindowInsets(0, 0, 0, 0),
+    // 与 SonaTopBar 同高（默认 64dp），多选态切换时列表不会上下跳。
+    TopAppBar(modifier = Modifier.statusBarsPadding(), windowInsets = WindowInsets(0, 0, 0, 0),
         title = { Text("已选 ${state.count} 首", style = MaterialTheme.typography.titleMedium) },
         navigationIcon = { IconButton(onClick = state::finish) { Icon(Icons.Rounded.Close, "退出歌曲选择") } },
         actions = {
