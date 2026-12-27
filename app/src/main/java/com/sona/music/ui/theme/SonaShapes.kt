@@ -18,29 +18,35 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Material 3 Expressive 的组形状（"分段列表"）：一整块容器只有**外侧**是整体大圆角，
- * 相邻两行之间的**内侧**是小圆角：
+ * Material 3 Expressive 的组形状（"分段列表"）：一整块容器只有**外侧**是列表档圆角，
+ * 相邻两行之间的**内侧**只是发丝级的极小圆角：
  *
  * ```
- *  ╭───────────────╮  ← 外圈大圆角 (extraLarge)
+ *  ╭───────────────╮  ← 外圈 large (16dp)
  *  │  row 1        │
- *  ├─────────┬─────┤  ← 相邻处小圆角 (small)
+ *  ├─────────┬─────┤  ← 相邻处 2dp
  *  │  row 2  │
  *  ├─────────┴─────┤
  *  │  row 3        │
- *  ╰───────────────╯  ← 外圈大圆角
+ *  ╰───────────────╯  ← 外圈 large (16dp)
  * ```
  *
- * 之前设置/列表给**每一行**独立 card 圆角 + 行缝，视觉上是"一串药丸叠罗汉"，与截图的
- * "一整块大圆角板 + 内侧小圆角"不一致。分段列表统一走 [SonaGroupShapes.itemShape] /
- * [SonaUi.groupedShape]（两者最终都落到自夹紧的 [ClampedRoundedShape]）。
+ * ★ 圆角档位（2026-12 第五轮修正）：**列表组用 M3 的 `large` = 16dp**，不是 28dp。
+ *   28dp 是 `extraLarge`，在 M3 里属于 bottom sheet / 大卡片 / FAB 档 —— 之前把列表组
+ *   按 sheet 的圆角画，整块读出"胖药丸"，与设置列表要的"规整"正好相反。
+ *   内侧 2dp 同理：8dp 会让相邻行看起来像独立小卡，2dp 才是"一条连续的面"。
+ *   对照参考实现：YunX `listGroupShape` = 外 16 / 内 2；Auxio 全局
+ *   `m3_shape_corners_large` = 16dp。
+ *
+ * 分段列表统一走 [SonaGroupShapes.itemShape] / [SonaUi.groupedShape]
+ * （两者最终都落到自夹紧的 [ClampedRoundedShape]）。
  */
 internal object SonaGroupShapes {
-    /** 组外侧圆角 = extraLarge（28dp 基线）。 */
-    val outerRadius: Dp get() = 28.dp * SonaUi.shapeScaleFactor
+    /** 组外侧圆角 = M3 large（16dp 基线）。 */
+    val outerRadius: Dp get() = 16.dp * SonaUi.shapeScaleFactor
 
-    /** 相邻行的内侧圆角 = small（8dp 基线）。 */
-    val innerRadius: Dp get() = 8.dp * SonaUi.shapeScaleFactor
+    /** 相邻行的内侧圆角 = 2dp 基线（发丝级，读作"同一块面"）。 */
+    val innerRadius: Dp get() = 2.dp * SonaUi.shapeScaleFactor
 
     /** 组形状；[minHeight] 会按真实尺寸再夹一次（见 [ClampedRoundedShape]）。 */
     fun itemShape(position: GroupPosition, minHeight: Dp? = null): Shape =

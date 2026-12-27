@@ -53,8 +53,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -68,6 +66,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
@@ -98,10 +97,19 @@ fun AlbumArtwork(
     // 传 false 时不裁圆角，交给外层形状统一裁，
     // 避免两层 clip 叠出锯齿/错位。
     clipCorners: Boolean = true,
+    /**
+     * 封面圆角。
+     *
+     * 默认是 [AlbumArtworkShape]（百分比 12%），只适合**大图**（详情页 140dp+ 头图）；
+     * 列表行这种 56dp 的小封面必须传 [SonaUi.coverShapeIn]（固定 12dp 并按边长夹紧），
+     * 否则 56dp × 12% = 6.7dp，与另一处 12dp 的同一张封面圆角对不上 ——
+     * 这是"同一张封面在列表里圆角不一样"的根因（第五轮修正）。
+     */
+    shape: Shape = AlbumArtworkShape,
 ) {
     Box(
         modifier = modifier
-            .then(if (clipCorners) Modifier.clip(AlbumArtworkShape) else Modifier)
+            .then(if (clipCorners) Modifier.clip(shape) else Modifier)
             .background(Color(accent)),
         contentAlignment = Alignment.Center,
     ) {
@@ -136,11 +144,19 @@ fun PlaylistArtwork(
     playlist: Playlist,
     modifier: Modifier = Modifier,
     clipCorners: Boolean = true,
+    /** 封面圆角，语义同 [AlbumArtwork.shape]；列表行务必传 [SonaUi.coverShapeIn]。 */
+    shape: Shape = AlbumArtworkShape,
 ) {
     val isDefaultFavorite = playlist.title.contains("默认收藏")
     val isLiked = playlist.kind == PlaylistKind.LIKED || playlist.title == "我喜欢"
     if (!isDefaultFavorite && !isLiked) {
-        AlbumArtwork(playlist.accent, modifier, artworkUrl = playlist.artworkUrl, clipCorners = clipCorners)
+        AlbumArtwork(
+            playlist.accent,
+            modifier,
+            artworkUrl = playlist.artworkUrl,
+            clipCorners = clipCorners,
+            shape = shape,
+        )
         return
     }
     val background = if (isDefaultFavorite) {
@@ -155,7 +171,7 @@ fun PlaylistArtwork(
     }
     Box(
         modifier = modifier
-            .then(if (clipCorners) Modifier.clip(AlbumArtworkShape) else Modifier)
+            .then(if (clipCorners) Modifier.clip(shape) else Modifier)
             .background(background),
         contentAlignment = Alignment.Center,
     ) {
@@ -285,7 +301,9 @@ fun SectionHeader(title: String, action: String? = null, onAction: (() -> Unit)?
 /** 详情页歌曲列表的列宽约定，行与粘性列头共用以保证对齐。 */
 object SongRowColumns {
     val IndexWidth = 32.dp
-    val CoverSize = 52.dp
+
+    /** 行内封面边长；与所有列表行共用 [SonaUi.listCoverSize]（第五轮统一 56dp）。 */
+    val CoverSize = SonaUi.listCoverSize
     val DurationWidth = 44.dp
     val ActionsWidth = 48.dp
 }
@@ -355,16 +373,21 @@ fun SongRow(
                     stateDescription = listOfNotNull(if (isSelected) "已选择" else "未选择", if (isCurrent) { if (playing) "正在播放" else "已暂停" } else null).joinToString("，")
                 }
             }
-            .padding(horizontal = SonaUi.rowInset, vertical = if (auxio) 10.dp else 7.dp),
+            .padding(horizontal = SonaUi.rowInset, vertical = SonaUi.listRowVertical),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(if (auxio) 48.dp else SongRowColumns.CoverSize), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(SonaUi.listCoverSize), contentAlignment = Alignment.Center) {
             if (numberInsteadOfArtwork) {
                 Text((showIndex ?: 1).toString(), style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.testTag("song-track-number"),
                     color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                AlbumArtwork(song.accent, Modifier.fillMaxSize().testTag("song-row-artwork"), artworkUrl = song.artworkUrl)
+                AlbumArtwork(
+                    song.accent,
+                    Modifier.fillMaxSize().testTag("song-row-artwork"),
+                    artworkUrl = song.artworkUrl,
+                    shape = SonaUi.coverShapeIn(SonaUi.listCoverSize),
+                )
             }
             if (isCurrent && !isSelected) {
                 Icon(if (playing) Icons.Rounded.Equalizer else Icons.Rounded.Pause,
@@ -386,7 +409,7 @@ fun SongRow(
                 }
             }
         }
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+        Column(Modifier.weight(1f).padding(horizontal = SonaUi.listTextGap)) {
             Text(
                 song.title,
                 maxLines = 1,
@@ -545,9 +568,18 @@ fun ExpandableText(
 }
 
 /**
- * m3e 分段列表里的设置行：同一 `SettingsCard` 里的相邻行只隔 2dp，内侧小圆角贴合、
- * 整组外侧大圆角（[com.sona.music.ui.theme.GroupPosition]）。72dp 最小行高 + 40dp 色调图标底，
- * 使用 Material ListItem、主题色面及系统状态层；内容不被背景形状裁剪。
+ * 分段列表里的设置行（M3E 规范，第五轮重写）。
+ *
+ * 规格依据（YunX `SettingsItem` / M3 ListItem 规范）：
+ *  - 容器：`surfaceContainerLow` + 分段形状（组首/组末外侧 16dp、内侧 2dp）；
+ *  - 内边距 **16dp**（不再用 Material `ListItem`：它的 leading/trailing 内边距不可控，
+ *    行高和标题字阶也定死在 bodyLarge）；
+ *  - 图标 **裸 24dp + onSurfaceVariant**，图标与文字间距 16dp；
+ *  - 标题 `titleMedium` / Medium，副标题 `bodyMedium` / onSurfaceVariant，间距 2dp。
+ *
+ * ★ 按压反馈：`clip(shape)` 必须在 `background` 与 `clickable` **之前**。
+ *   `background(color, shape)` 只画圆角底，节点本身仍是矩形，涟漪按矩形边界绘制 →
+ *   四角溢出（"涟漪超位"的根因）。裁剪后涟漪与可见形状严格重合。
  *
  * [position] 决定本行的四个角取外侧还是内侧半径；调用方用 `GroupPosition.of(index, count)`。
  */
@@ -561,39 +593,46 @@ fun SettingRow(
     position: GroupPosition = GroupPosition.SINGLE,
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
-    val rowModifier = Modifier
-        .fillMaxWidth()
-        // 外侧 16dp 页边距；行与行之间只留 SonaUi.groupedItemGap（2dp），
-        // 让整组读作一块圆角板，而不是一串独立卡片。
-        .padding(horizontal = LocalGroupRowInset.current, vertical = SonaUi.groupedItemGap / 2)
-        // Only the tonal background has a shape. Text and switches are never clipped.
-        .background(MaterialTheme.colorScheme.surfaceContainerLow, SonaUi.groupedShape(position))
-        .then(
-            if (onClick != null) {
-                Modifier.clickable(onClick = onClick)
-            } else {
-                Modifier
-            },
-        )
-    Column(rowModifier) {
-        ListItem(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            headlineContent = { Text(title) },
-            supportingContent = if (subtitle != null) { { Text(subtitle) } } else null,
-            leadingContent = {
-                Box(
-                    modifier = Modifier.size(40.dp).clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onPrimaryContainer) {
-                        leading()
-                    }
+    val shape = SonaUi.groupedShape(position)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            // 组内行距（2dp）：让整组读作一块圆角板，而不是一串独立卡片。
+            .padding(horizontal = LocalGroupRowInset.current, vertical = SonaUi.groupedItemGap / 2)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(SonaUi.iconSizeDefault), contentAlignment = Alignment.Center) {
+                CompositionLocalProvider(
+                    LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
+                ) { leading() }
+            }
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (subtitle != null) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-            },
-            trailingContent = trailing,
-        )
+            }
+            trailing()
+        }
         content()
     }
 }

@@ -88,6 +88,10 @@ fun SonaTheme(settings: SonaSettings, coverSeedColor: Int? = null, artworkSystem
     val shapes = remember(scaleFactor) { sonaShapes(scaleFactor) }
     MaterialExpressiveTheme(
         colorScheme = animateColorScheme(colors),
+        // 全局动效规格：位移/尺寸走 spatial 弹簧、透明度走 effects 弹簧。
+        // 组件内部（MaterialTheme.motionScheme）与页面转场（theme/Motion.kt 的顶层函数）
+        // 共用这一个实例，风格只有一处可改。
+        motionScheme = AppMotionScheme,
         shapes = shapes,
         typography = SonaTypography,
     ) {

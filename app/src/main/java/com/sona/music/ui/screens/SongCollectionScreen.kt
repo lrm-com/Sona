@@ -16,7 +16,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.*
@@ -372,17 +372,18 @@ private fun AlbumRow(album: Song, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = SonaUi.listGutter)
             .nameActions(album.title, onClick = onClick, grouped = true)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = SonaUi.rowInset, vertical = SonaUi.listRowVertical),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AlbumArtwork(
             accent = album.accent,
-            modifier = Modifier.size(52.dp),
+            modifier = Modifier.size(SonaUi.listCoverSize),
             artworkUrl = album.artworkUrl,
+            shape = SonaUi.coverShapeIn(SonaUi.listCoverSize),
         )
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+        Column(Modifier.weight(1f).padding(horizontal = SonaUi.listTextGap)) {
             Text(
                 text = album.title,
                 style = MaterialTheme.typography.titleMedium,
@@ -402,13 +403,13 @@ private fun AlbumRow(album: Song, onClick: () -> Unit) {
             )
         }
         Icon(
-            imageVector = Icons.Rounded.KeyboardArrowRight,
+            imageVector = Icons.Outlined.ChevronRight,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.colorScheme.outline,
         )
     }
-        // 分隔线对齐标题起点：外壳 16 + 行内 12 + 封面 52 + 间距 12 = 92dp。
-        ListRowDivider(92.dp)
+        // 分隔线对齐标题起点：外壳 4 + 行内 12 + 封面 56 + 间距 12 = 84dp。
+        ListRowDivider(84.dp)
     }
 }
 

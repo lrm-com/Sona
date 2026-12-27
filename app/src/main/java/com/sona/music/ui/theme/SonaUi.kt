@@ -29,19 +29,43 @@ internal object SonaUi {
     val compactGap = 8.dp
 
     /**
-     * 歌曲/选项列表的外壳边距：分组容器到屏幕左右边的距离。
+     * 歌曲/专辑/歌单列表的外壳边距：行容器到屏幕左右边的距离。
      *
-     * 旧实现是 16dp 外壳 + 12dp 行内 = 28dp 视觉边距，行容器又是透明的，
-     * 于是两侧各空出一大块没有任何视觉锚点的空白。M3E 的分组列表让容器更宽、
-     * 更贴边，改为 8dp；文字起点仍是 8 + 12 = 20dp，与封面/图标对齐。
+     * 第五轮定稿：**所有列表的内容起点统一 16dp**（= listGutter 4 + rowInset 12），
+     * 与 Auxio 首页歌曲行（`item_song.xml`：paddingStart 16dp / paddingEnd 12dp）一致。
+     * 之前三类别表各走一套（歌曲 20dp、歌单/专辑 28dp、榜单硬编码 16dp），
+     * 跳页时内容会左右"跳一下"。
+     *
+     * 外壳留 4dp 是给行背景/涟漪一点呼吸边，不让按下高亮贴到屏幕边缘。
      */
-    val listGutter = 8.dp
+    val listGutter = 4.dp
 
-    /** 行内容相对分组容器的左右内缩（封面、图标、标题共用这个起点）。 */
+    /** 行内容相对行容器的左右内缩（封面、图标、标题共用这个起点）。 */
     val rowInset = 12.dp
 
     /** 行内容的实际左边距 = [listGutter] + [rowInset]，列头/骨架/空态必须用同一值。 */
     val listContentInset = listGutter + rowInset
+
+    /**
+     * 列表行封面尺寸（歌曲 / 专辑 / 歌单 / 榜单统一）。
+     *
+     * 取值依据：Auxio 首页歌曲行用 48dp（`Widget.Auxio.Image.Small`），歌单行原本用 58dp；
+     * 第五轮取折中 56dp 统一，既保留歌单的视觉重量，又不至于让歌曲行显得臃肿。
+     * ★ 封面圆角走 [coverShapeIn]（固定 12dp、按尺寸夹紧），**不用** [artworkShape] 的百分比：
+     *   同一个 56dp 封面在两处用两种算法会得到 12dp / 6.7dp 两种圆角，是"圆角不规范"的直接来源。
+     */
+    val listCoverSize = 56.dp
+
+    /** 列表行封面与文字之间的间距（Auxio: 12dp）。 */
+    val listTextGap = 12.dp
+
+    /**
+     * 列表行的垂直内边距。
+     *
+     * Auxio 是 12dp（48dp 封面 → 72dp 行高）；我们统一到 56dp 封面后取 8dp，
+     * 行高同样是 56 + 8 × 2 = **72dp**，一屏可视行数不变。
+     */
+    val listRowVertical = 8.dp
 
     /** 分段列表（歌曲/设置/歌单行）在同一分组内的间距，不含两侧外边距。 */
     val groupedItemGap = 2.dp
@@ -67,7 +91,8 @@ internal object SonaUi {
         shapeScaleFactor = factor
     }
 
-    val cardRadius: Dp get() = 20.dp * shapeScaleFactor
+    /** 卡片圆角 = M3 large（16dp）；28dp 只留给 sheet。 */
+    val cardRadius: Dp get() = 16.dp * shapeScaleFactor
 
     // 形状 token 全部走自夹紧实现（见 SonaShapes.ClampedRoundedShape）：
     // 全圆档 44.8dp 的小卡片 / 48dp 封面之前会被裁成空轮廓。
@@ -75,7 +100,7 @@ internal object SonaUi {
     val controlShape: Shape get() = cornerShape(16.dp * shapeScaleFactor)
     val sheetShape: Shape get() = cornerShape(28.dp * shapeScaleFactor)
     val expressiveShape: Shape get() = cornerShape(32.dp * shapeScaleFactor)
-    val listItemRadius: Dp get() = 28.dp * shapeScaleFactor
+    val listItemRadius: Dp get() = 16.dp * shapeScaleFactor
 
     /** 分组容器外侧的大圆角（整个列表块的四角）。 */
     val groupOuterRadius: Dp get() = SonaGroupShapes.outerRadius

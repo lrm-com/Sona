@@ -92,7 +92,7 @@ private fun ChartRow(rank: KugouRank, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = SonaUi.listContentInset, vertical = SonaUi.listRowVertical),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (rank.coverUrl != null) {
@@ -101,15 +101,15 @@ private fun ChartRow(rank: KugouRank, onClick: () -> Unit) {
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(56.dp)
-                    .clip(SonaUi.coverShape)
+                    .size(SonaUi.listCoverSize)
+                    .clip(SonaUi.coverShapeIn(SonaUi.listCoverSize))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             )
         } else {
             Box(
                 modifier = Modifier
-                    .size(56.dp)
-                    .clip(SonaUi.coverShape)
+                    .size(SonaUi.listCoverSize)
+                    .clip(SonaUi.coverShapeIn(SonaUi.listCoverSize))
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {

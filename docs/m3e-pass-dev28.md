@@ -187,3 +187,48 @@
 4. 本轮仍未编译验证（沙箱无 Android SDK / Gradle）；真机重点看：播放页三种封面下的
    顶栏可读性、切换背景风格、空态插画构图、我的页列表分隔线、设置页分组与搜索框、
    各弹层的标题与行高、多选工具条与详情页 ⋮ 的弹层。
+
+---
+
+# 第五轮（dev.29 之后）：圆角 / 按压 / 列表规格 / 动效 / 开屏
+
+诊断全文见 [`docs/ui-audit-round5.md`](ui-audit-round5.md)。参考实现：`CYQawa/YunX`
+（容器变换 + `MotionScheme.expressive()`）与 `OxygenCobalt/Auxio`（列表行几何）。
+
+## 本轮改了什么
+
+1. **涟漪「超位」**：`SettingRow` / `GroupedItem` 之前是 `background(color, shape)` 后直接
+   `clickable` —— 圆角只是画上去的底，节点仍是矩形，涟漪按矩形绘制必然溢出四角。
+   现在统一 `clip(shape) → background → clickable` 的顺序。这是根因，不是波形参数问题。
+2. **分组圆角 28/8 → 16/2**：28dp 是 M3 的 `extraLarge`（sheet 档），不是列表档。
+   列表组用 16dp（`large`）+ 内侧 2dp 才读作"一条连续的面"。`cardRadius` 20→16、
+   `listItemRadius` 28→16 一并收敛。
+3. **设置行重写**：去掉 Material `ListItem` 与 40dp 色底圆图标（M3 设置列表从不给图标加容器）。
+   现在：16dp 内边距、裸 24dp 图标 `onSurfaceVariant`、图标-文字 16dp、
+   标题 `titleMedium`/Medium、副标题 `bodyMedium` + 2dp 间距、尾随 `Outlined.ChevronRight` @ `outline`。
+   设置页 43 处 / 我的页 9 处 `Icons.Rounded` → `Icons.Outlined`。
+4. **三类别表 + 榜单 + 历史 + 队列统一**：起始 16dp（`listGutter 4 + rowInset 12`）、
+   封面 56dp、封面圆角固定 12dp（`coverShapeIn`，废弃 12% 百分比）、文字间距 12dp、
+   垂直 8dp（行高 72dp，与 Auxio 48+24 一致）；分隔线缩进 92 → 84dp。
+5. **动效体系**：新增 `theme/Motion.kt`（`AppMotionScheme` + `spatial*/effects*` 顶层包装，
+   供 `transitionSpec` 这类普通 lambda 使用），`SonaTheme` 注入 `motionScheme`；
+   页面 shared axis 从 tween+bezier 换成弹簧，位移 24dp → 屏宽 30%。
+6. **设置二级页**：中文文案字符串状态 → `SettingsSection` 枚举；整块列表装进 `AnimatedContent`，
+   切换有 25% 屏宽滑入/滑出（旧实现是硬切，且改文案会静默丢失导航）。
+7. **容器变换**：`SonaApp` 套 `SharedTransitionLayout`，首页头像 → 我的页、
+   我的页设置入口 → 设置页用 `sharedBounds` 从被点元素长成整页；这两组转场外层退化为纯淡入淡出。
+8. **开屏 + 引导**：新增 `SplashScreen`（品牌 mark 弹簧入场 → 名称标语交错淡入 → 上浮淡出，720ms）；
+   引导改成 欢迎 / 外观 / 默认 / **条款**（条款从首页挪到末页，复选框门禁改三张内联卡片 +
+   「同意并开始使用」），「登录（可选）」页移出引导。
+
+## 仍未做 / 下一轮重点
+
+1. **未编译验证**（沙箱无 Android SDK / Gradle）。重点需要真机确认：
+   - `SharedTransitionLayout` + `sharedBounds` 把整页当容器做形变时，我的页/设置页里的
+     文字与列表在形变过程中是否可接受（若"糊"，改为只在顶栏/卡片上做，不做整页）；
+   - `Icons.Outlined.*` 里个别图标（`Lyrics`、`HighQuality`、`GraphicEq`）在
+     `material-icons-extended:1.7.6` 是否都有 Outlined 变体；
+   - 56dp 封面 + 8dp 垂直后的行高观感（一屏 6–7 行）。
+2. 详情页头图仍用百分比圆角（大图按比例是合理的），若要不统一再引入按尺寸分档的 shape。
+3. 「更新说明 / what's new」sheet 未做：仓库没有远端版本检查，先不放假数据。
+4. 引导页的「外观」与「默认项」两页仍是功能性页面，文案与配图尚未按新欢迎页的语气重写。

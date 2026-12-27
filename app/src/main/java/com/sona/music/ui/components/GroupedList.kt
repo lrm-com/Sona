@@ -96,11 +96,15 @@ internal fun GroupedItem(
     content: @Composable RowScope.() -> Unit,
 ) {
     val tint = background ?: MaterialTheme.colorScheme.surfaceContainer
+    val shape = SonaUi.groupedShape(position)
     Column(
         modifier
             .fillMaxWidth()
             .padding(vertical = SonaUi.groupedItemGap / 2)
-            .background(tint, SonaUi.groupedShape(position))
+            // ★ clip 必须在 background / clickable 之前：background(color, shape) 只画圆角底，
+            //   节点本身仍是矩形，涟漪会沿矩形四角溢出（"涟漪超位"的根因）。
+            .clip(shape)
+            .background(tint)
             .then(
                 if (onClick != null) {
                     Modifier

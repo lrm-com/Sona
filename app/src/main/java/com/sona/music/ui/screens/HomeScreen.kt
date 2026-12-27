@@ -73,6 +73,12 @@ fun HomeScreen(
     onOpenPlaylist: (Playlist) -> Unit,
     onOpenCharts: () -> Unit,
     onOpenProfile: () -> Unit,
+    /**
+     * 容器变换的**源侧**修饰符（`Modifier.sharedBounds`），由 SonaApp 在
+     * SharedTransitionLayout 作用域内构造后传下来 —— 首页自己拿不到那个作用域。
+     * 点开后整页会从这枚头像的边界长出来。
+     */
+    avatarSharedModifier: Modifier = Modifier,
     radioContent: @Composable () -> Unit,
 ) {
     val refreshState = rememberPullToRefreshState()
@@ -122,7 +128,7 @@ fun HomeScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Surface(
-                    modifier = Modifier.size(38.dp),
+                    modifier = Modifier.size(38.dp).then(avatarSharedModifier),
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,

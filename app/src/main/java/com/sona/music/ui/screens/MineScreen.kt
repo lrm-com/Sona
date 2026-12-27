@@ -3,8 +3,8 @@
 
 package com.sona.music.ui.screens
 
-import androidx.compose.material.icons.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.outlined.QueueMusic
+import androidx.compose.material.icons.outlined.PlaylistAdd
 import com.sona.music.ui.components.ListRowDivider
 import com.sona.music.ui.components.SonaEmptyState
 import com.sona.music.ui.components.SonaTopBar
@@ -26,14 +26,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.automirrored.rounded.Login
-import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.rounded.CardGiftcard
+import androidx.compose.material.icons.outlined.CardGiftcard
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -82,6 +82,11 @@ fun MineScreen(
     onSettings: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenPlaylist: (Playlist) -> Unit,
+    /**
+     * 容器变换的**源侧**修饰符（`Modifier.sharedBounds`），由 SonaApp 在
+     * SharedTransitionLayout 作用域内构造后传下来：点设置时整页从这枚图标长出来。
+     */
+    settingsSharedModifier: Modifier = Modifier,
 ) {
     var selectedPlaylistTab by rememberSaveable { mutableIntStateOf(0) }
     val specialPlaylists = playlists.filter {
@@ -102,8 +107,11 @@ fun MineScreen(
             divider = false,
             actions = {
                 // 刷新 / 导入歌单 moved to the bottom tools pill (PageToolsFab).
-                androidx.compose.material3.IconButton(onClick = onSettings) {
-                    Icon(Icons.Rounded.Settings, contentDescription = "设置")
+                androidx.compose.material3.IconButton(
+                    onClick = onSettings,
+                    modifier = settingsSharedModifier,
+                ) {
+                    Icon(Icons.Outlined.Settings, contentDescription = "设置")
                 }
             },
         )
@@ -132,7 +140,7 @@ fun MineScreen(
                         )
                     } else {
                         Icon(
-                            if (loggedIn) Icons.Rounded.MusicNote else Icons.AutoMirrored.Rounded.Login,
+                            if (loggedIn) Icons.Outlined.MusicNote else Icons.AutoMirrored.Rounded.Login,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(30.dp),
@@ -196,7 +204,7 @@ fun MineScreen(
                                 if (vipClaiming) {
                                     SonaCircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                                 } else {
-                                    Icon(Icons.Rounded.CardGiftcard, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Outlined.CardGiftcard, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
                                 Text(if (vipClaiming) "领取中" else "领取今日 VIP", modifier = Modifier.padding(start = 7.dp))
                             }
@@ -215,24 +223,25 @@ fun MineScreen(
             // 无容器：透明底 + 分隔线。历史/歌单都是"一行内容"，不是卡片。
             Column {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                modifier = Modifier.fillMaxWidth().padding(horizontal = SonaUi.listGutter)
                     .nameActions("播放历史") { onOpenHistory() }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = SonaUi.rowInset, vertical = SonaUi.listRowVertical),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    modifier = Modifier.size(58.dp).clip(SonaUi.coverShapeIn(58.dp))
+                    modifier = Modifier.size(SonaUi.listCoverSize)
+                        .clip(SonaUi.coverShapeIn(SonaUi.listCoverSize))
                         .background(MaterialTheme.colorScheme.secondaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        Icons.Rounded.History,
+                        Icons.Outlined.History,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.size(28.dp),
                     )
                 }
-                Column(Modifier.weight(1f).padding(horizontal = 13.dp)) {
+                Column(Modifier.weight(1f).padding(horizontal = SonaUi.listTextGap)) {
                     Text("播放历史", style = MaterialTheme.typography.titleMedium)
                     Text(
                         if (historyCount > 0) "$historyCount 首" else "暂无记录",
@@ -240,9 +249,10 @@ fun MineScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+                Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline)
             }
-                ListRowDivider()
+                // 分隔线对齐标题起点：外壳 4 + 行内 12 + 封面 56 + 间距 12 = 84dp。
+                ListRowDivider(84.dp)
             }
         }
         item {
@@ -274,7 +284,7 @@ fun MineScreen(
                 SonaEmptyState(
                     title = loadError ?: "这个账号还没有歌单",
                     subtitle = "在酷狗里创建或收藏的歌单会同步到这里",
-                    icon = Icons.Rounded.QueueMusic,
+                    icon = Icons.Outlined.QueueMusic,
                     compact = true,
                 )
             }
@@ -306,7 +316,7 @@ private fun EmptyPlaylistTab(message: String) {
     SonaEmptyState(
         title = message,
         subtitle = "新建歌单后可以在这里管理",
-        icon = Icons.Rounded.PlaylistAdd,
+        icon = Icons.Outlined.PlaylistAdd,
         compact = true,
     )
 }
@@ -320,13 +330,17 @@ private fun PlaylistRow(
     Column {
     Row(
         modifier = Modifier.fillMaxWidth()
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = SonaUi.listGutter)
             .nameActions(playlist.title) { onOpenPlaylist(playlist) }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = SonaUi.rowInset, vertical = SonaUi.listRowVertical),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PlaylistArtwork(playlist, Modifier.size(58.dp))
-        Column(Modifier.weight(1f).padding(horizontal = 13.dp)) {
+        PlaylistArtwork(
+            playlist,
+            Modifier.size(SonaUi.listCoverSize),
+            shape = SonaUi.coverShapeIn(SonaUi.listCoverSize),
+        )
+        Column(Modifier.weight(1f).padding(horizontal = SonaUi.listTextGap)) {
             Text(playlist.title, style = MaterialTheme.typography.titleMedium)
             Text(
                 when (playlist.kind) {
@@ -339,9 +353,9 @@ private fun PlaylistRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+        Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline)
     }
-        ListRowDivider()
+        ListRowDivider(84.dp)
     }
 }
 
@@ -352,7 +366,7 @@ private fun VipStatusRow(vip: KugouVipMembership) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            Icons.Rounded.CardGiftcard,
+            Icons.Outlined.CardGiftcard,
             contentDescription = null,
             tint = if (vip.active) {
                 MaterialTheme.colorScheme.primary

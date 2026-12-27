@@ -50,7 +50,7 @@ internal fun AddToPlaylistSheet(
                     Row(Modifier.fillMaxWidth().nameActions(playlist.title, enabled = !isLoading, onClick = { onAdd(playlist) })
                         .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         // 56dp 圆角方形封面：跟主题的 coverShape 一致（外层统一裁剪）。
-                        Box(Modifier.size(56.dp).clip(SonaUi.coverShape)) {
+                        Box(Modifier.size(SonaUi.listCoverSize).clip(SonaUi.coverShapeIn(SonaUi.listCoverSize))) {
                             PlaylistArtwork(playlist, Modifier.fillMaxSize(), clipCorners = false)
                         }
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {

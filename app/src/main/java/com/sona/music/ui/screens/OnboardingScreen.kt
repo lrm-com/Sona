@@ -19,6 +19,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -60,8 +68,15 @@ import kotlin.math.absoluteValue
 
 /**
  * 首次启动引导，4 页 HorizontalPager：
- * 0 使用条款（必勾）→ 1 外观个性化 → 2 默认项速配 → 3 可跳过的登录引导。
+ * 0 欢迎（这是什么 / 能做什么）→ 1 外观个性化 → 2 默认项速配 → 3 用户条款与隐私。
  * 完成后写入 settings.onboarded，SonaApp 据此跳过本页。
+ *
+ * ★ 第五轮调整（参考 YunX 的 OnboardingScreen + ebook 的首次提示）：
+ *   - 条款从**第 1 页**挪到**最后一页**，并改成三张内联卡片（协议 / 隐私 / 开源许可），
+ *     由「同意并开始使用」一次性承接，去掉原来的复选框门禁 ——
+ *     首启第一屏就是协议墙是最劝退的排法，而勾选框在 M3 里也不是"同意"的标准表达；
+ *   - 原来的「登录（可选）」页移出引导：登录入口本来就在「我的」页，引导里讲不清。
+ *     引导只负责"这是什么/怎么用/条款"三件事。
  *
  * 动效参考手机系统首次开机（新机开箱）：
  *  - 每个元素按 70ms 交错入场：标题先落位，说明/选项依次上浮 + 放大 + 淡入；
@@ -84,7 +99,6 @@ fun OnboardingScreen(
         content = if (legalDocument == "terms") USER_AGREEMENT else PRIVACY_POLICY,
         onDismiss = { legalDocument = null },
     )
-    var agreed by rememberSaveable { mutableStateOf(false) }
     val pagerState = rememberPagerState(pageCount = { 4 })
     val scope = rememberCoroutineScope()
     val colorSources = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -156,12 +170,10 @@ fun OnboardingScreen(
                     .padding(horizontal = 24.dp),
             ) {
                 when (page) {
-                    0 -> OnboardingTermsPage(agreed = agreed, onAgreedChange = { agreed = it },
-                        onOpenDocument = { legalDocument = it }, onExit = {
-                            var current = context
-                            while (current is android.content.ContextWrapper && current !is android.app.Activity) current = current.baseContext
-                            (current as? android.app.Activity)?.finish()
-                        })
+                    // 顺序按参考实现（YunX Onboarding）：先讲"这是什么/能做什么"，
+                    // 个性化放中间，**条款放最后一页**并由「同意并开始使用」承接 ——
+                    // 一上来就堵一张协议墙是首启留存最差的做法。
+                    0 -> OnboardingWelcomePage()
                     1 -> OnboardingAppearancePage(
                         settings = settings,
                         onUpdate = onUpdate,
@@ -169,7 +181,7 @@ fun OnboardingScreen(
                         activeColorSource = activeColorSource,
                     )
                     2 -> OnboardingDefaultsPage(settings = settings, onUpdate = onUpdate)
-                    else -> OnboardingLoginPage()
+                    else -> OnboardingTermsPage(onOpenDocument = { legalDocument = it })
                 }
             }
         }
@@ -206,7 +218,7 @@ fun OnboardingScreen(
                     )
                 }
             }
-            val enabled = agreed || currentPage > 0
+            // 最后一页即条款页：这一下点击同时表示"已阅读并同意"。
             FilledTonalButton(
                 onClick = {
                     if (isLastPage) {
@@ -215,15 +227,10 @@ fun OnboardingScreen(
                         scope.launch { pagerState.animateScrollToPage(currentPage + 1) }
                     }
                 },
-                enabled = enabled,
                 modifier = Modifier.fillMaxWidth().height(52.dp),
             ) {
                 Text(
-                    when {
-                        !enabled -> "请先阅读并同意条款"
-                        isLastPage -> "开始使用"
-                        else -> "下一步"
-                    },
+                    if (isLastPage) "同意并开始使用" else "下一步",
                     style = MaterialTheme.typography.titleMedium,
                 )
             }
@@ -277,53 +284,178 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun OnboardingTermsPage(agreed: Boolean, onAgreedChange: (Boolean) -> Unit, onOpenDocument: (String) -> Unit, onExit: () -> Unit) {
+private fun OnboardingWelcomePage() {
     Spacer(Modifier.height(24.dp))
     StaggerIn(1) {
         Text("欢迎使用 Sona", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
     }
     StaggerIn(2) {
         Text(
-            "简洁的本地优先音乐播放器",
+            "简洁、本地优先的音乐播放器",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 6.dp),
         )
     }
-    Spacer(Modifier.height(20.dp))
-    StaggerIn(3) { SectionLabel("使用条款与隐私") }
-    StaggerIn(4) {
-        Text(
-            "请阅读用户协议与隐私政策，了解账号、网络请求和本地存储。未同意前不会启动在线服务。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+    Spacer(Modifier.height(24.dp))
+    StaggerIn(3) {
+        OnboardingFactCard(
+            icon = Icons.Outlined.PlayCircle,
+            title = "先能放，再谈别的",
+            body = "本地曲库直接播放；登录后才启用在线搜索、推荐与歌单同步。",
         )
     }
-    Row {
-        androidx.compose.material3.TextButton(onClick = { onOpenDocument("terms") }) { Text("用户协议") }
-        androidx.compose.material3.TextButton(onClick = { onOpenDocument("privacy") }) { Text("隐私政策") }
+    Spacer(Modifier.height(10.dp))
+    StaggerIn(4) {
+        OnboardingFactCard(
+            icon = Icons.Outlined.Palette,
+            title = "外观跟着你来",
+            body = "主题色、圆角程度、播放页背景都能在「设置 → 外观」里单独调。",
+        )
     }
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(10.dp))
     StaggerIn(5) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(SonaUi.groupedShape(GroupPosition.SINGLE))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .clickable { onAgreedChange(!agreed) }
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Checkbox(checked = agreed, onCheckedChange = onAgreedChange)
+        OnboardingFactCard(
+            icon = Icons.Outlined.Lock,
+            title = "数据留在你手里",
+            body = "没有账号体系后端；播放历史与歌单缓存在本机，可随时清除。",
+        )
+    }
+    Spacer(Modifier.height(24.dp))
+}
+
+/** 引导页的能力说明卡：18dp primary 图标 + 标题 + 一段话（与条款卡同一套规格）。 */
+@Composable
+private fun OnboardingFactCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    body: String,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(SonaUi.groupedShape(GroupPosition.SINGLE))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(16.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp).padding(top = 2.dp),
+        )
+        Column(Modifier.padding(start = 10.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text(
-                "我已阅读并同意上述条款",
+                body,
                 style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(start = 4.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
             )
         }
     }
-    androidx.compose.material3.TextButton(onClick = onExit) { Text("不同意并退出") }
+}
+
+@Composable
+private fun OnboardingTermsPage(onOpenDocument: (String) -> Unit) {
     Spacer(Modifier.height(24.dp))
+    StaggerIn(1) {
+        Text("开始之前", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+    }
+    StaggerIn(2) {
+        Text(
+            "Sona 是开源音乐播放器。下面三件事决定了它如何工作，请先读一遍。",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+    }
+    Spacer(Modifier.height(20.dp))
+    StaggerIn(3) {
+        OnboardingTermsCard(
+            icon = Icons.Outlined.Description,
+            title = "用户协议",
+            body = "在线搜索、推荐与账号同步依赖第三方音乐服务；使用即表示你已了解相关条款。",
+            action = "阅读全文",
+            onAction = { onOpenDocument("terms") },
+        )
+    }
+    Spacer(Modifier.height(10.dp))
+    StaggerIn(4) {
+        OnboardingTermsCard(
+            icon = Icons.Outlined.Shield,
+            title = "隐私政策",
+            body = "不收集行为数据、不上传曲库。只有在你主动登录时才会上报账号凭证以换取会话。",
+            action = "阅读全文",
+            onAction = { onOpenDocument("privacy") },
+        )
+    }
+    Spacer(Modifier.height(10.dp))
+    StaggerIn(5) {
+        OnboardingTermsCard(
+            icon = Icons.Outlined.Code,
+            title = "开源许可",
+            body = "Sona 以 GPL-3.0-or-later 发布，第三方组件许可见「设置 → 关于 → 开源许可」。",
+            action = null,
+            onAction = {},
+        )
+    }
+    Spacer(Modifier.height(18.dp))
+    StaggerIn(6) {
+        Text(
+            "点击「同意并开始使用」即表示你已阅读并同意上述条款。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    Spacer(Modifier.height(24.dp))
+}
+
+/** 条款卡：图标 + 标题 + 段落 + 可选「阅读全文」。 */
+@Composable
+private fun OnboardingTermsCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    body: String,
+    action: String?,
+    onAction: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(SonaUi.groupedShape(GroupPosition.SINGLE))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
+        Text(
+            body,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        if (action != null) {
+            androidx.compose.material3.TextButton(
+                onClick = onAction,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+            ) { Text(action) }
+        }
+    }
 }
 
 @Composable
@@ -420,43 +552,6 @@ private fun OnboardingDefaultsPage(
             onCheckedChange = { enabled -> onUpdate { it.copy(showNotificationLyrics = enabled) } },
             position = GroupPosition.LAST,
         )
-    }
-    Spacer(Modifier.height(24.dp))
-}
-
-@Composable
-private fun OnboardingLoginPage() {
-    Spacer(Modifier.height(24.dp))
-    OnboardingPageTitle("登录（可选）")
-    StaggerIn(3) {
-        Text(
-            "登录酷狗账号后可同步收藏、歌单与播放历史；离线缓存与本地功能无需登录，" +
-                "之后随时可以在“我的”页面登录。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 6.dp),
-        )
-    }
-    Spacer(Modifier.height(16.dp))
-    StaggerIn(4) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(SonaUi.groupedShape(GroupPosition.SINGLE))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SonaMark(size = 40.dp)
-            Column(Modifier.padding(start = 14.dp)) {
-                Text("本地功能不受影响", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    "播放、缓存、歌词都可以直接使用",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
     }
     Spacer(Modifier.height(24.dp))
 }

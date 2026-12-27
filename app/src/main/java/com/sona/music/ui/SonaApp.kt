@@ -7,6 +7,8 @@ import android.content.Intent
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -137,6 +139,8 @@ import com.sona.music.model.Song
 import com.sona.music.model.SongArtist
 import com.sona.music.playback.SonaPlaybackService
 import com.sona.music.ui.components.pageMotion
+import com.sona.music.ui.theme.effectsDefault
+import com.sona.music.ui.theme.effectsFast
 import com.sona.music.ui.components.PlayerArtworkTheme
 import com.sona.music.ui.components.DetailArtworkTheme
 import com.sona.music.ui.components.PlayerSheetOverlay
@@ -172,6 +176,7 @@ import com.sona.music.ui.screens.ChartDetailScreen
 import com.sona.music.ui.screens.SearchCategory
 import com.sona.music.ui.screens.SearchScreen
 import com.sona.music.ui.screens.SettingsScreen
+import com.sona.music.ui.screens.SplashScreen
 import com.sona.music.ui.screens.SongCollectionKind
 import com.sona.music.ui.screens.SongCollectionScreen
 import com.sona.music.ui.state.*
@@ -203,6 +208,7 @@ private data class SongActionTarget(
 private const val MAX_VIP_CLAIM_ATTEMPTS_PER_DAY = 3
 
 @OptIn(ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
 @Composable
 fun SonaApp(
     settingsRepository: SettingsRepository,
@@ -214,6 +220,15 @@ fun SonaApp(
 ) {
     val settings by settingsRepository.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    // 开屏：冷启动的第一屏是品牌面，约 700ms 后交出控制权
+    // （之前没有开屏，首帧直接是顶栏 + 空骨架，数据回来再"长出来"，观感像卡了一下）。
+    // ★ 这里用"先返回"而不是"盖一层遮罩"：下面那棵树在冷启动时本来也没有可用内容，
+    //   一次性切换比骨架 → 数据的两段跳更稳，也避免为遮罩改动主布局结构。
+    var splashDone by rememberSaveable { mutableStateOf(false) }
+    if (!splashDone) {
+        SonaTheme(settings) { SplashScreen(onDone = { splashDone = true }) }
+        return
+    }
     // 在同意协议之前不创建网络监测、恢复账号或启动任何数据请求。
     if (!settings.onboarded) {
         SonaTheme(settings) {
@@ -237,6 +252,8 @@ fun SonaApp(
     val loadedSong by SonaPlaybackService.loadedSong.collectAsStateWithLifecycle()
     val density = LocalDensity.current
     val screenHeightPx = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
+    // 页面转场的位移距离基准（屏宽），见下面 AnimatedContent 的 transitionSpec。
+    val screenWidthPx = with(density) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
     var restoredQueue by remember { mutableStateOf<com.sona.music.data.PlaybackQueueSnapshot?>(null) }
     LaunchedEffect(playbackQueueRepository) {
         restoredQueue = withContext(Dispatchers.IO) { playbackQueueRepository.load() }
@@ -1136,13 +1153,33 @@ fun SonaApp(
             },
         ) { padding ->
         CompositionLocalProvider(LocalPlaybackPadding provides padding) {
+        // ★ 容器变换（Container Transform）：让「首页头像 → 我的页」「我的页设置入口 → 设置页」
+        //   从被点的那一小块**长成整页**，而不是整屏滑入。做法与参考实现一致：
+        //   源与目标是同一个 SharedTransitionLayout 下、同一个 key 的两个 sharedBounds，
+        //   形变期间两者共存（AnimatedContent 正好保证这一点）。
+        SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
         AnimatedContent(
             targetState = page,
             modifier = Modifier.semantics { if (showPlayerSheet) invisibleToUser() },
             transitionSpec = {
                 val topLevel = initialState.screen in setOf(OverlayScreen.NONE, OverlayScreen.MINE) &&
                     targetState.screen in setOf(OverlayScreen.NONE, OverlayScreen.MINE)
-                pageMotion(navForwards, topLevel, with(density) { 24.dp.roundToPx() })
+                // 走容器变换的两组：首页 ↔ 我的、我的 ↔ 设置。
+                // 这两个转场的"位移/尺寸"由 sharedBounds 有弹簧地完成，
+                // 外层只负责淡入淡出 —— 否则会和形变叠成"滑 + 长"的混乱运动。
+                val container = setOf(
+                    setOf(OverlayScreen.NONE, OverlayScreen.MINE),
+                    setOf(OverlayScreen.MINE, OverlayScreen.SETTINGS),
+                ).let { pairs ->
+                    pairs.any { it == setOf(initialState.screen, targetState.screen) }
+                }
+                if (container) {
+                    fadeIn(effectsDefault()) togetherWith fadeOut(effectsFast())
+                } else {
+                    // 位移距离 = 屏宽 30%：M3 shared axis 是"整页推入"，
+                    // 原来的 24dp 只够"抖一下"（第五轮修正）。
+                    pageMotion(navForwards, topLevel, (screenWidthPx * 0.3f).toInt())
+                }
             },
             label = "sonaScreen",
         ) { targetPage ->
@@ -1154,6 +1191,17 @@ fun SonaApp(
             }
         }
         val targetOverlay = targetPage.screen
+        // 共享元素：这两个页面走容器变换，转场几何由 sharedBounds 负责，
+        // 外层的页面位移退化成纯淡入淡出（见 transitionSpec 的 container 分支）。
+        val sharedScope = this
+        val mineSharedModifier = Modifier.sharedBounds(
+            rememberSharedContentState(key = "overlay-mine"),
+            animatedVisibilityScope = sharedScope,
+        )
+        val settingsSharedModifier = Modifier.sharedBounds(
+            rememberSharedContentState(key = "overlay-settings"),
+            animatedVisibilityScope = sharedScope,
+        )
         val selectedPlaylist = targetPage.playlistDetails.snapshot.data ?: targetPage.playlist
         val collectionSeedSong = targetPage.seedSong
         val songLoad = targetPage.songs.snapshot
@@ -1233,6 +1281,7 @@ fun SonaApp(
         CompositionLocalProvider(LocalSongSelection provides selectionContext) {
         when (targetOverlay) {
             OverlayScreen.MINE -> PlaybackInset {
+                Box(Modifier.fillMaxSize().then(mineSharedModifier)) {
                 MineScreen(
                     loggedIn = loggedIn,
                     account = account,
@@ -1258,9 +1307,12 @@ fun SonaApp(
                     onOpenPlaylist = {
                         openPlaylist(it)
                     },
+                    settingsSharedModifier = settingsSharedModifier,
                 )
+                }
             }
-            OverlayScreen.SETTINGS -> SettingsScreen(
+            OverlayScreen.SETTINGS -> Box(Modifier.fillMaxSize().then(settingsSharedModifier)) {
+                SettingsScreen(
                 settings = settings,
                 currentAudioQuality = playbackAudioInfo?.let { "${it.label} · ${it.detail}" },
                 availableAudioEffects = buildSet {
@@ -1290,6 +1342,7 @@ fun SonaApp(
                 onOpenAbout = { navigateTo(OverlayScreen.ABOUT) },
                 onBack = ::navigateBack,
             )
+            }
             OverlayScreen.ABOUT -> AboutScreen(onBack = ::navigateBack)
             OverlayScreen.CACHE -> CacheScreen(
                 settings = settings,
@@ -1494,6 +1547,7 @@ fun SonaApp(
                     },
                     onOpenCharts = { navigateTo(OverlayScreen.CHARTS) },
                     onOpenProfile = { navigateTo(OverlayScreen.MINE) },
+                    avatarSharedModifier = mineSharedModifier,
                     radioContent = {
                         PersonalRadioCard(radioState, playing = radioPlayback && isPlaying && radioState.current?.song?.id == timelineSongId,
                             onMode = { mode ->
@@ -1589,6 +1643,7 @@ fun SonaApp(
         } // Connectivity notice and routed content.
         } // SaveableStateProvider: scroll/expanded UI belongs to this navigation instance.
         } // AnimatedContent: only page content transitions; one persistent mini player.
+        } // SharedTransitionLayout: 容器变换的作用域（我的页 / 设置页从中长出）。
         } // LocalPlaybackPadding
         } // Scaffold
 

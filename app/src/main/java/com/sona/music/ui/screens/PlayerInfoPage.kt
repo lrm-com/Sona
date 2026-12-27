@@ -146,7 +146,13 @@ internal fun SongDetailPage(
                 modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenAlbum),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AlbumArtwork(0xFF555158, Modifier.size(58.dp), iconScale = 0.46f, artworkUrl = song.artworkUrl)
+                AlbumArtwork(
+                    0xFF555158,
+                    Modifier.size(SonaUi.listCoverSize),
+                    iconScale = 0.46f,
+                    artworkUrl = song.artworkUrl,
+                    shape = SonaUi.coverShapeIn(SonaUi.listCoverSize),
+                )
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(song.albumArtist.ifBlank { "专辑艺人未知" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(

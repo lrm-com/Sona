@@ -7,6 +7,10 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
+import com.sona.music.ui.theme.effectsDefault
+import com.sona.music.ui.theme.effectsFast
+import com.sona.music.ui.theme.spatialDefault
+import com.sona.music.ui.theme.spatialFast
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -14,7 +18,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.unit.IntOffset
 
 /**
  * Material 3 page motion (m3.material.io/motion/patterns):
@@ -39,6 +42,8 @@ internal object PageMotion {
     const val fadeThroughExitMillis = 90
     const val fadeThroughEnterDelayMillis = 90
     const val fadeThroughEnterMillis = 210
+    // shared axis 的距离/时长不再写成固定毫秒：位移与透明度分别由 spatial/effects 弹簧
+    // 决定（见 theme/Motion.kt）。这两个常量保留给单元测试的"转场总时长"断言。
     const val sharedAxisEnterMillis = 300
     const val sharedAxisExitMillis = 200
     const val totalMillis = 300
@@ -84,13 +89,13 @@ internal fun <T> AnimatedContentTransitionScope<T>.pageMotion(
         return enter togetherWith exit
     }
     // Shared axis X: both pages slide the same way by the same distance.
-    val enter = fadeIn(tween(PageMotion.sharedAxisEnterMillis, easing = PageMotion.emphasizedDecelerate)) +
-        slideInHorizontally(
-            tween<IntOffset>(PageMotion.sharedAxisEnterMillis, easing = PageMotion.emphasizedDecelerate),
-        ) { direction * distancePx }
-    val exit = fadeOut(tween(PageMotion.sharedAxisExitMillis, easing = PageMotion.emphasizedAccelerate)) +
-        slideOutHorizontally(
-            tween<IntOffset>(PageMotion.sharedAxisExitMillis, easing = PageMotion.emphasizedAccelerate),
-        ) { -direction * distancePx }
+    //
+    // ★ 第五轮改为 M3E 弹簧：位移用 spatial（收尾带一点惯性），透明度用 effects。
+    //   之前是 tween + cubic-bezier，线性收尾读起来"顿"，加上位移只有 24dp，
+    //   整段转场像"抖一下"而不是"翻一页"。位移距离现在由调用方给屏宽的 30%。
+    val enter = fadeIn(effectsDefault()) +
+        slideInHorizontally(spatialDefault()) { direction * distancePx }
+    val exit = fadeOut(effectsFast()) +
+        slideOutHorizontally(spatialFast()) { -direction * distancePx }
     return enter togetherWith exit
 }

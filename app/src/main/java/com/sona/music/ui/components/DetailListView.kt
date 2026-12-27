@@ -57,7 +57,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -416,11 +415,11 @@ private fun SongRowSkeleton() {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            // 与 SongRow 同款圆角行容器与外边距，骨架和真实行不跳位。
+            // 与 SongRow 同一套外边距/行内缩/垂直内边距，骨架和真实行不跳位。
+            // ★ 不画行容器：第三轮起列表已"去容器"（透明行 + 分隔线），
+            //   骨架若仍画一块 surfaceContainerHigh，加载时看起来像另一种组件。
             .padding(horizontal = SonaUi.listGutter, vertical = 2.dp)
-            .clip(SonaUi.cardShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(horizontal = SonaUi.rowInset, vertical = SonaUi.listRowVertical),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Spacer(Modifier.width(SongRowColumns.IndexWidth).padding(end = 14.dp).size(18.dp))
@@ -434,7 +433,7 @@ private fun SongRowSkeleton() {
                     organicSkeletonShape(),
                 ),
         )
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+        Column(Modifier.weight(1f).padding(horizontal = SonaUi.listTextGap)) {
             Spacer(
                 Modifier
                     .fillMaxWidth(0.55f)

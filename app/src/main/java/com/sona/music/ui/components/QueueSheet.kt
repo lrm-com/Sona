@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sona.music.model.Song
 import kotlin.math.abs
+import com.sona.music.ui.theme.SonaUi
 
 @Composable
 fun QueueSheet(
@@ -100,7 +101,12 @@ fun QueueSheet(
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AlbumArtwork(song.accent, Modifier.size(56.dp), artworkUrl = song.artworkUrl)
+                    AlbumArtwork(
+                        song.accent,
+                        Modifier.size(SonaUi.listCoverSize),
+                        artworkUrl = song.artworkUrl,
+                        shape = SonaUi.coverShapeIn(SonaUi.listCoverSize),
+                    )
                     Column(
                         modifier = Modifier.weight(1f).padding(start = 16.dp, end = 8.dp),
                     ) {
