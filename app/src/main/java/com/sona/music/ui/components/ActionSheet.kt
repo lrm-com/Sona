@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -92,8 +93,8 @@ internal fun SonaActionRow(
                 contentDescription = null,
                 tint = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant
                 else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+                // 行内已有 14dp 的 spacedBy，这里不再额外加间距。
                 modifier = Modifier
-                    .padding(end = 14.dp)
                     .size(SonaUi.iconSizeDefault)
                     .align(Alignment.CenterVertically),
             )
