@@ -406,7 +406,8 @@ private fun AlbumRow(album: Song, onClick: () -> Unit) {
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-        ListRowDivider()
+        // 分隔线对齐标题起点：外壳 16 + 行内 12 + 封面 52 + 间距 12 = 92dp。
+        ListRowDivider(92.dp)
     }
 }
 
