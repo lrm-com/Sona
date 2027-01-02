@@ -35,6 +35,7 @@ import com.sona.music.ui.theme.SonaUi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.sqrt
+import com.sona.music.ui.theme.SonaMotion
 
 /** Lives in the caller's theme (including artwork dialogs). Long press never also plays a row. */
 @Composable
@@ -99,12 +100,12 @@ internal fun Modifier.nameActions(
                     animation = launch {
                         progress.snapTo(0f)
                         // 380ms 与 M3 的 pressed 状态层节奏一致（旧值 420ms 偏慢）。
-                        progress.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
+                        progress.animateTo(1f, tween(SonaUi.motionEmphasizedMillis, easing = FastOutSlowInEasing))
                     }
                 }
                 is PressInteraction.Release, is PressInteraction.Cancel -> {
                     animation?.cancel()
-                    animation = launch { progress.animateTo(0f, tween(SonaUi.motionStandardMillis)) }
+                    animation = launch { progress.animateTo(0f, tween(SonaUi.motionStandardMillis, easing = SonaMotion.standard)) }
                 }
             }
         }

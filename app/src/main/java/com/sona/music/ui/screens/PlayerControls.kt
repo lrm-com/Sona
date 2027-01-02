@@ -71,6 +71,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.unit.Dp
 import com.sona.music.ui.theme.SonaUi
 import com.sona.music.ui.components.SonaIconButton
+import com.sona.music.ui.theme.SonaMotion
 
 @Composable
 internal fun FullControls(
@@ -267,8 +268,8 @@ private fun MainTransport(
             AnimatedContent(
                 targetState = isPlaying,
                 transitionSpec = {
-                    (fadeIn(tween(SonaUi.motionSubtleMillis)) + scaleIn(tween(SonaUi.motionQuickMillis), initialScale = 0.72f)) togetherWith
-                        (fadeOut(tween(SonaUi.motionInstantMillis)) + scaleOut(tween(SonaUi.motionSubtleMillis), targetScale = 0.72f))
+                    (fadeIn(tween(SonaUi.motionSubtleMillis, easing = SonaMotion.standard)) + scaleIn(tween(SonaUi.motionQuickMillis, easing = SonaMotion.expressiveSpatial), initialScale = 0.72f)) togetherWith
+                        (fadeOut(tween(SonaUi.motionInstantMillis, easing = SonaMotion.standard)) + scaleOut(tween(SonaUi.motionSubtleMillis, easing = SonaMotion.expressiveSpatial), targetScale = 0.72f))
                 },
                 label = "playPauseToggle",
             ) { playing ->

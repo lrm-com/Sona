@@ -26,6 +26,7 @@ import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import com.sona.music.ui.theme.SonaMotion
 
 /**
  * M3 Expressive 的有机形状（organic shape / blob）与其 Morphing。
@@ -135,7 +136,7 @@ internal fun rememberBreatheAmount(periodMillis: Int = 6400, enabled: Boolean = 
     }
     val value by animateFloatAsState(
         targetValue = if (motion && enabled && target) 1f else 0f,
-        animationSpec = tween(durationMillis = if (motion && enabled) periodMillis / 2 else 0),
+        animationSpec = tween(durationMillis = if (motion && enabled) periodMillis / 2 else 0, easing = SonaMotion.standard),
         label = "breathe",
     )
     return value

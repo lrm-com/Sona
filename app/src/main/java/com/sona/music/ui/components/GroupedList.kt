@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.sona.music.ui.theme.GroupPosition
 import com.sona.music.ui.theme.SonaUi
 import androidx.compose.material3.HorizontalDivider
+import com.sona.music.ui.theme.SonaMotion
 
 /**
  * Material 3 Expressive 的**分段列表**容器：同一个组里相邻行只隔 [SonaUi.groupedItemGap]，
@@ -163,7 +164,7 @@ internal fun ChoiceRow(
             selected -> MaterialTheme.colorScheme.secondaryContainer
             else -> MaterialTheme.colorScheme.surfaceContainer
         },
-        animationSpec = tween(SonaUi.motionStandardMillis),
+        animationSpec = tween(SonaUi.motionStandardMillis, easing = SonaMotion.standard),
         label = "choiceRowContainer",
     )
     GroupedItem(

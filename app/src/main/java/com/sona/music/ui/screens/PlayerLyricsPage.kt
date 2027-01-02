@@ -93,6 +93,7 @@ import com.sona.music.ui.theme.SonaUi
 import com.sona.music.ui.state.PlayerLyricsState
 import com.sona.music.ui.state.rememberPlayerLyricsState
 import kotlin.math.roundToInt
+import com.sona.music.ui.theme.SonaMotion
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -315,10 +316,10 @@ internal fun LyricsPage(
                 val pressSource = remember(line) { MutableInteractionSource() }
                 val pressed by pressSource.collectIsPressedAsState()
                 val focusAmount by animateFloatAsState(if (active) 1f else 0f,
-                    animationSpec = tween(if (motion) 220 else 0), label = "lyricFocus")
+                    animationSpec = tween(if (motion) 220 else 0, easing = SonaMotion.standard), label = "lyricFocus")
                 val tapBackground by animateColorAsState(
                     targetValue = if (pressed || index == tappedIndex) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f) else Color.Transparent,
-                    animationSpec = tween(SonaUi.motionQuickMillis),
+                    animationSpec = tween(SonaUi.motionQuickMillis, easing = SonaMotion.standard),
                     label = "lyricTapBackground",
                 )
                 val highlightColor = MaterialTheme.colorScheme.onBackground
@@ -409,8 +410,8 @@ internal fun LyricsPage(
                 ) {
                     AnimatedVisibility(
                         visible = index == gapBeforeIndex,
-                        enter = fadeIn(tween(SonaUi.motionQuickMillis)) + expandVertically(tween(SonaUi.motionSettleMillis)),
-                        exit = fadeOut(tween(SonaUi.motionSubtleMillis)) + shrinkVertically(tween(SonaUi.motionSettleMillis)),
+                        enter = fadeIn(tween(SonaUi.motionQuickMillis, easing = SonaMotion.standard)) + expandVertically(tween(SonaUi.motionSettleMillis, easing = SonaMotion.expressiveSpatial)),
+                        exit = fadeOut(tween(SonaUi.motionSubtleMillis, easing = SonaMotion.standard)) + shrinkVertically(tween(SonaUi.motionSettleMillis, easing = SonaMotion.expressiveSpatial)),
                     ) {
                         // Keep the same row index and scroll anchor as the following lyric.
                         LyricGapIndicator(
@@ -459,8 +460,8 @@ internal fun LyricsPage(
                     }
                     AnimatedVisibility(
                         visible = showTranslation && !line.translation.isNullOrBlank(),
-                        enter = fadeIn(tween(SonaUi.motionQuickMillis)) + expandVertically(tween(SonaUi.motionSettleMillis)),
-                        exit = fadeOut(tween(SonaUi.motionSubtleMillis)) + shrinkVertically(tween(SonaUi.motionSettleMillis)),
+                        enter = fadeIn(tween(SonaUi.motionQuickMillis, easing = SonaMotion.standard)) + expandVertically(tween(SonaUi.motionSettleMillis, easing = SonaMotion.expressiveSpatial)),
+                        exit = fadeOut(tween(SonaUi.motionSubtleMillis, easing = SonaMotion.standard)) + shrinkVertically(tween(SonaUi.motionSettleMillis, easing = SonaMotion.expressiveSpatial)),
                     ) {
                         Text(
                             text = line.translation.orEmpty(),
@@ -473,8 +474,8 @@ internal fun LyricsPage(
                     }
                     AnimatedVisibility(
                         visible = showRomanization && !line.romanization.isNullOrBlank(),
-                        enter = fadeIn(tween(SonaUi.motionQuickMillis)) + expandVertically(tween(SonaUi.motionSettleMillis)),
-                        exit = fadeOut(tween(SonaUi.motionSubtleMillis)) + shrinkVertically(tween(SonaUi.motionSettleMillis)),
+                        enter = fadeIn(tween(SonaUi.motionQuickMillis, easing = SonaMotion.standard)) + expandVertically(tween(SonaUi.motionSettleMillis, easing = SonaMotion.expressiveSpatial)),
+                        exit = fadeOut(tween(SonaUi.motionSubtleMillis, easing = SonaMotion.standard)) + shrinkVertically(tween(SonaUi.motionSettleMillis, easing = SonaMotion.expressiveSpatial)),
                     ) {
                         Text(
                             text = line.romanization.orEmpty(),

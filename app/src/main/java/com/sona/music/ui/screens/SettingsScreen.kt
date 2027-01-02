@@ -328,11 +328,11 @@ fun SettingsScreen(
                     enter = expandVertically(
                         expandFrom = Alignment.Top,
                         animationSpec = spring(dampingRatio = 1.1f, stiffness = 220f),
-                    ) + fadeIn(tween(SonaUi.motionShortMillis)),
+                    ) + fadeIn(tween(SonaUi.motionShortMillis, easing = SonaMotion.standard)),
                     exit = shrinkVertically(
                         shrinkTowards = Alignment.Top,
                         animationSpec = spring(dampingRatio = 1.1f, stiffness = 220f),
-                    ) + fadeOut(tween(SonaUi.motionMicroMillis)),
+                    ) + fadeOut(tween(SonaUi.motionMicroMillis, easing = SonaMotion.standard)),
                 ) {
                     Column(Modifier.fillMaxWidth()) {
                         Box(
@@ -1247,7 +1247,7 @@ private fun CustomSeedRow(
 ) {
     val container by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-        animationSpec = tween(SonaUi.motionStandardMillis),
+        animationSpec = tween(SonaUi.motionStandardMillis, easing = SonaMotion.standard),
         label = "customSeedContainer",
     )
     val content = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
@@ -1278,8 +1278,8 @@ private fun CustomSeedRow(
     }
     AnimatedVisibility(
         visible = expanded,
-        enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(tween(SonaUi.motionMicroMillis)),
-        exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(tween(90)),
+        enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(tween(SonaUi.motionMicroMillis, easing = SonaMotion.standard)),
+        exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(tween(SonaUi.motionInstantMillis, easing = SonaMotion.standard)),
     ) {
         Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 10.dp)) {
             OutlinedTextField(

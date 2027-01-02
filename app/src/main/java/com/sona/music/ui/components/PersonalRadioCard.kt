@@ -66,6 +66,7 @@ import com.sona.music.data.RadioState
 import com.sona.music.data.RadioTrack
 import com.sona.music.model.Song
 import com.sona.music.ui.theme.SonaUi
+import com.sona.music.ui.theme.SonaMotion
 
 internal val RadioCoverLoaded = SemanticsPropertyKey<Boolean>("RadioCoverLoaded")
 
@@ -166,7 +167,7 @@ private fun RadioRecordTrain(state: RadioState, spec: RadioLayout, motion: Boole
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spec.gap), contentPadding = PaddingValues(end = spec.discSize * 3)) {
             itemsIndexed(records, key = { index, track -> track?.key ?: "empty-record-$index" }) { index, track ->
-                val placement = if (motion) Modifier.animateItem(fadeInSpec = tween(SonaUi.motionQuickMillis), fadeOutSpec = tween(SonaUi.motionShortMillis)) else Modifier
+                val placement = if (motion) Modifier.animateItem(fadeInSpec = tween(SonaUi.motionQuickMillis, easing = SonaMotion.expressiveSpatial), fadeOutSpec = tween(SonaUi.motionShortMillis, easing = SonaMotion.expressiveSpatial)) else Modifier
                 val current = index == 0
                 val extraGap = if (current) spec.leadingGap - spec.gap else 0.dp
                 Box(placement.width(spec.discSize + extraGap).height(spec.discSize)) {
@@ -238,8 +239,8 @@ private fun RadioInfoPanel(
             AnimatedContent(targetState = state.display, contentKey = { it?.key }, label = "radio-caption",
                 modifier = Modifier.heightIn(min = captionHeight),
                 transitionSpec = {
-                    (fadeIn(tween(if (motion) 200 else 0)) + slideInHorizontally(tween(if (motion) 200 else 0)) { it / 12 }) togetherWith
-                        fadeOut(tween(if (motion) 100 else 0))
+                    (fadeIn(tween(if (motion) 200 else 0, easing = SonaMotion.expressiveSpatial)) + slideInHorizontally(tween(if (motion) 200 else 0, easing = SonaMotion.expressiveSpatial)) { it / 12 }) togetherWith
+                        fadeOut(tween(if (motion) 100 else 0, easing = SonaMotion.standard))
                 }) { track ->
                 val label = when {
                     !loggedIn -> "登录后按你的口味推荐"

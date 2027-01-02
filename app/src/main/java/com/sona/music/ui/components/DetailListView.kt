@@ -70,6 +70,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.sona.music.ui.theme.SonaMotion
 
 /** 「定位当前播放」后的行高亮持续时间。 */
 private const val LocateHighlightMillis = 1_600L
@@ -309,7 +310,7 @@ private fun HighlightSongRow(
 ) {
     val alpha by animateFloatAsState(
         targetValue = if (highlighted) 1f else 0f,
-        animationSpec = tween(durationMillis = 420),
+        animationSpec = tween(durationMillis = 420, easing = SonaMotion.standard),
         label = "locateHighlight",
     )
     val accent = MaterialTheme.colorScheme.primary

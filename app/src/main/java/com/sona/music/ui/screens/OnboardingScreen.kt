@@ -66,6 +66,7 @@ import com.sona.music.ui.theme.GroupPosition
 import com.sona.music.ui.theme.SonaUi
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
+import com.sona.music.ui.theme.SonaMotion
 
 /**
  * 首次启动引导，4 页 HorizontalPager：
@@ -204,7 +205,7 @@ fun OnboardingScreen(
                     val selected = index == currentPage
                     val width by animateFloatAsState(
                         targetValue = if (selected) 26f else 8f,
-                        animationSpec = tween(SonaUi.motionStandardMillis),
+                        animationSpec = tween(SonaUi.motionStandardMillis, easing = SonaMotion.standard),
                         label = "onboardingDotWidth",
                     )
                     Box(

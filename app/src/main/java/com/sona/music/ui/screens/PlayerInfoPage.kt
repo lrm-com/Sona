@@ -55,6 +55,7 @@ import com.sona.music.playback.PlaybackAudioInfo
 import com.sona.music.ui.components.ArtistAvatar
 import com.sona.music.ui.components.AlbumArtwork
 import com.sona.music.ui.components.softEdges
+import com.sona.music.ui.theme.SonaMotion
 
 @Composable
 internal fun SongDetailPage(
@@ -225,7 +226,7 @@ private fun FeatureTile(
     val (targetColor, contentColor) = featureTileColors(accentScheme, selected)
     val tileColor by animateColorAsState(
         targetColor,
-        animationSpec = tween(SonaUi.motionQuickMillis), label = "featureTileColor",
+        animationSpec = tween(SonaUi.motionQuickMillis, easing = SonaMotion.standard), label = "featureTileColor",
     )
     Surface(
         onClick = onClick,
