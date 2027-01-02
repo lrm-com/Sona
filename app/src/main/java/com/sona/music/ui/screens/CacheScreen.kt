@@ -52,6 +52,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
 import com.sona.music.ui.components.SonaTextButton
+import com.sona.music.ui.components.SonaSliderSetting
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -134,11 +135,9 @@ fun CacheScreen(
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("缓存上限", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Text("${pendingLimit.toInt()} MB", color = MaterialTheme.colorScheme.primary)
-            }
-            SonaSlider(
+            SonaSliderSetting(
+                title = "缓存上限",
+                valueLabel = "${pendingLimit.toInt()} MB",
                 value = pendingLimit,
                 onValueChange = { value ->
                     val next = value.roundToInt().coerceIn(256, 8192)
@@ -149,12 +148,8 @@ fun CacheScreen(
                 },
                 valueRange = 256f..8192f,
                 steps = 30,
+                hint = "达到上限后由播放器回收较早的音频缓存；我的页面资料保存在本机，不会随临时缓存一起清理。",
                 modifier = Modifier.padding(vertical = 8.dp),
-            )
-            Text(
-                "达到上限后由播放器回收较早的音频缓存；我的页面资料保存在本机，不会随临时缓存一起清理。",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

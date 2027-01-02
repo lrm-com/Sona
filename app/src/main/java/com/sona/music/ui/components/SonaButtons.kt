@@ -47,6 +47,16 @@ import com.sona.music.ui.theme.SonaMotion
 import com.sona.music.ui.theme.SonaUi
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import com.sona.music.ui.theme.ClampedRoundedShape
 
 /**
  * M3E 的按钮尺寸体系（`m3e-canvas lib/tokens.ts:12-18`）。
@@ -324,11 +334,18 @@ fun SonaSplitButton(
 }
 
 /**
- * M3E 的 **Button group**（横向连接组）：整组只有最外侧是 28dp 圆角，相邻段之间 8dp 内圆角、
- * 3dp 缝（m3e-canvas `connect: { axis: "x", outer: R_FULL, inner: R_INNER }`）。
+ * M3E 的 **Button group**（横向连接组，单选）。
  *
- * 取代之前"一串各自独立的胶囊"：那种排法读起来是 n 个按钮，
- * 连接组读起来是**一个多选控件**。
+ * 按 Material 官方参考图逐项对齐（不再用列表行的 3dp 缝/48dp 高那套参数）：
+ *  - 高度 **56dp**（与主按钮同档），段间缝 **8dp**；
+ *  - 首段左外侧、末段右外侧为半高圆角（28dp，正胶囊端）；
+ *  - 未选段四角 12dp（media 档），**选中段内侧圆角随选中动到 28dp**，与外侧一致成胶囊；
+ *  - 未选 = `secondaryContainer`，选中 = `primary`（强色，不是 container 弱色）；
+ *  - 选中段左侧出现勾选图标（18dp，横向展开 + 淡入，240ms 空间曲线）；
+ *  - 容器色 160ms 标准曲线过渡，按下整段 0.96。
+ *
+ * 文字色按底色亮度取（深底亮字 / 浅底暗字），不直接信任 `on*` 角色：
+ * 主题不自洽时控件自己也要能读（浅黄底 + 浅字这种事实际发生过）。
  */
 @Composable
 fun <T> SonaButtonGroup(
@@ -337,51 +354,86 @@ fun <T> SonaButtonGroup(
     label: (T) -> String,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
+    showCheck: Boolean = true,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(SonaUi.groupedItemGap),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         options.forEachIndexed { index, option ->
+            val position = GroupPosition.of(index, options.size)
             val isSelected = option == selected
             val container by animateColorAsState(
-                targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceContainerHighest,
+                targetValue = if (isSelected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.secondaryContainer,
                 animationSpec = SonaMotion.standardSpec(SonaMotion.stateMillis),
                 label = "buttonGroupContainer",
             )
+            val onContainer = if (container.luminance() > 0.5f) {
+                Color.Black.copy(alpha = 0.87f)
+            } else {
+                Color.White.copy(alpha = 0.95f)
+            }
+            // 内侧圆角随选中状态动：未选 12dp（方中带圆）、选中 28dp（与外侧一致成胶囊）。
+            val endRadius by animateFloatAsState(
+                targetValue = when (position) {
+                    GroupPosition.SINGLE, GroupPosition.LAST -> 28f
+                    else -> if (isSelected) 28f else 12f
+                },
+                animationSpec = SonaMotion.spatialSpec(SonaMotion.geometryMillis),
+                label = "buttonGroupRadiusEnd",
+            )
+            val startRadius by animateFloatAsState(
+                targetValue = when (position) {
+                    GroupPosition.SINGLE, GroupPosition.FIRST -> 28f
+                    else -> if (isSelected) 28f else 12f
+                },
+                animationSpec = SonaMotion.spatialSpec(SonaMotion.geometryMillis),
+                label = "buttonGroupRadiusStart",
+            )
+            val shape = ClampedRoundedShape(startRadius.dp, endRadius.dp, endRadius.dp, startRadius.dp)
             val source = remember { MutableInteractionSource() }
             Box(
                 Modifier
                     .weight(1f)
-                    .heightIn(min = 48.dp)
+                    .height(56.dp)
                     .pressScale(source, pressedScale = 0.96f)
-                    .clip(SonaUi.horizontalGroupShape(GroupPosition.of(index, options.size)))
+                    .clip(shape)
                     .background(container)
+                    .semantics { selected = isSelected }
                     .clickable(
                         interactionSource = source,
                         indication = LocalIndication.current,
                     ) { onSelect(option) }
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                // 文字色按底色亮度取（深底配亮字 / 浅底配暗字）。
-                //
-                // 不直接用 `onPrimaryContainer`：主题引擎一旦在配色上不自洽
-                // （容器位是亮的、on* 位也是亮的），这里就会变成"浅黄底 + 浅字"，
-                // 屏幕上等于没有字 —— 这是实际发生过的。控件自己兜住对比度，
-                // 比信任主题更可靠。
-                val onContainer = if (container.luminance() > 0.5f) {
-                    Color.Black.copy(alpha = 0.87f)
-                } else {
-                    Color.White.copy(alpha = 0.95f)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    AnimatedVisibility(
+                        visible = isSelected && showCheck,
+                        enter = expandHorizontally(SonaMotion.spatialSpec(SonaMotion.geometryMillis)) +
+                            fadeIn(SonaMotion.standardSpec(SonaMotion.stateMillis)),
+                        exit = shrinkHorizontally(SonaMotion.spatialSpec(SonaMotion.geometryMillis)) +
+                            fadeOut(SonaMotion.standardSpec(SonaMotion.feedbackMillis)),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = onContainer,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Text(
+                        label(option),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = onContainer,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                    )
                 }
-                Text(
-                    label(option),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (isSelected) onContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
             }
         }
     }

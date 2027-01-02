@@ -382,9 +382,21 @@ fun SongRow(
     ) {
         Box(Modifier.size(SonaUi.listCoverSize), contentAlignment = Alignment.Center) {
             if (numberInsteadOfArtwork) {
-                Text((showIndex ?: 1).toString(), style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.testTag("song-track-number"),
-                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                // 专辑曲目号占位与封面同格：56dp + 12dp 圆角框，数字居中。
+                // 之前只是裸数字，左侧列宽与有封面的行对不齐、也看不出是"一块"。
+                Box(
+                    Modifier.fillMaxSize()
+                        .clip(SonaUi.coverShapeIn(SonaUi.listCoverSize))
+                        .background(
+                            if (isCurrent) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text((showIndex ?: 1).toString(), style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.testTag("song-track-number"),
+                        color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             } else {
                 AlbumArtwork(
                     song.accent,

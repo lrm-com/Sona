@@ -140,6 +140,7 @@ import com.sona.music.ui.theme.SonaMotion
 import com.sona.music.ui.components.SonaTextButton
 import com.sona.music.ui.components.SonaIconButton
 import com.sona.music.ui.components.SonaSlider
+import com.sona.music.ui.components.SonaSliderSetting
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -545,7 +546,7 @@ fun SettingsScreen(
         }
         if (section == SettingsSection.LYRICS) {
         item { SectionHeader("歌词") }
-        item { LyricQuickSettings(settings = settings, onUpdate = onUpdate, scrollable = false) }
+        item { LyricQuickSettings(settings = settings, onUpdate = onUpdate, scrollable = false, contained = true) }
         item {
             SettingsCard {
                 SettingRow(
@@ -617,15 +618,9 @@ fun SettingsScreen(
                 ) {
                     if (settings.floatingLyricsEnabled) {
                         Column(Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 12.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text("字号", style = MaterialTheme.typography.bodyMedium)
-                                Text("${settings.floatingLyricsFontSize} sp", style = MaterialTheme.typography.labelLarge)
-                            }
-                            SonaSlider(
+                            SonaSliderSetting(
+                                title = "字号",
+                                valueLabel = "${settings.floatingLyricsFontSize} sp",
                                 value = settings.floatingLyricsFontSize.toFloat(),
                                 onValueChange = { value ->
                                     val size = value.toInt().coerceIn(14, 32)
@@ -633,7 +628,7 @@ fun SettingsScreen(
                                 },
                                 valueRange = 14f..32f,
                                 steps = 17,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.padding(top = 8.dp),
                             )
                             Text("文字颜色", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
                             Row(

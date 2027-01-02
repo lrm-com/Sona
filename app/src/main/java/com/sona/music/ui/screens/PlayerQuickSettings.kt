@@ -49,6 +49,8 @@ import com.sona.music.playback.PlaybackAudioInfo
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import com.sona.music.ui.theme.SonaUi
+import com.sona.music.ui.components.SonaSliderSetting
+import androidx.compose.ui.draw.clip
 
 @Composable
 internal fun QualityQuickSettings(
@@ -138,35 +140,21 @@ internal fun PlaybackSpeedSlider(
     modifier: Modifier = Modifier,
 ) {
     val index = PlaybackSpeedOptions.indexOfFirst { abs(it - current) < 0.01f }.coerceAtLeast(0)
-    Column(modifier) {
-        SonaSlider(
-            value = index.toFloat(),
-            onValueChange = { raw ->
-                val next = PlaybackSpeedOptions[
-                    raw.roundToInt().coerceIn(0, PlaybackSpeedOptions.lastIndex)
-                ]
-                if (abs(next - current) > 0.01f) onSelect(next)
-            },
-            valueRange = 0f..PlaybackSpeedOptions.lastIndex.toFloat(),
-            steps = PlaybackSpeedOptions.size - 2,
-            modifier = Modifier.fillMaxWidth().semantics {
-                contentDescription = "播放倍速 " + formatPlaybackSpeed(current)
-            },
-        )
-        Row(Modifier.fillMaxWidth()) {
-            Text(
-                formatPlaybackSpeed(PlaybackSpeedOptions.first()),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.weight(1f))
-            Text(
-                formatPlaybackSpeed(PlaybackSpeedOptions.last()),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
+    SonaSliderSetting(
+        value = index.toFloat(),
+        onValueChange = { raw ->
+            val next = PlaybackSpeedOptions[
+                raw.roundToInt().coerceIn(0, PlaybackSpeedOptions.lastIndex)
+            ]
+            if (abs(next - current) > 0.01f) onSelect(next)
+        },
+        valueRange = 0f..PlaybackSpeedOptions.lastIndex.toFloat(),
+        steps = PlaybackSpeedOptions.size - 2,
+        minLabel = formatPlaybackSpeed(PlaybackSpeedOptions.first()),
+        maxLabel = formatPlaybackSpeed(PlaybackSpeedOptions.last()),
+        contentDescription = "播放倍速 " + formatPlaybackSpeed(current),
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -285,16 +273,36 @@ internal fun LyricQuickSettings(
     settings: SonaSettings,
     onUpdate: ((SonaSettings) -> SonaSettings) -> Unit,
     scrollable: Boolean = true,
+    // contained = 设置页形态：整块套一张圆角矩形卡片，与其它分类的 SettingsCard 同形，
+    // 不再是一段裸行贴在列表里（之前与其它设置项割裂的直接原因）；播放页 sheet 里不需要。
+    contained: Boolean = false,
 ) {
     var showHighlightSheet by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (contained) {
+                    Modifier
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .clip(SonaUi.groupedShape(GroupPosition.SINGLE))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                } else {
+                    Modifier
+                },
+            )
             .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            .padding(
+                start = 16.dp,
+                end = 16.dp,
+                top = if (contained) 12.dp else 0.dp,
+                bottom = if (contained) 12.dp else 16.dp,
+            ),
     ) {
-        Text("歌词设置", style = MaterialTheme.typography.titleLarge)
-        Spacer(Modifier.height(12.dp))
+        if (!contained) {
+            Text("歌词设置", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(12.dp))
+        }
         SliderSetting(
             title = "字体大小",
             valueLabel = settings.lyricFontSize.toString(),
@@ -424,13 +432,16 @@ private fun SliderSetting(
     steps: Int = 0,
     onValueChange: (Float) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-        Row(Modifier.fillMaxWidth()) {
-            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            Text(valueLabel, style = MaterialTheme.typography.titleMedium)
-        }
-        SonaSlider(value = value, onValueChange = onValueChange, valueRange = range, steps = steps)
-    }
+    // 委托给统一滑块行：排版只有一处，歌词字号/粗细与缓存上限、倍速长得一样。
+    SonaSliderSetting(
+        title = title,
+        valueLabel = valueLabel,
+        value = value,
+        onValueChange = onValueChange,
+        valueRange = range,
+        steps = steps,
+        modifier = Modifier.padding(vertical = 10.dp),
+    )
 }
 
 @Composable

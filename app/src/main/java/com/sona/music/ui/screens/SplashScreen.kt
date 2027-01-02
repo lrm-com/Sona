@@ -21,11 +21,17 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.sona.music.ui.components.SonaMark
 import com.sona.music.ui.theme.effectsDefault
 import com.sona.music.ui.theme.effectsFast
 import com.sona.music.ui.theme.spatialDefault
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.sona.music.R
 
 /**
  * 开屏（冷启动第一屏）。
@@ -75,13 +81,19 @@ fun SplashScreen(onDone: () -> Unit) {
                 scaleY = s
             },
         ) {
-            SonaMark(
-                size = 84.dp,
-                active = true,
-                modifier = Modifier.graphicsLayer {
-                    scaleX = scale.value
-                    scaleY = scale.value
-                },
+            // 开屏 logo 与桌面图标一致：直接用应用图标（自适应图标），裁圆角矩形。
+            // 之前是自绘的 blob 标志，与图标不是同一个东西。
+            Image(
+                painter = painterResource(R.mipmap.ic_launcher),
+                contentDescription = null,
+                contentScale = ContentScale.FillBounds,
+                modifier = Modifier
+                    .size(84.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .graphicsLayer {
+                        scaleX = scale.value
+                        scaleY = scale.value
+                    },
             )
             Text(
                 text = "Sona",

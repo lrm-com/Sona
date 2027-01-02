@@ -178,7 +178,7 @@ fun SearchScreen(
                     )
                 }
                 SearchCategory.PLAYLISTS -> items((playlistResults.size + 1) / 2, key = { "playlist-row-$it" }) { index ->
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         val left = playlistResults[index * 2]
                         PlaylistTile(left, { onOpenPlaylist(left) }, Modifier.weight(1f))
                         val right = playlistResults.getOrNull(index * 2 + 1)

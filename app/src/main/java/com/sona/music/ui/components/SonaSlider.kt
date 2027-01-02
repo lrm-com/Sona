@@ -22,6 +22,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 
 /**
  * M3E 的 **Expressive 滑块**：粗轨道 + 一颗竖条把手。
@@ -92,4 +100,85 @@ fun SonaSlider(
             }
         },
     )
+}
+
+/**
+ * 统一的「滑块设置行」排版（标题行 + 滑块 + 可选的范围标签/说明），
+ * 缓存上限、播放速度、歌词字号/粗细、悬浮歌词字号共用这一套，
+ * 不再每处自己排 Row —— 之前三处滑块排版各写一份，一眼就能看出"不规范"。
+ *
+ * [title] 为 null 时不画标题行（调用方已有 SettingRow 标题时用）。
+ */
+@Composable
+fun SonaSliderSetting(
+    title: String? = null,
+    valueLabel: String? = null,
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier,
+    steps: Int = 0,
+    enabled: Boolean = true,
+    hint: String? = null,
+    minLabel: String? = null,
+    maxLabel: String? = null,
+    contentDescription: String? = null,
+) {
+    Column(modifier.fillMaxWidth()) {
+        if (title != null) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                if (valueLabel != null) {
+                    Text(
+                        valueLabel,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+        SonaSlider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            steps = steps,
+            enabled = enabled,
+            modifier = Modifier
+                .padding(top = if (title != null) 8.dp else 0.dp)
+                .then(
+                    if (contentDescription != null) {
+                        Modifier.semantics { this.contentDescription = contentDescription }
+                    } else {
+                        Modifier
+                    },
+                ),
+        )
+        if (minLabel != null || maxLabel != null) {
+            Row(Modifier.fillMaxWidth()) {
+                Text(
+                    minLabel.orEmpty(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    maxLabel.orEmpty(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (hint != null) {
+            Text(
+                hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
 }
