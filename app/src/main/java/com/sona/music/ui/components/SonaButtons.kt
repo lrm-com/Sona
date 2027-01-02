@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
@@ -287,11 +288,21 @@ fun <T> SonaButtonGroup(
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
+                // 文字色按底色亮度取（深底配亮字 / 浅底配暗字）。
+                //
+                // 不直接用 `onPrimaryContainer`：主题引擎一旦在配色上不自洽
+                // （容器位是亮的、on* 位也是亮的），这里就会变成"浅黄底 + 浅字"，
+                // 屏幕上等于没有字 —— 这是实际发生过的。控件自己兜住对比度，
+                // 比信任主题更可靠。
+                val onContainer = if (container.luminance() > 0.5f) {
+                    Color.Black.copy(alpha = 0.87f)
+                } else {
+                    Color.White.copy(alpha = 0.95f)
+                }
                 Text(
                     label(option),
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (isSelected) onContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
             }

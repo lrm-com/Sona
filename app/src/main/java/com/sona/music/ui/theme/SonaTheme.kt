@@ -87,7 +87,15 @@ fun SonaTheme(settings: SonaSettings, coverSeedColor: Int? = null, artworkSystem
     // 的自定义圆角是两套值。把 dial 后的同一套半径传进去，dial 才会作用于所有组件。
     val shapes = remember(scaleFactor) { sonaShapes(scaleFactor) }
     MaterialExpressiveTheme(
-        colorScheme = animateColorScheme(colors),
+        // ★ 这里**不做**逐角色配色动画。
+        //
+        // 之前是 `colorScheme = animateColorScheme(colors)`：50 个角色各自跑一条 350ms
+        // 的 `animateColorAsState`。实测下来它会在"深色 → 浅色"的切换里留下**半套配色**：
+        // 容器位已经换成浅色、画布和 onBackground 还停在深色，界面上就表现为
+        // "选了浅色，页面仍然是黑的，但按钮底色已经是浅的"。
+        // 主题切换本来就是一次性事件，瞬切比"半套配色卡住"更可接受；以后要做过渡，
+        // 也用整棵内容的 crossfade，而不是把 ColorScheme 拆成 50 条动画。
+        colorScheme = colors,
         // 全局动效规格：位移/尺寸走 spatial 弹簧、透明度走 effects 弹簧。
         // 组件内部（MaterialTheme.motionScheme）与页面转场（theme/Motion.kt 的顶层函数）
         // 共用这一个实例，风格只有一处可改。

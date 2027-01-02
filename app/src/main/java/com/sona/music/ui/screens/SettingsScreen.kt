@@ -114,6 +114,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import com.sona.music.data.SeedTheme
@@ -1041,6 +1042,24 @@ private fun AppearancePreviewCard() {
                 Spacer(Modifier.weight(1f))
                 Switch(checked = true, onCheckedChange = null)
             }
+            // 临时诊断行（定位"浅色模式仍是深黑"用，问题确认后删掉）：
+            // 把当前 ColorScheme 里最关键的几个角色打成 HEX，截图就能判断
+            // 主题引擎给出的到底是浅色还是深色、角色之间是否自洽。
+            Text(
+                text = "诊断 · " + listOf(
+                    "bg" to scheme.background,
+                    "onBg" to scheme.onBackground,
+                    "cLow" to scheme.surfaceContainerLow,
+                    "prim" to scheme.primary,
+                    "pCont" to scheme.primaryContainer,
+                    "onPCont" to scheme.onPrimaryContainer,
+                ).joinToString("  ") { (name, color) ->
+                    name + "=#" + (color.toArgb() and 0xFFFFFF).toString(16).padStart(6, '0')
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 10.dp),
+            )
         }
     }
 }
