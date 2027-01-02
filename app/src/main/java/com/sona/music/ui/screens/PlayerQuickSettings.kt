@@ -51,6 +51,7 @@ import kotlin.math.roundToInt
 import com.sona.music.ui.theme.SonaUi
 import com.sona.music.ui.components.SonaSliderSetting
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 
 @Composable
 internal fun QualityQuickSettings(

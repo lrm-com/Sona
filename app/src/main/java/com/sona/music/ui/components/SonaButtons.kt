@@ -400,7 +400,7 @@ fun <T> SonaButtonGroup(
                     .pressScale(source, pressedScale = 0.96f)
                     .clip(shape)
                     .background(container)
-                    .semantics { selected = isSelected }
+                    .semantics { this.selected = isSelected }
                     .clickable(
                         interactionSource = source,
                         indication = LocalIndication.current,

@@ -166,11 +166,14 @@ internal class ClampedRoundedShape(
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         // 任何情况下都不返回空轮廓：尺寸/半径非法时回退到矩形，
         // 最坏情况是"没有圆角"，而不是"整块内容被裁没"。
+        fun rectangleOutline(): Outline.Rounded = Outline.Rounded(
+            RoundRect(0f, 0f, size.width, size.height, CornerRadius(0f)),
+        )
         if (!size.width.isFinite() || !size.height.isFinite() || size.width <= 0f || size.height <= 0f) {
-            return Outline.Rectangle
+            return rectangleOutline()
         }
         val c = clampedCornersPx(size, density)
-        if (c.any { !it.isFinite() }) return Outline.Rectangle
+        if (c.any { !it.isFinite() }) return rectangleOutline()
         return Outline.Rounded(
             RoundRect(
                 left = 0f,
