@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.sona.music.ui.components.SonaTextButton
+import com.sona.music.ui.theme.SonaUi
 
 internal const val USER_AGREEMENT = """Sona 用户协议
 
@@ -46,6 +47,7 @@ internal const val PRIVACY_POLICY = """Sona 隐私政策
 @Composable
 internal fun LegalDocumentDialog(title: String, content: String, onDismiss: () -> Unit) {
     ModalBottomSheet(
+        shape = SonaUi.sheetShape,
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {

@@ -759,6 +759,7 @@ fun SettingsScreen(
 
     if (showBackdropSheet) {
         ModalBottomSheet(
+            shape = SonaUi.sheetShape,
             onDismissRequest = { showBackdropSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
@@ -795,6 +796,7 @@ fun SettingsScreen(
 
     if (showQualitySheet) {
         ModalBottomSheet(onDismissRequest = { showQualitySheet = false },
+            shape = SonaUi.sheetShape,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             SettingsQualitySheet(
                 selected = settings.audioQuality,
@@ -809,6 +811,7 @@ fun SettingsScreen(
 
     if (showEffectSheet) {
         ModalBottomSheet(onDismissRequest = { showEffectSheet = false },
+            shape = SonaUi.sheetShape,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             SettingsEffectSheet(
                 selected = settings.audioEffect,

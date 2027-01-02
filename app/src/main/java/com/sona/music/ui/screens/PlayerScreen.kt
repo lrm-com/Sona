@@ -228,12 +228,14 @@ fun PlayerScreen(
 
         if (showLyricSettings) {
             ModalBottomSheet(onDismissRequest = { showLyricSettings = false },
+                shape = SonaUi.sheetShape,
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                 LyricQuickSettings(settings = settings, onUpdate = onUpdateSettings)
             }
         }
         if (showQualitySettings) {
             ModalBottomSheet(onDismissRequest = { showQualitySettings = false },
+            shape = SonaUi.sheetShape,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                 QualityQuickSettings(
                     preferred = settings.audioQuality,
@@ -252,6 +254,7 @@ fun PlayerScreen(
         }
         if (showSpeedSettings) {
             ModalBottomSheet(onDismissRequest = { showSpeedSettings = false },
+                shape = SonaUi.sheetShape,
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                 SpeedQuickSettings(current = settings.playbackSpeed, onSelect = { speed ->
                     showSpeedSettings = false
@@ -261,6 +264,7 @@ fun PlayerScreen(
         }
         if (showSleepTimer) {
             ModalBottomSheet(onDismissRequest = { showSleepTimer = false },
+            shape = SonaUi.sheetShape,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                 SleepTimerSheet(
                     remainingMs = sleepTimerRemainingMs,
@@ -274,6 +278,7 @@ fun PlayerScreen(
         }
         if (showEffectSettings) {
             ModalBottomSheet(onDismissRequest = { showEffectSettings = false },
+                shape = SonaUi.sheetShape,
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                 EffectQuickSettings(
                     preferred = settings.audioEffect,

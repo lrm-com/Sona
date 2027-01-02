@@ -196,6 +196,7 @@ import kotlinx.coroutines.withContext
 import kotlin.random.Random
 import java.time.LocalDate
 import com.sona.music.ui.components.SonaTextButton
+import com.sona.music.ui.theme.SonaUi
 
 private val LocalBottomBarHeight = compositionLocalOf { mutableIntStateOf(0) }
 private val LocalPlaybackPadding = compositionLocalOf { PaddingValues(0.dp) }
@@ -1821,6 +1822,7 @@ fun SonaApp(
 
             if (showQueue && currentSong != null) {
                 ModalBottomSheet(onDismissRequest = { showQueue = false },
+                    shape = SonaUi.sheetShape,
                     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                     QueueSheet(
                         songs = queue,
@@ -1860,6 +1862,7 @@ fun SonaApp(
 
             actionTarget?.let { target ->
                 ModalBottomSheet(onDismissRequest = { actionTarget = null },
+                    shape = SonaUi.sheetShape,
                     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                     SongActionSheet(
                         song = target.song,
@@ -1906,6 +1909,7 @@ fun SonaApp(
             addPlaylistSongs?.let { songs ->
                 fun dismissBatch() { batchStopRequested = true; addPlaylistSongs = null }
                 ModalBottomSheet(onDismissRequest = ::dismissBatch,
+                    shape = SonaUi.sheetShape,
                     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                     AddToPlaylistSheet(songs = songs,
                         playlists = userPlaylists.filter { canAddToPlaylist(it, sessionRepository.session()?.userId) },
@@ -1940,6 +1944,7 @@ fun SonaApp(
 
             artistChoiceSong?.let { song ->
                 ModalBottomSheet(onDismissRequest = { artistChoiceSong = null },
+            shape = SonaUi.sheetShape,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                     ArtistChoiceSheet(
                         song = song,
@@ -1954,6 +1959,7 @@ fun SonaApp(
 
             if (showPlaylistSort) {
                 ModalBottomSheet(onDismissRequest = { showPlaylistSort = false },
+            shape = SonaUi.sheetShape,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                     PlaylistSortSheet(
                         selected = playlistSort,

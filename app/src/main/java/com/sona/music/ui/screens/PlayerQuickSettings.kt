@@ -48,6 +48,7 @@ import com.sona.music.ui.theme.GroupPosition
 import com.sona.music.playback.PlaybackAudioInfo
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.sona.music.ui.theme.SonaUi
 
 @Composable
 internal fun QualityQuickSettings(
@@ -393,6 +394,7 @@ internal fun LyricQuickSettings(
     }
     if (showHighlightSheet) {
         ModalBottomSheet(onDismissRequest = { showHighlightSheet = false },
+            shape = SonaUi.sheetShape,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
                 Text("逐字高亮", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 4.dp))
