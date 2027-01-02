@@ -52,6 +52,11 @@ import com.sona.music.ui.state.LocalSongSelection
 import com.sona.music.ui.theme.GroupPosition
 import com.sona.music.ui.theme.SonaMotion
 import com.sona.music.ui.theme.SonaUi
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -104,13 +109,23 @@ internal class PageSortMenu(
 )
 
 /**
- * Bottom-end page tools (Auxio speed-dial style): a rounded-square FAB toggles a pill with
- * 排序 / 多选 / 刷新 / (extra) / 加入歌单. The cluster only renders when it has something to
- * offer — a selection context and/or sort/refresh/extra actions — so pages without tools
- * (home, login) never show it, and it steps aside entirely while selection is active (the
- * selection top bar owns those actions then). The extra slot carries one page-specific
- * action (e.g. 我的页的 导入歌单).
+ * 页面工具的 FAB menu（竖向展开，形态对齐 ebook-android / M3E FAB menu）：
+ * - 收起：56dp **圆角矩形** FAB（16dp 圆角）+ Menu 图标；
+ * - 展开：主 FAB 形变为**圆形**（28dp 半径）且图标旋转 45°；
+ *   上方竖向列出小 FAB（48dp），每项 = 文字标签胶囊 + 图标按钮，
+ *   小 FAB 自身也做圆角矩形（14dp）→ 圆形（24dp）形变；离主 FAB 越近入场越早（错峰 28ms）。
+ * - 点击任一项执行后收起；排序菜单打开底部弹层时一并收起。
+ *
+ * 工具为空时整簇不渲染（首页/登录页没有工具），多选进行中也不渲染（多选顶栏接管动作）。
+ * extra 槽位承载页面专属动作（如我的页的导入歌单）。
  */
+private data class FabMenuItem(
+    val label: String,
+    val icon: ImageVector,
+    val enabled: Boolean = true,
+    val action: () -> Unit,
+)
+
 @Composable
 internal fun PageToolsFab(
     modifier: Modifier = Modifier,
@@ -131,63 +146,60 @@ internal fun PageToolsFab(
         expanded = false
         sortMenuOpen = false
     }
-    Row(
+    // items[0] 离主 FAB 最近（最常用），展开时最先入场。
+    val items = mutableListOf<FabMenuItem>()
+    if (onSort != null || sortMenu != null) {
+        items += FabMenuItem("排序", Icons.Rounded.Sort) {
+            if (sortMenu != null) sortMenuOpen = true else onSort?.invoke()
+        }
+    }
+    if (context != null) {
+        items += FabMenuItem("多选", Icons.Rounded.Check) { context.state.start() }
+    }
+    if (onRefresh != null) {
+        items += FabMenuItem("刷新", Icons.Rounded.Refresh, action = onRefresh)
+    }
+    if (extraLabel != null && onExtra != null) {
+        items += FabMenuItem(extraLabel, extraIcon, action = onExtra)
+    }
+    if (context != null) {
+        items += FabMenuItem(
+            label = "加入歌单",
+            icon = Icons.Rounded.PlaylistAdd,
+            enabled = context.available.isNotEmpty(),
+        ) { context.onAdd(context.available) }
+    }
+    // 主 FAB 形变：收起圆角矩形（16dp）→ 展开圆形（28dp = 半高）。
+    val fabRadius by animateFloatAsState(
+        targetValue = if (expanded) 28f else 16f,
+        animationSpec = SonaMotion.spatialSpec(SonaMotion.geometryMillis),
+        label = "fabMenuRadius",
+    )
+    val fabRotation by animateFloatAsState(
+        targetValue = if (expanded) 45f else 0f,
+        animationSpec = SonaMotion.spatialSpec(SonaMotion.geometryMillis),
+        label = "fabRotation",
+    )
+    Column(
         modifier = modifier,
-        // M3 spacing scale: 12dp between the pill and the FAB (10 was off-scale).
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.Bottom,
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        AnimatedVisibility(
-            visible = expanded,
-            // Grow out of the FAB's side of the row instead of sliding in from the screen edge.
-            enter = fadeIn(SonaUi.effectsSpring) + scaleIn(
-                animationSpec = SonaUi.fastSpatialSpring,
-                initialScale = 0.6f,
-                transformOrigin = TransformOrigin(1f, 0.5f),
-            ),
-            exit = fadeOut(SonaUi.effectsSpring) + scaleOut(
-                animationSpec = SonaUi.fastSpatialSpring,
-                targetScale = 0.6f,
-                transformOrigin = TransformOrigin(1f, 0.5f),
-            ),
-        ) {
-            Surface(
-                // 与列表容器同源的组外侧圆角（吃"圆角程度"dial）。
-                shape = SonaUi.groupedShape(GroupPosition.SINGLE),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shadowElevation = 4.dp,
+        // 显示顺序 top→bottom 与 items 相反：最远的一项在最上面。
+        items.reversed().forEachIndexed { displayIndex, item ->
+            FabMenuEntry(
+                item = item,
+                expanded = expanded,
+                staggerIndex = items.size - 1 - displayIndex,
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (onSort != null || sortMenu != null) SonaIconButton(onClick = {
-                        if (sortMenu != null) sortMenuOpen = true else onSort?.invoke()
-                    }) { Icon(Icons.Rounded.Sort, contentDescription = "排序") }
-                    if (context != null) SonaIconButton(onClick = { context.state.start() }) {
-                        Icon(Icons.Rounded.Check, contentDescription = "多选")
-                    }
-                    if (onRefresh != null) SonaIconButton(onClick = onRefresh) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "刷新")
-                    }
-                    if (extraLabel != null && onExtra != null) SonaIconButton(onClick = onExtra) {
-                        Icon(extraIcon, contentDescription = extraLabel)
-                    }
-                    if (context != null) SonaIconButton(
-                        onClick = { context.onAdd(context.available) },
-                        enabled = context.available.isNotEmpty(),
-                    ) { Icon(Icons.Rounded.PlaylistAdd, contentDescription = "加入歌单") }
-                }
+                item.action()
+                expanded = false
             }
         }
-        // M3E 的 FAB menu：展开/收起时图标自身做 0 → 45°（Menu → Close 的形状语言）
-        // 与尺寸的轻微收缩，而不是换一个图标硬切。
-        val fabRotation by animateFloatAsState(
-            targetValue = if (expanded) 45f else 0f,
-            animationSpec = SonaMotion.spatialSpec(SonaMotion.geometryMillis),
-            label = "fabRotation",
-        )
-        FloatingActionButton(onClick = { expanded = !expanded }) {
+        FloatingActionButton(
+            onClick = { expanded = !expanded },
+            shape = RoundedCornerShape(fabRadius.dp),
+        ) {
             Icon(
                 Icons.Rounded.Menu,
                 contentDescription = if (expanded) "收起页面工具" else "页面工具",
@@ -204,6 +216,79 @@ internal fun PageToolsFab(
                     position = GroupPosition.of(index, sortMenu.options.size),
                     onClick = { sortMenuOpen = false; sortMenu.onSelect(index) },
                 )
+            }
+        }
+    }
+}
+
+/** FAB menu 的一项：标签胶囊 + 小 FAB（圆角矩形 → 圆形形变 + 错峰入场）。 */
+@Composable
+private fun FabMenuEntry(
+    item: FabMenuItem,
+    expanded: Boolean,
+    staggerIndex: Int,
+    onClick: () -> Unit,
+) {
+    val delay = staggerIndex * 28
+    val radius by animateFloatAsState(
+        targetValue = if (expanded) 24f else 14f,
+        animationSpec = tween(
+            durationMillis = SonaMotion.geometryMillis,
+            delayMillis = delay,
+            easing = SonaMotion.expressiveSpatial,
+        ),
+        label = "fabMenuItemRadius",
+    )
+    AnimatedVisibility(
+        visible = expanded,
+        enter = fadeIn(
+            tween(
+                durationMillis = SonaMotion.stateMillis,
+                delayMillis = delay,
+                easing = SonaMotion.standard,
+            ),
+        ) + slideInVertically(
+            animationSpec = tween(
+                durationMillis = SonaMotion.geometryMillis,
+                delayMillis = delay,
+                easing = SonaMotion.expressiveSpatial,
+            ),
+        ) { it / 3 } + scaleIn(
+            animationSpec = tween(
+                durationMillis = SonaMotion.geometryMillis,
+                delayMillis = delay,
+                easing = SonaMotion.expressiveSpatial,
+            ),
+            initialScale = 0.7f,
+            transformOrigin = TransformOrigin(1f, 1f),
+        ),
+        exit = fadeOut(SonaMotion.standardSpec(SonaMotion.feedbackMillis)),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Surface(
+                shape = SonaUi.pillShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shadowElevation = 4.dp,
+            ) {
+                Text(
+                    item.label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+            FloatingActionButton(
+                onClick = { if (item.enabled) onClick() },
+                modifier = Modifier.size(48.dp),
+                shape = RoundedCornerShape(radius.dp),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = if (item.enabled) MaterialTheme.colorScheme.onSurface
+                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+            ) {
+                Icon(item.icon, contentDescription = item.label)
             }
         }
     }

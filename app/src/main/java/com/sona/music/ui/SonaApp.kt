@@ -1174,9 +1174,36 @@ fun SonaApp(
                 ).let { pairs ->
                     pairs.any { it == setOf(initialState.screen, targetState.screen) }
                 }
+                // 二级详情页（我的/搜索 → 歌单、专辑、艺术家）：容器变换式的入场。
+                // 参考 YunX 的弹出页动画：不是整屏平移，而是淡入 + 从 0.94 缩放回原尺寸
+                // + 短位移，像从被点开的那块区域"长"成一整页；退出对称。
+                // 设置内部分项、首页↔我的仍走已有分支（容器变换/淡入淡出），不在此列。
+                val detailScreens = setOf(
+                    OverlayScreen.PLAYLIST, OverlayScreen.ALBUM, OverlayScreen.ARTIST,
+                )
+                val drill = (initialState.screen in detailScreens) != (targetState.screen in detailScreens)
                 if (container) {
                     fadeIn(SonaMotion.standardSpec(SonaMotion.stateMillis)) togetherWith
                         fadeOut(SonaMotion.standardSpec(SonaMotion.feedbackMillis))
+                } else if (drill) {
+                    val dir = if (navForwards) 1 else -1
+                    val driftPx = (screenWidthPx * 0.12f).toInt()
+                    (fadeIn(SonaMotion.standardSpec(SonaMotion.stateMillis)) +
+                        scaleIn(
+                            animationSpec = SonaMotion.spatialSpec(SonaMotion.geometryMillis),
+                            initialScale = 0.94f,
+                        ) +
+                        slideInHorizontally(
+                            animationSpec = SonaMotion.spatialSpec(SonaMotion.geometryMillis),
+                        ) { dir * driftPx }) togetherWith
+                        (fadeOut(SonaMotion.standardSpec(SonaMotion.feedbackMillis)) +
+                            scaleOut(
+                                animationSpec = SonaMotion.spatialSpec(SonaMotion.stateMillis),
+                                targetScale = 0.97f,
+                            ) +
+                            slideOutHorizontally(
+                                animationSpec = SonaMotion.spatialSpec(SonaMotion.stateMillis),
+                            ) { -dir * driftPx })
                 } else {
                     // 位移距离 = 屏宽 30%：M3 shared axis 是"整页推入"，
                     // 原来的 24dp 只够"抖一下"（第五轮修正）。
