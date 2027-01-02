@@ -139,8 +139,7 @@ import com.sona.music.model.Song
 import com.sona.music.model.SongArtist
 import com.sona.music.playback.SonaPlaybackService
 import com.sona.music.ui.components.pageMotion
-import com.sona.music.ui.theme.effectsDefault
-import com.sona.music.ui.theme.effectsFast
+import com.sona.music.ui.theme.SonaMotion
 import com.sona.music.ui.components.PlayerArtworkTheme
 import com.sona.music.ui.components.DetailArtworkTheme
 import com.sona.music.ui.components.PlayerSheetOverlay
@@ -1174,7 +1173,8 @@ fun SonaApp(
                     pairs.any { it == setOf(initialState.screen, targetState.screen) }
                 }
                 if (container) {
-                    fadeIn(effectsDefault()) togetherWith fadeOut(effectsFast())
+                    fadeIn(SonaMotion.standardSpec(SonaMotion.stateMillis)) togetherWith
+                        fadeOut(SonaMotion.standardSpec(SonaMotion.feedbackMillis))
                 } else {
                     // 位移距离 = 屏宽 30%：M3 shared axis 是"整页推入"，
                     // 原来的 24dp 只够"抖一下"（第五轮修正）。

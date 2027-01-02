@@ -134,10 +134,7 @@ import com.sona.music.ui.components.SectionHeader
 import com.sona.music.ui.components.ChoiceRow
 import com.sona.music.ui.components.GroupedItem
 import com.sona.music.ui.components.SettingRow
-import com.sona.music.ui.theme.effectsDefault
-import com.sona.music.ui.theme.effectsFast
-import com.sona.music.ui.theme.spatialDefault
-import com.sona.music.ui.theme.spatialFast
+import com.sona.music.ui.theme.SonaMotion
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -207,8 +204,11 @@ fun SettingsScreen(
             modifier = Modifier.weight(1f),
             transitionSpec = {
                 val dir = if (targetState != null) 1 else -1
-                (fadeIn(effectsDefault()) + slideInHorizontally(spatialDefault()) { dir * pageShiftPx }) togetherWith
-                    (fadeOut(effectsFast()) + slideOutHorizontally(spatialFast()) { -dir * pageShiftPx })
+                // canvas 曲线族：几何 240ms（expressive 空间曲线）+ 透明度 160/120ms（标准曲线）
+                (fadeIn(SonaMotion.standardSpec(SonaMotion.stateMillis)) +
+                    slideInHorizontally(SonaMotion.spatialSpec(SonaMotion.geometryMillis)) { dir * pageShiftPx }) togetherWith
+                    (fadeOut(SonaMotion.standardSpec(SonaMotion.feedbackMillis)) +
+                        slideOutHorizontally(SonaMotion.spatialSpec(SonaMotion.stateMillis)) { -dir * pageShiftPx })
             },
             label = "settingsSection",
         ) { section ->

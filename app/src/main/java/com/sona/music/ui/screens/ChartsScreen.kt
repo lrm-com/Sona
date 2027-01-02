@@ -4,6 +4,7 @@
 package com.sona.music.ui.screens
 
 import androidx.compose.material3.FilledTonalButton
+import com.sona.music.ui.components.SonaButton
 import com.sona.music.ui.components.SonaEmptyState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -75,7 +76,7 @@ fun ChartsScreen(
                     title = error ?: "榜单加载失败",
                     subtitle = "网络或服务可能暂时不可用",
                     icon = Icons.Rounded.Leaderboard,
-                    actions = { FilledTonalButton(onClick = onRefresh) { Text("重试") } },
+                    actions = { SonaButton(text = "重试", onClick = onRefresh, tonal = true) },
                 )
             }
             else -> items(ranks, key = { it.rankId }) { rank ->

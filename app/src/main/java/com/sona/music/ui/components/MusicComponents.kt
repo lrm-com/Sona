@@ -10,6 +10,8 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -76,6 +78,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import com.sona.music.ui.theme.GroupPosition
@@ -568,18 +571,19 @@ fun ExpandableText(
 }
 
 /**
- * 分段列表里的设置行（M3E 规范，第五轮重写）。
+ * 分段列表里的设置行（规格来自 m3e-canvas `M3Node.tsx` 的 listItem 渲染）。
  *
- * 规格依据（YunX `SettingsItem` / M3 ListItem 规范）：
- *  - 容器：`surfaceContainerLow` + 分段形状（组首/组末外侧 16dp、内侧 2dp）；
- *  - 内边距 **16dp**（不再用 Material `ListItem`：它的 leading/trailing 内边距不可控，
- *    行高和标题字阶也定死在 bodyLarge）；
- *  - 图标 **裸 24dp + onSurfaceVariant**，图标与文字间距 16dp；
- *  - 标题 `titleMedium` / Medium，副标题 `bodyMedium` / onSurfaceVariant，间距 2dp。
+ * 逐项对应：
+ *  - 行高 **72dp**（canvas `listItem.h = 72`）；
+ *  - 图标 **40dp 圆形 `primaryContainer` 底 + 22dp 图标**（canvas `iconFill` 默认 primaryContainer，
+ *    图标 22dp）—— 第五轮曾按"基础列表不给图标加容器"把它删成裸 24dp 图标，那是错的：
+ *    带图标的 M3E 列表项默认就是色底圆；
+ *  - 图标-文字间距 **16dp**；标题 **16sp**；副标题 **13sp** / onSurfaceVariant；
+ *  - 尾随图标 **22dp**、onSurfaceVariant；
+ *  - 横向内边距 **16dp**；行容器 = `surfaceContainerLow` + 连接组形状（28/8）。
  *
- * ★ 按压反馈：`clip(shape)` 必须在 `background` 与 `clickable` **之前**。
- *   `background(color, shape)` 只画圆角底，节点本身仍是矩形，涟漪按矩形边界绘制 →
- *   四角溢出（"涟漪超位"的根因）。裁剪后涟漪与可见形状严格重合。
+ * ★ 按压反馈：`clip(shape)` 必须在 `background` 与 `clickable` **之前** ——
+ *   `background(color, shape)` 只画圆角底，节点本身仍是矩形，涟漪按矩形绘制会溢出四角。
  *
  * [position] 决定本行的四个角取外侧还是内侧半径；调用方用 `GroupPosition.of(index, count)`。
  */
@@ -594,25 +598,47 @@ fun SettingRow(
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
     val shape = SonaUi.groupedShape(position)
+    val pressSource = remember { MutableInteractionSource() }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            // 组内行距（2dp）：让整组读作一块圆角板，而不是一串独立卡片。
             .padding(horizontal = LocalGroupRowInset.current, vertical = SonaUi.groupedItemGap / 2)
+            // 按压时整行缩到 0.96（canvas 的瓦片/行手感），比只有涟漪"更实"。
+            .then(if (onClick != null) Modifier.pressScale(pressSource) else Modifier)
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        interactionSource = pressSource,
+                        indication = LocalIndication.current,
+                        onClick = onClick,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 72.dp)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(SonaUi.iconSizeDefault), contentAlignment = Alignment.Center) {
-                CompositionLocalProvider(
-                    LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
-                ) { leading() }
+            // 40dp 圆形色底 + 22dp 图标（槽位里的图标默认 24dp，被这里的 22dp 约束夹到 22）。
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                    CompositionLocalProvider(
+                        LocalContentColor provides MaterialTheme.colorScheme.onPrimaryContainer,
+                    ) { leading() }
+                }
             }
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
@@ -626,12 +652,16 @@ fun SettingRow(
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = subtitle,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-            trailing()
+            Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                CompositionLocalProvider(
+                    LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
+                ) { trailing() }
+            }
         }
         content()
     }

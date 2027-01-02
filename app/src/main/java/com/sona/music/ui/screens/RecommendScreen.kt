@@ -5,6 +5,7 @@ package com.sona.music.ui.screens
 
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material3.FilledTonalButton
+import com.sona.music.ui.components.SonaButton
 import com.sona.music.ui.components.SonaEmptyState
 import com.sona.music.ui.components.SonaTopBar
 import com.sona.music.ui.state.LocalSongSelection
@@ -139,7 +140,7 @@ fun RecommendScreen(
                     subtitle = if (error != null) "网络或服务可能暂时不可用" else "稍后再来看看",
                     icon = Icons.Rounded.Explore,
                     actions = if (error != null) {
-                        { FilledTonalButton(onClick = onRefresh) { Text("重试") } }
+                        { SonaButton(text = "重试", onClick = onRefresh, tonal = true) }
                     } else null,
                 )
             }

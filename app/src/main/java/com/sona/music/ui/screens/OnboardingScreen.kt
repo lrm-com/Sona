@@ -58,6 +58,7 @@ import com.sona.music.data.SonaSettings
 import com.sona.music.data.ShapeScale
 import com.sona.music.data.ThemeColorSource
 import com.sona.music.data.ThemeMode
+import com.sona.music.ui.components.SonaButton
 import com.sona.music.ui.components.ChoiceRow
 import com.sona.music.ui.components.SonaMark
 import com.sona.music.ui.components.rememberStaggeredEntry
@@ -219,7 +220,9 @@ fun OnboardingScreen(
                 }
             }
             // 最后一页即条款页：这一下点击同时表示"已阅读并同意"。
-            FilledTonalButton(
+            // M3E medium 档按钮（56dp / 24dp 图标位 / 16sp）。
+            SonaButton(
+                text = if (isLastPage) "同意并开始使用" else "下一步",
                 onClick = {
                     if (isLastPage) {
                         onDone()
@@ -227,13 +230,9 @@ fun OnboardingScreen(
                         scope.launch { pagerState.animateScrollToPage(currentPage + 1) }
                     }
                 },
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-            ) {
-                Text(
-                    if (isLastPage) "同意并开始使用" else "下一步",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
+                tonal = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

@@ -54,6 +54,7 @@ import java.time.ZoneId
 import com.sona.music.model.Playlist
 import com.sona.music.model.PlaylistKind
 import com.sona.music.model.Song
+import com.sona.music.ui.components.SonaButton
 import com.sona.music.ui.components.SharedDetailHeaderLayout
 import com.sona.music.ui.components.rememberSharedHeaderState
 import com.sona.music.ui.components.DetailListView
@@ -166,12 +167,15 @@ fun PlaylistDetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Button(onClick = onPlayAll, enabled = songs.isNotEmpty() && LocalSongSelection.current?.state?.active != true,
-                            modifier = Modifier.widthIn(min = 148.dp).heightIn(min = 48.dp),
-                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)) {
-                            Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                            Text("播放")
-                        }
+                        SonaButton(
+                            text = "播放",
+                            icon = Icons.Rounded.PlayArrow,
+                            onClick = onPlayAll,
+                            enabled = songs.isNotEmpty() && LocalSongSelection.current?.state?.active != true,
+                            containerColor = Color.White,
+                            contentColor = Color.Black,
+                            modifier = Modifier.widthIn(min = 148.dp),
+                        )
                         // 封面收起后隐藏此操作；顶栏不再提供重复入口。
                         if (collectionVisible && progress < 0.4f) {
                             CollectionGlassButton(

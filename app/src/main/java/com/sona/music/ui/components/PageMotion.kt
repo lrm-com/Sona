@@ -7,10 +7,7 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
-import com.sona.music.ui.theme.effectsDefault
-import com.sona.music.ui.theme.effectsFast
-import com.sona.music.ui.theme.spatialDefault
-import com.sona.music.ui.theme.spatialFast
+import com.sona.music.ui.theme.SonaMotion
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -93,9 +90,12 @@ internal fun <T> AnimatedContentTransitionScope<T>.pageMotion(
     // ★ 第五轮改为 M3E 弹簧：位移用 spatial（收尾带一点惯性），透明度用 effects。
     //   之前是 tween + cubic-bezier，线性收尾读起来"顿"，加上位移只有 24dp，
     //   整段转场像"抖一下"而不是"翻一页"。位移距离现在由调用方给屏宽的 30%。
-    val enter = fadeIn(effectsDefault()) +
-        slideInHorizontally(spatialDefault()) { direction * distancePx }
-    val exit = fadeOut(effectsFast()) +
-        slideOutHorizontally(spatialFast()) { -direction * distancePx }
+    // 位移与淡入淡出都回到 canvas 的曲线族（第六轮）：
+    // 几何 240ms + cubic-bezier(0.32, 0.72, 0, 1)，透明度 160ms + cubic-bezier(0.2, 0, 0, 1)。
+    // 弹簧留给手势驱动的位移（拖拽/下滑关闭），否则同一屏会出现两种收尾手感。
+    val enter = fadeIn(SonaMotion.standardSpec(SonaMotion.stateMillis)) +
+        slideInHorizontally(SonaMotion.spatialSpec(SonaMotion.geometryMillis)) { direction * distancePx }
+    val exit = fadeOut(SonaMotion.standardSpec(SonaMotion.feedbackMillis)) +
+        slideOutHorizontally(SonaMotion.spatialSpec(SonaMotion.stateMillis)) { -direction * distancePx }
     return enter togetherWith exit
 }

@@ -55,6 +55,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
+import com.sona.music.ui.components.SonaButton
 import com.sona.music.ui.components.SonaTopBar
 import com.sona.music.data.KugouDirectClient
 import com.sona.music.data.KugouAccountSelectionRequired
@@ -340,17 +341,16 @@ private fun SmsLogin(client: KugouDirectClient, onLogin: () -> Unit) {
                 }
             }
         }
-        Button(
-            enabled = !busy && mobile.length == 11 && code.isNotBlank(),
+        // M3E medium 档：56dp 高、24dp 图标位、16sp 标签（canvas BUTTON_SIZES）。
+        SonaButton(
+            text = if (busy) "登录中…" else "登录",
             onClick = {
                 accountChoices = emptyList()
                 submitLogin()
             },
-            modifier = Modifier.fillMaxWidth().padding(top = 24.dp).height(50.dp),
-        ) {
-            if (busy) SonaCircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-            else Text("登录")
-        }
+            enabled = !busy && mobile.length == 11 && code.isNotBlank(),
+            modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
+        )
     }
 }
 
@@ -398,7 +398,7 @@ private fun QrLoginContent(
             modifier = Modifier.padding(top = 8.dp),
         )
         if (canRetry) {
-            Button(onClick = onRetry, modifier = Modifier.padding(top = 24.dp)) { Text("重新获取") }
+            SonaButton(text = "重新获取", onClick = onRetry, tonal = true, modifier = Modifier.padding(top = 24.dp))
         }
         Spacer(Modifier.height(40.dp))
     }

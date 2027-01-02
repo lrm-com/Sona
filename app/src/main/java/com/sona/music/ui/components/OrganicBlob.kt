@@ -109,7 +109,11 @@ internal fun OrganicBlob(
         animationSpec = if (motion) spring(dampingRatio = 0.85f, stiffness = 300f) else snap(),
         label = "organicShapeMorph",
     )
-    Canvas(modifier) { drawPath(blobPath(size, variant, amount * strength), color) }
+    // 激活后不再"定住"：轮廓以 0.86 ↔ 1 的幅度缓慢呼吸（约 5.2s 一个来回）。
+    // 之前 active 只把 morph 从 0 拉到 1 就停住，看上去像一张静态插画。
+    val breathe = rememberBreatheAmount(periodMillis = 5200, enabled = active)
+    val morph = amount * strength * (0.86f + 0.14f * breathe)
+    Canvas(modifier) { drawPath(blobPath(size, variant, morph), color) }
 }
 
 /**

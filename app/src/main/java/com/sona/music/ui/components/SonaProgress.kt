@@ -29,27 +29,23 @@ fun SonaCircularProgressIndicator(
     strokeWidth: Dp = 4.dp,
     progress: (() -> Float)? = null,
 ) {
-    if (LocalWavyProgress.current) {
-        if (progress != null) {
-            CircularWavyProgressIndicator(
-                progress = progress,
-                modifier = modifier,
-                trackColor = Color.Transparent,
-            )
-        } else {
-            CircularWavyProgressIndicator(modifier = modifier)
-        }
+    if (progress == null) {
+        // 不确定态 = M3E 的**会变形的块**（见 SonaLoadingIndicator）：
+        // 无论"波浪"开关如何，缩略加载位都不该是 M3 古典圆环 —— 那是这套 UI 里最不 M3E 的细节。
+        SonaLoadingIndicator(modifier = modifier)
+    } else if (LocalWavyProgress.current) {
+        CircularWavyProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            trackColor = Color.Transparent,
+        )
     } else {
-        if (progress != null) {
-            CircularProgressIndicator(
-                progress = progress,
-                modifier = modifier,
-                strokeWidth = strokeWidth,
-                trackColor = Color.Transparent,
-            )
-        } else {
-            CircularProgressIndicator(modifier = modifier, strokeWidth = strokeWidth)
-        }
+        CircularProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            strokeWidth = strokeWidth,
+            trackColor = Color.Transparent,
+        )
     }
 }
 

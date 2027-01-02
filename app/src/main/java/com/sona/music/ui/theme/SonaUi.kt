@@ -67,8 +67,11 @@ internal object SonaUi {
      */
     val listRowVertical = 8.dp
 
-    /** 分段列表（歌曲/设置/歌单行）在同一分组内的间距，不含两侧外边距。 */
-    val groupedItemGap = 2.dp
+    /**
+     * 分段列表在同一分组内的间距（m3e-canvas `GAP = 3`），不含两侧外边距。
+     * 只留发丝缝、不放大缝隙 —— 靠形状而不是留白来分组。
+     */
+    val groupedItemGap = 3.dp
 
     /**
      * 长列表行（歌曲行）的分段间距：m3e 的 list 是一整条连续的面，行间只有发丝级分隔，
@@ -91,8 +94,8 @@ internal object SonaUi {
         shapeScaleFactor = factor
     }
 
-    /** 卡片圆角 = M3 large（16dp）；28dp 只留给 sheet。 */
-    val cardRadius: Dp get() = 16.dp * shapeScaleFactor
+    /** 卡片圆角 = 20dp（m3e-canvas `card.radius`）。 */
+    val cardRadius: Dp get() = 20.dp * shapeScaleFactor
 
     // 形状 token 全部走自夹紧实现（见 SonaShapes.ClampedRoundedShape）：
     // 全圆档 44.8dp 的小卡片 / 48dp 封面之前会被裁成空轮廓。
@@ -100,7 +103,8 @@ internal object SonaUi {
     val controlShape: Shape get() = cornerShape(16.dp * shapeScaleFactor)
     val sheetShape: Shape get() = cornerShape(28.dp * shapeScaleFactor)
     val expressiveShape: Shape get() = cornerShape(32.dp * shapeScaleFactor)
-    val listItemRadius: Dp get() = 16.dp * shapeScaleFactor
+    /** 独立列表项（不连接时）的圆角 = R_FULL（28dp）。 */
+    val listItemRadius: Dp get() = 28.dp * shapeScaleFactor
 
     /** 分组容器外侧的大圆角（整个列表块的四角）。 */
     val groupOuterRadius: Dp get() = SonaGroupShapes.outerRadius

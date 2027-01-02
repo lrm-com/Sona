@@ -5,6 +5,7 @@ package com.sona.music.ui.screens
 
 import androidx.compose.material.icons.outlined.QueueMusic
 import androidx.compose.material.icons.outlined.PlaylistAdd
+import com.sona.music.ui.components.SonaButton
 import com.sona.music.ui.components.ListRowDivider
 import com.sona.music.ui.components.SonaEmptyState
 import com.sona.music.ui.components.SonaTopBar
@@ -174,7 +175,7 @@ fun MineScreen(
                 }
                 if (!loggedIn) {
                     Spacer(Modifier.width(12.dp))
-                    Button(onClick = onLogin) { Text("登录") }
+                    SonaButton(text = "登录", onClick = onLogin)
                 }
             }
             account?.signature?.takeIf(String::isNotBlank)?.let { signature ->
@@ -200,14 +201,13 @@ fun MineScreen(
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("会员状态", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                            FilledTonalButton(onClick = onClaimVip, enabled = !vipClaiming) {
-                                if (vipClaiming) {
-                                    SonaCircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                } else {
-                                    Icon(Icons.Outlined.CardGiftcard, contentDescription = null, modifier = Modifier.size(18.dp))
-                                }
-                                Text(if (vipClaiming) "领取中" else "领取今日 VIP", modifier = Modifier.padding(start = 7.dp))
-                            }
+                            SonaButton(
+                                text = if (vipClaiming) "领取中" else "领取今日 VIP",
+                                icon = Icons.Outlined.CardGiftcard,
+                                onClick = onClaimVip,
+                                enabled = !vipClaiming,
+                                tonal = true,
+                            )
                         }
                         VipStatusRow(account?.tvip ?: KugouVipMembership("tvip", "畅听会员"))
                         HorizontalDivider(

@@ -36,6 +36,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import androidx.compose.material3.FilledTonalButton
+import com.sona.music.ui.components.SonaButton
 import com.sona.music.ui.components.SonaEmptyState
 import com.sona.music.ui.components.SonaTopBar
 import com.sona.music.data.KugouRank
@@ -118,7 +119,7 @@ fun ChartDetailScreen(
                     subtitle = if (error != null) "网络或服务可能暂时不可用" else "稍后再来看看，或换个榜单",
                     icon = Icons.Rounded.Leaderboard,
                     actions = if (error != null) {
-                        { FilledTonalButton(onClick = onRefresh) { Text("重试") } }
+                        { SonaButton(text = "重试", onClick = onRefresh, tonal = true) }
                     } else null,
                 )
             }

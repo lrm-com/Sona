@@ -7,6 +7,9 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -97,10 +100,12 @@ internal fun GroupedItem(
 ) {
     val tint = background ?: MaterialTheme.colorScheme.surfaceContainer
     val shape = SonaUi.groupedShape(position)
+    val pressSource = remember { MutableInteractionSource() }
     Column(
         modifier
             .fillMaxWidth()
             .padding(vertical = SonaUi.groupedItemGap / 2)
+            .then(if (onClick != null) Modifier.pressScale(pressSource) else Modifier)
             // ★ clip 必须在 background / clickable 之前：background(color, shape) 只画圆角底，
             //   节点本身仍是矩形，涟漪会沿矩形四角溢出（"涟漪超位"的根因）。
             .clip(shape)
@@ -112,7 +117,12 @@ internal fun GroupedItem(
                             selected?.let { this.selected = it }
                             role = Role.Button
                         }
-                        .clickable(enabled = enabled, onClick = onClick)
+                        .clickable(
+                            interactionSource = pressSource,
+                            indication = LocalIndication.current,
+                            enabled = enabled,
+                            onClick = onClick,
+                        )
                 } else {
                     Modifier
                 },

@@ -3,6 +3,7 @@
 
 package com.sona.music.ui.screens
 
+import com.sona.music.ui.components.SonaButton
 import com.sona.music.ui.components.ListRowDivider
 import com.sona.music.ui.state.LocalSongSelection
 
@@ -295,12 +296,15 @@ private fun CollectionTitle(title: String, subtitle: String, canPlay: Boolean, o
     if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyLarge,
         color = Color.White.copy(alpha = 0.86f), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Box(Modifier.padding(top = 10.dp)) {
-        Button(onClick = onPlayAll, enabled = canPlay && LocalSongSelection.current?.state?.active != true,
-            modifier = Modifier.widthIn(min = 160.dp).heightIn(min = 48.dp),
-            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)) {
-            Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-            Text("播放")
-        }
+        SonaButton(
+            text = "播放",
+            icon = Icons.Rounded.PlayArrow,
+            onClick = onPlayAll,
+            enabled = canPlay && LocalSongSelection.current?.state?.active != true,
+            containerColor = Color.White,
+            contentColor = Color.Black,
+            modifier = Modifier.widthIn(min = 160.dp),
+        )
     }
 }
 
