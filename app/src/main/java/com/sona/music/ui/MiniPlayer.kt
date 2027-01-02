@@ -50,6 +50,7 @@ import com.sona.music.ui.components.AlbumArtwork
 import com.sona.music.ui.components.LocalWavyProgress
 import com.sona.music.ui.components.MiniPlaybackProgress
 import com.sona.music.ui.theme.SonaUi
+import com.sona.music.ui.components.SonaIconButton
 
 
 @Composable
@@ -121,7 +122,7 @@ internal fun MiniPlayer(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            IconButton(onClick = onToggle, enabled = controlsEnabled) {
+            SonaIconButton(onClick = onToggle, enabled = controlsEnabled) {
                 AnimatedContent(
                     targetState = isPlaying,
                     transitionSpec = {
@@ -136,7 +137,7 @@ internal fun MiniPlayer(
                     )
                 }
             }
-            IconButton(onClick = onQueue) {
+            SonaIconButton(onClick = onQueue) {
                 Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = "播放列表")
             }
             }

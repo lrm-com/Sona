@@ -43,7 +43,7 @@ internal fun AddToPlaylistSheet(
         // the space between header and footer instead of collapsing into them.
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             when {
-                !isLoggedIn -> item { TextButton(onClick = onLogin, modifier = Modifier.padding(16.dp)) { Text("登录后添加到歌单") } }
+                !isLoggedIn -> item { SonaTextButton(onClick = onLogin, modifier = Modifier.padding(16.dp)) { Text("登录后添加到歌单") } }
                 playlists.isEmpty() && libraryLoading -> item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { SonaCircularProgressIndicator() } }
                 playlists.isEmpty() -> item { Text("没有可写的歌单：这里只显示自己的歌单与我喜欢", Modifier.padding(16.dp)) }
                 else -> items(playlists, key = { it.listId }) { playlist ->
@@ -64,8 +64,8 @@ internal fun AddToPlaylistSheet(
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
-            if (isLoading) TextButton(onClick = onStop, enabled = !stopping) { Text(if (stopping) "正在完成当前批次…" else "停止后续批次") }
-            TextButton(onClick = onDismiss) { Text("关闭") }
+            if (isLoading) SonaTextButton(onClick = onStop, enabled = !stopping) { Text(if (stopping) "正在完成当前批次…" else "停止后续批次") }
+            SonaTextButton(onClick = onDismiss) { Text("关闭") }
         }
     }
 }

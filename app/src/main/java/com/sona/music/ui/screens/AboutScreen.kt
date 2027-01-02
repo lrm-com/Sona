@@ -32,6 +32,7 @@ import com.sona.music.R
 import com.sona.music.ui.components.SonaTopBar
 import com.sona.music.ui.theme.GroupPosition
 import com.sona.music.ui.theme.SonaUi
+import com.sona.music.ui.components.SonaTextButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -102,8 +103,8 @@ internal fun AboutScreen(onBack: () -> Unit) {
                 onClick = { uriHandler.openUri("https://github.com/lrm-com/Sona/issues") },
             )
 
-            TextButton(onClick = { legalDocument = "terms" }) { Text("用户协议") }
-            TextButton(onClick = { legalDocument = "privacy" }) { Text("隐私政策") }
+            SonaTextButton(onClick = { legalDocument = "terms" }) { Text("用户协议") }
+            SonaTextButton(onClick = { legalDocument = "privacy" }) { Text("隐私政策") }
             Text("关于应用", style = MaterialTheme.typography.titleMedium)
             Text("个人开发者 · lrm-com@outlook.com · GPL-3.0-or-later", style = MaterialTheme.typography.bodyMedium)
             Text(

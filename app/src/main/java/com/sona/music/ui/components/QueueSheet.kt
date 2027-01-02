@@ -77,8 +77,8 @@ fun QueueSheet(
             if (!dynamicQueue) IconToggleButton(checked = shuffle, onCheckedChange = { onToggleShuffle() }, enabled = songs.isNotEmpty()) {
                 Icon(Icons.Rounded.Shuffle, contentDescription = "随机播放")
             }
-            IconButton(onClick = onClear) { Icon(Icons.Rounded.DeleteSweep, contentDescription = "清空播放列表") }
-            IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = "关闭") }
+            SonaIconButton(onClick = onClear) { Icon(Icons.Rounded.DeleteSweep, contentDescription = "清空播放列表") }
+            SonaIconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = "关闭") }
         }
         HorizontalDivider()
         LazyColumn {

@@ -41,6 +41,7 @@ import com.sona.music.data.LyricAnimationMode
 import com.sona.music.data.AudioEffectMode
 import com.sona.music.data.AudioQuality
 import com.sona.music.data.SonaSettings
+import com.sona.music.ui.components.SonaButton
 import com.sona.music.ui.components.SonaSlider
 import com.sona.music.ui.components.ChoiceRow
 import com.sona.music.ui.theme.GroupPosition
@@ -231,7 +232,7 @@ internal fun SleepTimerSheet(
             color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(top = 16.dp),
         )
-        Slider(
+        SonaSlider(
             value = sliderValue,
             onValueChange = { durationMinutes = it },
             valueRange = if (active) 0f..activeMaximum else 5f..180f,
@@ -239,14 +240,14 @@ internal fun SleepTimerSheet(
             enabled = !active,
             modifier = Modifier.padding(top = 8.dp),
         )
-        FilledTonalButton(
+        SonaButton(
+            text = if (active) "停止" else "开始",
             onClick = {
                 if (active) onCancel()
                 else onStart(durationMinutes.roundToInt() * 60_000L, finishCurrent)
             },
-        ) {
-            Text(if (active) "停止" else "开始")
-        }
+            tonal = true,
+        )
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -426,7 +427,7 @@ private fun SliderSetting(
             Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             Text(valueLabel, style = MaterialTheme.typography.titleMedium)
         }
-        Slider(value = value, onValueChange = onValueChange, valueRange = range, steps = steps)
+        SonaSlider(value = value, onValueChange = onValueChange, valueRange = range, steps = steps)
     }
 }
 

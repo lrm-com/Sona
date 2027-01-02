@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.sona.music.data.KugouDirectClient
 import com.sona.music.data.KugouPlaylistImportTask
 import kotlinx.coroutines.launch
+import com.sona.music.ui.components.SonaTextButton
 
 @Composable
 fun PlaylistLinkImportDialog(
@@ -75,7 +76,7 @@ fun PlaylistLinkImportDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            SonaTextButton(
                 enabled = !working && (complete || link.isNotBlank()),
                 onClick = {
                     if (complete) {
@@ -94,7 +95,7 @@ fun PlaylistLinkImportDialog(
             ) { Text(if (complete) "完成" else if (working) "导入中" else "开始导入") }
         },
         dismissButton = {
-            TextButton(enabled = !working, onClick = onDismiss) { Text(if (working) "处理中" else "取消") }
+            SonaTextButton(enabled = !working, onClick = onDismiss) { Text(if (working) "处理中" else "取消") }
         },
     )
 }

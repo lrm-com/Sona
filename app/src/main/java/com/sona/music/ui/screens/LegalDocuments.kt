@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.sona.music.ui.components.SonaTextButton
 
 internal const val USER_AGREEMENT = """Sona 用户协议
 
@@ -59,7 +60,7 @@ internal fun LegalDocumentDialog(title: String, content: String, onDismiss: () -
                     .heightIn(max = 460.dp)
                     .verticalScroll(rememberScrollState()),
             )
-            TextButton(
+            SonaTextButton(
                 onClick = onDismiss,
                 modifier = Modifier.align(Alignment.End).padding(top = 8.dp),
             ) { Text("关闭") }

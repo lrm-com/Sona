@@ -100,7 +100,7 @@ internal fun PersonalRadioCard(
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(error, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                TextButton(onClick = onRetry, enabled = !state.busy) { Text("重试电台") }
+                SonaTextButton(onClick = onRetry, enabled = !state.busy) { Text("重试电台") }
             }
         }
     }

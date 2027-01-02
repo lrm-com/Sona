@@ -11,6 +11,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -149,6 +151,81 @@ fun SonaIconButton(
             tint = if (enabled) tint else tint.copy(alpha = 0.38f),
             modifier = Modifier.size(24.dp),
         )
+    }
+}
+
+/**
+ * M3E 的**文字按钮**：不是"没有底色的按钮"，而是**次级动作**的固定档位。
+ *
+ * 之前全 App 有 28 处裸 `TextButton`（17 个文件）：M3 默认高 40dp、`labelLarge`、
+ * 圆角形状，和 56dp 的 `SonaButton` 排在一起时矮一档、圆角也不同类。
+ * 现在统一为：**48dp 命中区 + 胶囊 + 16dp 内边距 + 按下 0.96**，
+ * 与图标按钮的 48dp 网格对齐；视觉上仍是无底色的次级动作。
+ */
+@Composable
+fun SonaTextButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    contentColor: Color = MaterialTheme.colorScheme.primary,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    Row(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .pressScale(source, pressedScale = 0.96f)
+            .clip(SonaUi.pillShape)
+            .clickable(
+                interactionSource = source,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                onClick = onClick,
+            )
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        CompositionLocalProvider(
+            LocalContentColor provides if (enabled) contentColor else contentColor.copy(alpha = 0.38f),
+            LocalTextStyle provides MaterialTheme.typography.labelLarge,
+        ) {
+            content()
+        }
+    }
+}
+
+/**
+ * `SonaIconButton` 的**内容版**：与 M3 `IconButton(onClick) { Icon(...) }` 同形，
+ * 便于把散落各处的裸 `IconButton`（28 处 / 12 文件）直接换过来 —— 命中区 48dp、
+ * 圆形裁剪、按下 0.94 保持一致。
+ */
+@Composable
+fun SonaIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    size: Dp = 48.dp,
+    content: @Composable () -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    val base = LocalContentColor.current
+    Box(
+        modifier = modifier
+            .size(size)
+            .pressScale(source, pressedScale = 0.94f)
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = source,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        CompositionLocalProvider(
+            LocalContentColor provides if (enabled) base else base.copy(alpha = 0.38f),
+        ) { content() }
     }
 }
 

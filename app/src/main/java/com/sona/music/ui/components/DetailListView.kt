@@ -146,7 +146,7 @@ fun DetailListView(
                 item(key = "detail-load-error") {
                     androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                         if (!empty) Text("部分内容未加载：$error", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        onRetry?.let { retry -> TextButton(onClick = retry) { Text("重试") } }
+                        onRetry?.let { retry -> SonaTextButton(onClick = retry) { Text("重试") } }
                     }
                 }
             }

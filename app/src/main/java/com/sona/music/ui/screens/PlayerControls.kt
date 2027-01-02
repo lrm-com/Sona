@@ -70,6 +70,7 @@ import com.sona.music.ui.components.LocalWavyProgress
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.unit.Dp
 import com.sona.music.ui.theme.SonaUi
+import com.sona.music.ui.components.SonaIconButton
 
 @Composable
 internal fun FullControls(
@@ -293,7 +294,7 @@ private fun PlayerIcon(
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     enabled: Boolean = true,
 ) {
-    IconButton(onClick = onClick, enabled = enabled) {
+    SonaIconButton(onClick = onClick, enabled = enabled) {
         Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(iconSize))
     }
 }

@@ -44,8 +44,8 @@ internal fun rememberFullNameAction(value: String, label: String = "完整名称
     if (visible) AlertDialog(
         onDismissRequest = { visible = false }, title = { Text(label) },
         text = { SelectionContainer { Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) { Text(value) } } },
-        confirmButton = { TextButton(onClick = { visible = false }) { Text("关闭") } },
-        dismissButton = { TextButton(onClick = { clipboard.setText(AnnotatedString(value)); visible = false }) { Text("复制") } },
+        confirmButton = { SonaTextButton(onClick = { visible = false }) { Text("关闭") } },
+        dismissButton = { SonaTextButton(onClick = { clipboard.setText(AnnotatedString(value)); visible = false }) { Text("复制") } },
     )
     return { visible = true }
 }

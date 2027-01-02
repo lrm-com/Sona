@@ -41,7 +41,7 @@ internal fun AccountProfileCard(account: KugouAccount?) {
             }
         }
         Card(Modifier.fillMaxWidth().padding(top = 8.dp), shape = SonaUi.cardShape, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-            TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+            SonaTextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
                 Text("账号档案", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                     if (expanded) "收起账号档案" else "展开账号档案")

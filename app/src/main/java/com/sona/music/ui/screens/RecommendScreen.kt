@@ -50,6 +50,7 @@ import com.sona.music.ui.theme.GroupPosition
 import com.sona.music.ui.theme.SonaUi
 import com.sona.music.ui.components.SongRow
 import java.time.LocalDate
+import com.sona.music.ui.components.SonaTextButton
 
 enum class RecommendKind(val title: String, val subtitle: String) {
     DAILY("每日推荐", "为你量身定制"),
@@ -124,7 +125,7 @@ fun RecommendScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 6.dp),
                     )
-                    TextButton(onClick = onLogin, modifier = Modifier.padding(top = 8.dp)) {
+                    SonaTextButton(onClick = onLogin, modifier = Modifier.padding(top = 8.dp)) {
                         Text("去登录")
                     }
                 }

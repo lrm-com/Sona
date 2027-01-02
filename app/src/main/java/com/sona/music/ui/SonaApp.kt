@@ -195,6 +195,7 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.withContext
 import kotlin.random.Random
 import java.time.LocalDate
+import com.sona.music.ui.components.SonaTextButton
 
 private val LocalBottomBarHeight = compositionLocalOf { mutableIntStateOf(0) }
 private val LocalPlaybackPadding = compositionLocalOf { PaddingValues(0.dp) }
@@ -1797,11 +1798,11 @@ fun SonaApp(
                     onDismissRequest = { playlistDeleteTarget = null },
                     title = { Text("删除歌单？") },
                     text = { Text("将删除“${target.title}”，其中的歌曲会一并从你的歌单移除，此操作不可恢复。") },
-                    confirmButton = { TextButton(onClick = {
+                    confirmButton = { SonaTextButton(onClick = {
                         playlistDeleteTarget = null
                         deleteOwnPlaylist(target)
                     }) { Text("删除") } },
-                    dismissButton = { TextButton(onClick = { playlistDeleteTarget = null }) { Text("取消") } },
+                    dismissButton = { SonaTextButton(onClick = { playlistDeleteTarget = null }) { Text("取消") } },
                 )
             }
 
@@ -1810,11 +1811,11 @@ fun SonaApp(
                     onDismissRequest = { collectionToRemove = null },
                     title = { Text("取消收藏歌单？") },
                     text = { Text("仅从你的收藏中移除“${target.title}”，不影响原歌单和当前播放。") },
-                    confirmButton = { TextButton(onClick = {
+                    confirmButton = { SonaTextButton(onClick = {
                         collectionToRemove = null
                         mutatePlaylistCollection(target, remove = true)
                     }) { Text("取消收藏") } },
-                    dismissButton = { TextButton(onClick = { collectionToRemove = null }) { Text("保留") } },
+                    dismissButton = { SonaTextButton(onClick = { collectionToRemove = null }) { Text("保留") } },
                 )
             }
 
@@ -1929,10 +1930,10 @@ fun SonaApp(
                     title = { Text("登录已过期") },
                     text = { Text("您的登录信息已失效，为了您的账号安全，请重新登录。") },
                     confirmButton = {
-                        TextButton(onClick = ::goToLoginAfterExpiry) { Text("去登录") }
+                        SonaTextButton(onClick = ::goToLoginAfterExpiry) { Text("去登录") }
                     },
                     dismissButton = {
-                        TextButton(onClick = { showAuthExpiredDialog = false }) { Text("稍后再说") }
+                        SonaTextButton(onClick = { showAuthExpiredDialog = false }) { Text("稍后再说") }
                     },
                 )
             }

@@ -63,6 +63,7 @@ import com.sona.music.ui.components.SonaCircularProgressIndicator
 import com.sona.music.ui.components.SongRow
 import java.time.LocalDate
 import androidx.compose.runtime.remember
+import com.sona.music.ui.components.SonaIconButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -135,7 +136,7 @@ fun HomeScreen(
                 size = SonaTopBarSize.LARGE,
                 scrollProgress = homeScrollProgress,
                 actions = {
-                    IconButton(onClick = onOpenSearch) {
+                    SonaIconButton(onClick = onOpenSearch) {
                         Icon(Icons.Rounded.Search, contentDescription = "搜索")
                     }
             Box(

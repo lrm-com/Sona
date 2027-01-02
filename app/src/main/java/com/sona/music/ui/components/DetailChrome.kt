@@ -111,12 +111,12 @@ fun DetailTopBar(
                     modifier = Modifier.graphicsLayer { alpha = inRatio; translationY = smallOffset * (1f - inRatio) })
             },
             navigationIcon = {
-                IconButton(onClick = onBack) {
+                SonaIconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = contentColor)
                 }
             },
             actions = {
-                if (onSearch != null) IconButton(onClick = onSearch, modifier = Modifier.semantics {
+                if (onSearch != null) SonaIconButton(onClick = onSearch, modifier = Modifier.semantics {
                     stateDescription = if (searchQuery.isNullOrBlank()) "未筛选" else "已筛选：$searchQuery"
                 }) {
                     BadgedBox(badge = { if (!searchQuery.isNullOrBlank()) Badge() }) {
@@ -168,12 +168,12 @@ fun DetailSearchPage(
                     onExpandedChange = {},
                     placeholder = { Text(placeholder, maxLines = 1) },
                     leadingIcon = {
-                        IconButton(onClick = onExit) {
+                        SonaIconButton(onClick = onExit) {
                             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "收起页内搜索")
                         }
                     },
                     trailingIcon = {
-                        if (query.isNotEmpty()) IconButton(onClick = { onQueryChange("") }) {
+                        if (query.isNotEmpty()) SonaIconButton(onClick = { onQueryChange("") }) {
                             Icon(Icons.Rounded.Clear, contentDescription = "清除页内搜索")
                         }
                     },
@@ -220,7 +220,7 @@ internal fun DetailOverflowMenu(
     // page-specific items (e.g. 收藏歌单) and disappears entirely when there are none.
     if (onRefresh == null && onSort == null && (extraLabel == null || onExtra == null)) return
     var expanded by remember { mutableStateOf(false) }
-    IconButton(onClick = { expanded = true }) { Icon(Icons.Rounded.MoreVert, "更多详情操作") }
+    SonaIconButton(onClick = { expanded = true }) { Icon(Icons.Rounded.MoreVert, "更多详情操作") }
     if (expanded) {
         // 详情页的更多操作也走底部弹层：与设置页/多选工具条一致，不再是贴着顶栏弹出的窄菜单。
         val items = buildList {

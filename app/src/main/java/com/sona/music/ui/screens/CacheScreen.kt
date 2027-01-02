@@ -51,6 +51,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
+import com.sona.music.ui.components.SonaTextButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -179,7 +180,7 @@ private fun CacheUsageRow(
         Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
         Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 16.dp).weight(1f))
         Text(formatBytes(bytes), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        TextButton(onClick = onClear, enabled = bytes > 0L) {
+        SonaTextButton(onClick = onClear, enabled = bytes > 0L) {
             Icon(Icons.Rounded.DeleteOutline, contentDescription = "清除$title", modifier = Modifier.size(20.dp))
             Text("清除", modifier = Modifier.padding(start = 6.dp))
         }

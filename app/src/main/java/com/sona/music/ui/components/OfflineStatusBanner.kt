@@ -52,8 +52,8 @@ internal fun OfflineStatusBanner(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
             )
-            if (onRetry != null) TextButton(onClick = onRetry) { Text("重试") }
-            if (onDismiss != null) IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+            if (onRetry != null) SonaTextButton(onClick = onRetry) { Text("重试") }
+            if (onDismiss != null) SonaIconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Rounded.Close, contentDescription = "关闭网络提示")
             }
         }

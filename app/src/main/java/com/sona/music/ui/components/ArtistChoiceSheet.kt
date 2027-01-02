@@ -36,7 +36,7 @@ internal fun ArtistChoiceSheet(song: Song, onSelect: (SongArtist) -> Unit, onDis
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            SonaTextButton(onClick = onDismiss) { Text("取消") }
         }
     }
 }

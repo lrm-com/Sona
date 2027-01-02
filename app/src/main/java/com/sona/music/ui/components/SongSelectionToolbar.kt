@@ -63,13 +63,13 @@ internal fun SongSelectionToolbar() {
     // 与 SonaTopBar 同高（默认 64dp），多选态切换时列表不会上下跳。
     TopAppBar(modifier = Modifier.statusBarsPadding(), windowInsets = WindowInsets(0, 0, 0, 0),
         title = { Text("已选 ${state.count} 首", style = MaterialTheme.typography.titleMedium) },
-        navigationIcon = { IconButton(onClick = state::finish) { Icon(Icons.Rounded.Close, "退出歌曲选择") } },
+        navigationIcon = { SonaIconButton(onClick = state::finish) { Icon(Icons.Rounded.Close, "退出歌曲选择") } },
         actions = {
-            IconButton(onClick = { context.onAdd(state.songs) }, enabled = state.count > 0) {
+            SonaIconButton(onClick = { context.onAdd(state.songs) }, enabled = state.count > 0) {
                 Icon(Icons.Rounded.PlaylistAdd, "批量添加到歌单")
             }
             // 两个批量操作也走底部弹层：手机上 ⋮ 菜单贴着右上角弹出，容易被挤成窄条。
-            IconButton(onClick = { menuOpen = true }) { Icon(Icons.Rounded.MoreVert, "选择操作") }
+            SonaIconButton(onClick = { menuOpen = true }) { Icon(Icons.Rounded.MoreVert, "选择操作") }
         })
     if (menuOpen) {
         SonaActionSheet(
@@ -161,19 +161,19 @@ internal fun PageToolsFab(
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (onSort != null || sortMenu != null) IconButton(onClick = {
+                    if (onSort != null || sortMenu != null) SonaIconButton(onClick = {
                         if (sortMenu != null) sortMenuOpen = true else onSort?.invoke()
                     }) { Icon(Icons.Rounded.Sort, contentDescription = "排序") }
-                    if (context != null) IconButton(onClick = { context.state.start() }) {
+                    if (context != null) SonaIconButton(onClick = { context.state.start() }) {
                         Icon(Icons.Rounded.Check, contentDescription = "多选")
                     }
-                    if (onRefresh != null) IconButton(onClick = onRefresh) {
+                    if (onRefresh != null) SonaIconButton(onClick = onRefresh) {
                         Icon(Icons.Rounded.Refresh, contentDescription = "刷新")
                     }
-                    if (extraLabel != null && onExtra != null) IconButton(onClick = onExtra) {
+                    if (extraLabel != null && onExtra != null) SonaIconButton(onClick = onExtra) {
                         Icon(extraIcon, contentDescription = extraLabel)
                     }
-                    if (context != null) IconButton(
+                    if (context != null) SonaIconButton(
                         onClick = { context.onAdd(context.available) },
                         enabled = context.available.isNotEmpty(),
                     ) { Icon(Icons.Rounded.PlaylistAdd, contentDescription = "加入歌单") }

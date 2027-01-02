@@ -126,7 +126,7 @@ fun SongPropertiesDialog(song: Song, onDismiss: () -> Unit) {
     val year = Regex("(?:19|20)\\d{2}").find(song.releaseDate)?.value.orEmpty().ifBlank { "未知" }
     AlertDialog(
         onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text("确定") } },
+        confirmButton = { SonaTextButton(onClick = onDismiss) { Text("确定") } },
         title = { Text("歌曲属性") },
         text = {
             Column(

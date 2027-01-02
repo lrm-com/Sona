@@ -34,6 +34,7 @@ import com.sona.music.data.ArtistSongSort
 import com.sona.music.model.Song
 import com.sona.music.ui.theme.SonaUi
 import com.sona.music.ui.components.*
+import com.sona.music.ui.components.SonaTextButton
 
 enum class SongCollectionKind { ARTIST, ALBUM }
 enum class CollectionTab { SONGS, ALBUMS }
@@ -133,7 +134,7 @@ fun SongCollectionScreen(
                             if (albumsError != null) item(key = "albums-error") {
                                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                                     Text(albumsError, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    TextButton(onClick = onRetry) { Text("重试") }
+                                    SonaTextButton(onClick = onRetry) { Text("重试") }
                                 }
                             }
                             when {

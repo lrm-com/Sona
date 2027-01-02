@@ -452,7 +452,7 @@ fun SongRow(
                 modifier = Modifier.width(SongRowColumns.DurationWidth),
             )
         }
-        if (!selecting) IconButton(onClick = { onMore?.invoke() }, enabled = onMore != null) {
+        if (!selecting) SonaIconButton(onClick = { onMore?.invoke() }, enabled = onMore != null) {
             Icon(Icons.Rounded.MoreVert, contentDescription = "更多")
         }
     }

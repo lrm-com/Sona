@@ -34,6 +34,7 @@ import com.sona.music.ui.components.SonaCategoryTabs
 import com.sona.music.ui.components.SonaCircularProgressIndicator
 import com.sona.music.ui.components.SongRow
 import com.sona.music.ui.theme.GroupPosition
+import com.sona.music.ui.components.SonaIconButton
 
 enum class SearchCategory(val label: String) {
     SONGS("歌曲"), PLAYLISTS("歌单"), ALBUMS("专辑"), ARTISTS("歌手"),
@@ -83,16 +84,16 @@ fun SearchScreen(
                     onExpandedChange = {},
                     placeholder = { Text("搜索歌曲、歌单、专辑或歌手", maxLines = 1) },
                     leadingIcon = {
-                        IconButton(onClick = onBack) {
+                        SonaIconButton(onClick = onBack) {
                             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
                         }
                     },
                     trailingIcon = {
                         Row {
-                            if (query.isNotEmpty()) IconButton(onClick = { onQueryChange("") }) {
+                            if (query.isNotEmpty()) SonaIconButton(onClick = { onQueryChange("") }) {
                                 Icon(Icons.Rounded.Close, contentDescription = "清空输入")
                             }
-                            IconButton(onClick = { submit(query) }) {
+                            SonaIconButton(onClick = { submit(query) }) {
                                 Icon(Icons.Rounded.Search, contentDescription = "提交搜索")
                             }
                         }
@@ -124,7 +125,7 @@ fun SearchScreen(
                 overflow = TextOverflow.Ellipsis,
             )
             if (isRefreshing) SonaCircularProgressIndicator(Modifier.size(18.dp))
-            IconButton(onClick = onRefresh, enabled = submittedQuery.isNotBlank()) {
+            SonaIconButton(onClick = onRefresh, enabled = submittedQuery.isNotBlank()) {
                 Icon(Icons.Rounded.Refresh, contentDescription = "刷新当前分类")
             }
         }

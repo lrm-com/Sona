@@ -268,7 +268,9 @@ private fun SmsLogin(client: KugouDirectClient, onLogin: () -> Unit) {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.weight(1f),
             )
-            FilledTonalButton(
+            SonaButton(
+                text = if (countdown > 0) "${countdown}s" else "获取验证码",
+                tonal = true,
                 enabled = !busy && countdown == 0 && mobile.length == 11,
                 onClick = {
                     scope.launch {
@@ -284,9 +286,7 @@ private fun SmsLogin(client: KugouDirectClient, onLogin: () -> Unit) {
                         busy = false
                     }
                 },
-            ) {
-                Text(if (countdown > 0) "${countdown}s" else "获取验证码")
-            }
+            )
         }
         if (message != null) {
             Text(

@@ -13,6 +13,7 @@ import com.sona.music.ui.components.ChoiceRow
 import com.sona.music.ui.theme.GroupPosition
 import com.sona.music.ui.state.PlaylistSort
 import com.sona.music.ui.state.SortDirection
+import com.sona.music.ui.components.SonaTextButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,8 +66,8 @@ internal fun PlaylistSortSheet(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
             horizontalArrangement = Arrangement.End,
         ) {
-            TextButton(onClick = onDismiss) { Text("取消") }
-            TextButton(onClick = { onApply(currentSort, currentDirection) }) { Text("确定") }
+            SonaTextButton(onClick = onDismiss) { Text("取消") }
+            SonaTextButton(onClick = { onApply(currentSort, currentDirection) }) { Text("确定") }
         }
     }
 }

@@ -80,6 +80,7 @@ import com.sona.music.ui.components.rememberPlayerDismissConnection
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.geometry.Offset
 import com.sona.music.data.PlayerBackdropStyle
+import com.sona.music.ui.components.SonaIconButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -402,7 +403,7 @@ private fun PlayerHeader(song: Song, playbackSourceLabel: String, onClose: () ->
         modifier = modifier,
         windowInsets = WindowInsets(0, 0, 0, 0),
         navigationIcon = {
-            IconButton(onClick = onClose) {
+            SonaIconButton(onClick = onClose) {
                 Icon(Icons.Rounded.ExpandMore, contentDescription = "收起播放页")
             }
         },

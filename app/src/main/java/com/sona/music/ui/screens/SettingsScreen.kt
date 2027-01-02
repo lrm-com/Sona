@@ -137,6 +137,9 @@ import com.sona.music.ui.components.ChoiceRow
 import com.sona.music.ui.components.GroupedItem
 import com.sona.music.ui.components.SettingRow
 import com.sona.music.ui.theme.SonaMotion
+import com.sona.music.ui.components.SonaTextButton
+import com.sona.music.ui.components.SonaIconButton
+import com.sona.music.ui.components.SonaSlider
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -603,7 +606,7 @@ fun SettingsScreen(
                                 Text("字号", style = MaterialTheme.typography.bodyMedium)
                                 Text("${settings.floatingLyricsFontSize} sp", style = MaterialTheme.typography.labelLarge)
                             }
-                            Slider(
+                            SonaSlider(
                                 value = settings.floatingLyricsFontSize.toFloat(),
                                 onValueChange = { value ->
                                     val size = value.toInt().coerceIn(14, 32)
@@ -1087,7 +1090,7 @@ private fun SettingsSearchBar(
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
-                        IconButton(onClick = { onQueryChange("") }) {
+                        SonaIconButton(onClick = { onQueryChange("") }) {
                             Icon(Icons.Outlined.Clear, contentDescription = "清除搜索")
                         }
                     }
@@ -1175,7 +1178,7 @@ private fun SeedThemeSheet(
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
-            TextButton(onClick = { hexInput = ""; showCustom = false; onCancel() }) { Text("重置") }
+            SonaTextButton(onClick = { hexInput = ""; showCustom = false; onCancel() }) { Text("重置") }
         }
     }
 }
