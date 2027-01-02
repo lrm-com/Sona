@@ -42,6 +42,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.LazyListState
 import com.sona.music.ui.theme.SonaUi
 
+/** M3 顶栏三档（m3e-canvas `TOP_BAR_SIZES`：64/112/152，标题 22/24/28）。 */
+enum class SonaTopBarSize { SMALL, MEDIUM, LARGE }
+
 /**
  * 全应用统一的顶栏。
  *
@@ -58,9 +61,6 @@ import com.sona.music.ui.theme.SonaUi
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-/** M3 顶栏三档（m3e-canvas `TOP_BAR_SIZES`：64/112/152，标题 22/24/28）。 */
-enum class SonaTopBarSize { SMALL, MEDIUM, LARGE }
-
 fun SonaTopBar(
     title: String,
     modifier: Modifier = Modifier,
