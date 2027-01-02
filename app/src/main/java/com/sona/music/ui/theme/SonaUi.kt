@@ -122,6 +122,15 @@ internal object SonaUi {
     fun groupedShape(position: GroupPosition, minHeight: Dp? = null): Shape =
         groupedRowShape(position, minHeight)
 
+    /**
+     * **横向**连接组里第 i 段的形状（按钮组 / 分段控件）。
+     *
+     * 与 [groupedShape] 的区别只在轴：竖列表的首末行是"上下"取大圆角，
+     * 横排的首末段必须是"左右"取大圆角。混用会让一排按钮看起来"啥形状都有"。
+     */
+    fun horizontalGroupShape(position: GroupPosition): Shape =
+        horizontalSegmentShape(position, groupOuterRadius, groupInnerRadius)
+
     /** 自夹紧的单一半径形状（封面 / 图标底 / 圆点），小元素不会被裁没。 */
     fun shapeOf(radius: Dp, minHeight: Dp? = null): Shape =
         cornerShape(radius, minHeight)

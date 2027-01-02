@@ -94,6 +94,33 @@ internal fun groupedItemShape(position: GroupPosition, outer: Dp, inner: Dp): Co
 }
 
 /**
+ * **横向**连接组的形状（M3E segmented button / 按钮组）。
+ *
+ * `GroupPosition` 描述的是**竖向列表**里的位置：`FIRST` 是"上侧大圆角、下侧小圆角"。
+ * 把它直接用到横排按钮上，得到的是"顶上两个角大、底下两个角小"——
+ * 一排三个按钮里，外侧两块看起来各是半圆半方，中间那块近似方角，
+ * 于是「显示模式」那一排读起来就是"啥形状都有"。这不是圆角档位的问题，是轴用错了。
+ *
+ * 横向的正确切法：
+ * ```
+ *  ╭──────┬──────┬──────╮     首段：左侧外圈、右侧内圈
+ *  │ 系统 │ 浅色 │ 深色 │     中间：四角内圈
+ *  ╰──────┴──────┴──────╯     末段：左侧内圈、右侧外圈
+ * ```
+ * 半径仍走 [ClampedRoundedShape]，48dp 高的按钮不会因为 28dp 外圈越界。
+ */
+internal fun horizontalSegmentShape(position: GroupPosition, outer: Dp, inner: Dp): Shape {
+    val big = if (outer > inner) outer else inner
+    return when (position) {
+        GroupPosition.SINGLE -> ClampedRoundedShape(big)
+        //              左上      右上      右下      左下
+        GroupPosition.FIRST -> ClampedRoundedShape(big, inner, inner, big)
+        GroupPosition.MIDDLE -> ClampedRoundedShape(inner)
+        GroupPosition.LAST -> ClampedRoundedShape(inner, big, big, inner)
+    }
+}
+
+/**
  * 自夹紧圆角形状：**在 layout 拿到真实尺寸那一刻**把每个角夹到 `min(宽, 高) / 2` 以内。
  *
  * 为什么必须有它（截图里的"部分消失"）：全圆档外圈半径 = 28dp × 1.6 = 44.8dp，而设置行

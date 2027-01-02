@@ -279,7 +279,7 @@ fun <T> SonaButtonGroup(
                     .weight(1f)
                     .heightIn(min = 48.dp)
                     .pressScale(source, pressedScale = 0.96f)
-                    .clip(SonaUi.groupedShape(GroupPosition.of(index, options.size)))
+                    .clip(SonaUi.horizontalGroupShape(GroupPosition.of(index, options.size)))
                     .background(container)
                     .clickable(
                         interactionSource = source,
