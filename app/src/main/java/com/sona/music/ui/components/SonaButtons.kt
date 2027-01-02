@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.sp
 import com.sona.music.ui.theme.GroupPosition
 import com.sona.music.ui.theme.SonaMotion
 import com.sona.music.ui.theme.SonaUi
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.fillMaxWidth
 
 /**
  * M3E 的按钮尺寸体系（`m3e-canvas lib/tokens.ts:12-18`）。

@@ -11,6 +11,7 @@ import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import com.sona.music.ui.theme.SonaMotion
+import androidx.compose.runtime.getValue
 
 /**
  * 按压反馈的"缩放层"。
