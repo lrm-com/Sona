@@ -34,6 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -56,6 +58,9 @@ import com.sona.music.ui.theme.SonaUi
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+/** M3 顶栏三档（m3e-canvas `TOP_BAR_SIZES`：64/112/152，标题 22/24/28）。 */
+enum class SonaTopBarSize { SMALL, MEDIUM, LARGE }
+
 fun SonaTopBar(
     title: String,
     modifier: Modifier = Modifier,
@@ -65,6 +70,15 @@ fun SonaTopBar(
     scrimColor: Color = MaterialTheme.colorScheme.background,
     divider: Boolean = false,
     animateTitle: Boolean = false,
+    /**
+     * 顶栏尺寸档（m3e-canvas `TOP_BAR_SIZES`）：
+     * SMALL 64 / MEDIUM 112 / LARGE 152，标题 22 / 24 / 28sp。
+     *
+     * 只有 SMALL 是一行式；MEDIUM/LARGE 把标题挪到图标行下面单独一行，
+     * 并随 [scrollProgress]（0 = 顶部，1 = 已滚）收拢回 64dp —— 这是 M3 的
+     * "大标题随滚动折叠"行为，之前全 App 只有 64dp 一档。
+     */
+    size: SonaTopBarSize = SonaTopBarSize.SMALL,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val progress = scrollProgress.coerceIn(0f, 1f)
@@ -78,18 +92,24 @@ fun SonaTopBar(
             TopAppBar(
                 windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
                 title = {
-                    if (subtitle == null) {
-                        TitleText(title, animateTitle)
-                    } else {
-                        Column {
-                            TitleText(title, animateTitle)
-                            Text(
-                                subtitle,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                    val inlineAlpha = if (size == SonaTopBarSize.SMALL) 1f
+                    else ((progress - 0.55f) / 0.45f).coerceIn(0f, 1f)
+                    if (inlineAlpha > 0f) {
+                        Box(Modifier.graphicsLayer { alpha = inlineAlpha }) {
+                            if (subtitle == null) {
+                                TitleText(title, animateTitle, size)
+                            } else {
+                                Column {
+                                    TitleText(title, animateTitle, size)
+                                    Text(
+                                        subtitle,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
                     }
                 },
@@ -107,6 +127,44 @@ fun SonaTopBar(
                 ),
             )
         }
+        if (size != SonaTopBarSize.SMALL) {
+            // 展开态独占的标题行：高度随滚动从 88dp（LARGE）/ 48dp（MEDIUM）收到 0。
+            val expandedHeight = if (size == SonaTopBarSize.LARGE) 88.dp else 48.dp
+            val collapse = (1f - progress).coerceIn(0f, 1f)
+            val titleAlpha = ((0.9f - progress) / 0.35f).coerceIn(0f, 1f)
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(expandedHeight * collapse)
+                    .clipToBounds()
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.BottomStart,
+            ) {
+                if (titleAlpha > 0f) {
+                    Column(Modifier.padding(bottom = 12.dp).graphicsLayer { alpha = titleAlpha }) {
+                        Text(
+                            text = title,
+                            style = if (size == SonaTopBarSize.LARGE) {
+                                MaterialTheme.typography.headlineMedium
+                            } else {
+                                MaterialTheme.typography.headlineSmall
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (subtitle != null) {
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
         if (divider) {
             Box(
                 Modifier
@@ -120,9 +178,14 @@ fun SonaTopBar(
 
 /** 标题切换时做一次极短的位移淡入，避免二级页切换时文字硬跳。 */
 @Composable
-private fun TitleText(title: String, animate: Boolean) {
+private fun TitleText(title: String, animate: Boolean, size: SonaTopBarSize = SonaTopBarSize.SMALL) {
+    val style = if (size == SonaTopBarSize.LARGE) {
+        MaterialTheme.typography.headlineSmall
+    } else {
+        MaterialTheme.typography.titleLarge
+    }
     if (!animate) {
-        Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
         return
     }
     AnimatedContent(
@@ -136,7 +199,7 @@ private fun TitleText(title: String, animate: Boolean) {
         },
         label = "topBarTitle",
     ) { value ->
-        Text(value, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

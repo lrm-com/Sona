@@ -16,6 +16,7 @@ import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Repeat
 import com.sona.music.data.PlayerBackdropStyle
 import com.sona.music.ui.components.SonaActionSheet
+import com.sona.music.ui.components.SonaButtonGroup
 import com.sona.music.ui.components.SonaTopBar
 import com.sona.music.BuildConfig
 import androidx.compose.foundation.background
@@ -888,109 +889,16 @@ private fun <T> PillChoiceRow(
     label: (T) -> String,
     onSelect: (T) -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        options.forEach { option ->
-            val isSelected = option == selected
-            val container by animateColorAsState(
-                // 未选中用比行面（High）更浅一档的 Highest，胶囊才看得出来；
-                // 不再是"和行同色的隐形按钮"。
-                targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceContainerHighest,
-                animationSpec = tween(SonaUi.motionShortMillis),
-                label = "pillChoiceContainer",
-            )
-            Box(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 36.dp)
-                    .clip(SonaUi.pillShape)
-                    .background(container)
-                    .clickable { onSelect(option) }
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    label(option),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
-            }
-        }
-    }
+    // M3E 的横向连接组：外侧 28dp / 相邻 8dp / 缝 3dp（canvas `connect.axis = "x"`）。
+    // 之前是一串各自独立的胶囊，读起来是 n 个按钮而不是"一个多选控件"。
+    SonaButtonGroup(
+        options = options,
+        selected = selected,
+        label = label,
+        onSelect = onSelect,
+    )
 }
 
-/** 设置分组只保留行自身的形状与背景，避免双层圆角底板。 */
-/** 一级入口。缓存从"播放与存储"里拆出来：一页混五件事读起来太重。 */
-/**
- * 设置二级页身份。
- *
- * ★ 旧实现用中文文案字符串当页标识（`settingsPage == "外观"`），并在存档里恢复它 ——
- *   改文案就静默丢失导航能力，属于规范性缺陷。这里改成枚举，文案只作为展示用的 [title]。
- */
-private enum class SettingsSection(val title: String) {
-    APPEARANCE("外观"),
-    PLAYBACK("播放"),
-    LYRICS("歌词"),
-    STORAGE("存储"),
-}
-
-private val settingsCategories = listOf(
-    "外观" to Icons.Outlined.Palette,
-    "播放" to Icons.Outlined.PlayCircle,
-    "歌词" to Icons.Outlined.Lyrics,
-    "存储" to Icons.Outlined.Storage,
-)
-
-/** 设置项索引：搜索命中的是条目，不是分类，点进去直接落到所在页。 */
-private data class SettingsEntry(val label: String, val keywords: String, val page: String)
-
-private val settingsEntries = listOf(
-    SettingsEntry("深色 / 浅色模式", "主题 深色 浅色 模式 dark light theme appearance", "外观"),
-    SettingsEntry("圆角程度", "形状 圆角 方圆 shape corner", "外观"),
-    SettingsEntry("AMOLED 纯黑背景", "纯黑 黑色 oled amoled 深色", "外观"),
-    SettingsEntry("主题色 / 色彩方案", "主题色 莫奈 monet 封面取色 种子 自定义 hex", "外观"),
-    SettingsEntry("播放页背景", "背景 封面 模糊 磨砂 backdrop blur", "播放"),
-    SettingsEntry("播放倍速", "倍速 速度 speed 变速", "播放"),
-    SettingsEntry("播放模式", "顺序 列表循环 单曲循环 随机 shuffle", "播放"),
-    SettingsEntry("在线播放音质", "音质 品质 hq flac 无损", "播放"),
-    SettingsEntry("音效", "音效 蝰蛇 3d effect", "播放"),
-    SettingsEntry("每日概念会员", "会员 vip 领取 签到", "播放"),
-    SettingsEntry("缓存管理与上限", "缓存 空间 清理 存储 cache", "存储"),
-    SettingsEntry("歌词字号与字重", "歌词 字号 字体 加粗 大小", "歌词"),
-    SettingsEntry("歌词翻译 / 音译", "翻译 音译 roman 罗马音", "歌词"),
-    SettingsEntry("通知栏歌词", "通知 状态栏 歌词 notification", "歌词"),
-    SettingsEntry("蓝牙歌词", "蓝牙 车机 歌词 bluetooth", "歌词"),
-    SettingsEntry("桌面歌词", "悬浮 桌面 歌词 悬浮窗 字色", "歌词"),
-    SettingsEntry("播放页保持亮屏", "亮屏 常亮 屏幕 唤醒", "播放"),
-    SettingsEntry("波浪进度条", "进度条 波浪 动画 wavy", "播放"),
-    SettingsEntry("沉浸式播放器", "沉浸 全屏 播放器 immersive", "播放"),
-    SettingsEntry("关于 / 版本 / 开源许可", "关于 版本 开源 许可 gpl 协议", ""),
-)
-
-private fun settingsSearch(query: String): List<SettingsEntry> {
-    val needle = query.trim().lowercase()
-    if (needle.isEmpty()) return emptyList()
-    // 拆词：任意一个词命中即可，中英混输（"歌词 font"）也能找到。
-    val terms = needle.split(' ', '　').filter { it.isNotEmpty() }
-    return settingsEntries.filter { entry ->
-        val haystack = (entry.label + " " + entry.keywords + " " + entry.page).lowercase()
-        terms.any { haystack.contains(it) }
-    }
-}
-
-/**
- * 外观预览：标题、色板与一组真实控件。
- *
- * 旧实现三处毛病：① 色块标签是 `primary / container / secondary / surface` 英文 token，
- * 对用户没有意义；② 色块 34dp 与 44dp 交替高矮，看起来像排版事故而不是"圆角档位"；
- * ③ AMOLED 下 surface 色接近纯黑，整排色块几乎看不见。
- * 现在：中文名、等高色块、圆角跟随当前档位，下面直接摆按钮/标签/开关看实际效果。
- */
 @Composable
 private fun AppearancePreviewCard() {
     val scheme = MaterialTheme.colorScheme

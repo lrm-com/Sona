@@ -11,6 +11,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
@@ -44,10 +45,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.sona.music.ui.state.LocalSongSelection
 import com.sona.music.ui.theme.GroupPosition
+import com.sona.music.ui.theme.SonaMotion
 import com.sona.music.ui.theme.SonaUi
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -177,8 +180,19 @@ internal fun PageToolsFab(
                 }
             }
         }
+        // M3E 的 FAB menu：展开/收起时图标自身做 0 → 45°（Menu → Close 的形状语言）
+        // 与尺寸的轻微收缩，而不是换一个图标硬切。
+        val fabRotation by animateFloatAsState(
+            targetValue = if (expanded) 45f else 0f,
+            animationSpec = SonaMotion.spatialSpec(SonaMotion.geometryMillis),
+            label = "fabRotation",
+        )
         FloatingActionButton(onClick = { expanded = !expanded }) {
-            Icon(Icons.Rounded.Menu, contentDescription = "页面工具")
+            Icon(
+                Icons.Rounded.Menu,
+                contentDescription = if (expanded) "收起页面工具" else "页面工具",
+                modifier = Modifier.graphicsLayer { rotationZ = fabRotation },
+            )
         }
     }
     if (sortMenu != null && sortMenuOpen) {

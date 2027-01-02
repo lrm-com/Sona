@@ -4,17 +4,24 @@
 package com.sona.music.ui.components
 
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -27,10 +34,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sona.music.ui.theme.GroupPosition
+import com.sona.music.ui.theme.SonaMotion
 import com.sona.music.ui.theme.SonaUi
 
 /**
@@ -136,5 +146,153 @@ fun SonaIconButton(
             tint = if (enabled) tint else tint.copy(alpha = 0.38f),
             modifier = Modifier.size(24.dp),
         )
+    }
+}
+
+/**
+ * M3E 的 **Split button**：一个按钮切成两段 —— 承载动作的主段 + 展开菜单的箭头段。
+ *
+ * 规范（m3e-canvas `tokens.ts:73-83`）：
+ *  - 主段就是同尺寸的普通按钮（这里复用 56dp / padX 24 / icon 24 / 16sp）；
+ *  - 两段之间留 **2dp** 发丝缝（`SPLIT_GAP = 2`）；
+ *  - 箭头段宽度 = 图标 24 + 更紧的内边距（`trailPadX = round(padX * 0.6)` = 14）。
+ *
+ * 之前这类"主操作 + 相关动作"只能拆成两个并排按钮，读起来是两件事；
+ * split button 表达的是"同一件事的两种入口"。
+ */
+@Composable
+fun SonaSplitButton(
+    text: String,
+    onClick: () -> Unit,
+    onMenu: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: ImageVector? = null,
+    tonal: Boolean = false,
+    containerColor: Color? = null,
+    contentColor: Color? = null,
+    menuContentDescription: String? = null,
+) {
+    val container = when {
+        containerColor != null -> containerColor
+        tonal -> MaterialTheme.colorScheme.primaryContainer
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val content = when {
+        contentColor != null -> contentColor
+        tonal -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.onPrimary
+    }
+    val mainSource = remember { MutableInteractionSource() }
+    val menuSource = remember { MutableInteractionSource() }
+    Row(
+        modifier = modifier
+            .height(IntrinsicSize.Min)
+            .heightIn(min = 56.dp)
+            .clip(SonaUi.pillShape)
+            .background(if (enabled) container else container.copy(alpha = 0.38f)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier
+                .pressScale(mainSource, pressedScale = 0.94f)
+                .clickable(
+                    interactionSource = mainSource,
+                    indication = LocalIndication.current,
+                    enabled = enabled,
+                    onClick = onClick,
+                )
+                .padding(start = 24.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CompositionLocalProvider(LocalContentColor provides content) {
+                if (icon != null) {
+                    Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(text = text, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = content)
+            }
+        }
+        // 2dp 发丝缝：用容器色透出底色，而不是画一条深色线。
+        Box(
+            Modifier
+                .fillMaxHeight()
+                .width(2.dp)
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .width(52.dp)
+                .pressScale(menuSource, pressedScale = 0.94f)
+                .clickable(
+                    interactionSource = menuSource,
+                    indication = LocalIndication.current,
+                    enabled = enabled,
+                    onClick = onMenu,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.ArrowDropDown,
+                contentDescription = menuContentDescription,
+                tint = content,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+    }
+}
+
+/**
+ * M3E 的 **Button group**（横向连接组）：整组只有最外侧是 28dp 圆角，相邻段之间 8dp 内圆角、
+ * 3dp 缝（m3e-canvas `connect: { axis: "x", outer: R_FULL, inner: R_INNER }`）。
+ *
+ * 取代之前"一串各自独立的胶囊"：那种排法读起来是 n 个按钮，
+ * 连接组读起来是**一个多选控件**。
+ */
+@Composable
+fun <T> SonaButtonGroup(
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(SonaUi.groupedItemGap),
+    ) {
+        options.forEachIndexed { index, option ->
+            val isSelected = option == selected
+            val container by animateColorAsState(
+                targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surfaceContainerHighest,
+                animationSpec = SonaMotion.standardSpec(SonaMotion.stateMillis),
+                label = "buttonGroupContainer",
+            )
+            val source = remember { MutableInteractionSource() }
+            Box(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .pressScale(source, pressedScale = 0.96f)
+                    .clip(SonaUi.groupedShape(GroupPosition.of(index, options.size)))
+                    .background(container)
+                    .clickable(
+                        interactionSource = source,
+                        indication = LocalIndication.current,
+                    ) { onSelect(option) }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label(option),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
     }
 }

@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.sona.music.ui.components.SonaSlider
 import com.sona.music.ui.components.SonaTopBar
 import com.sona.music.data.SonaSettings
 import com.sona.music.playback.SonaPlaybackService
@@ -136,7 +137,7 @@ fun CacheScreen(
                 Text("缓存上限", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 Text("${pendingLimit.toInt()} MB", color = MaterialTheme.colorScheme.primary)
             }
-            Slider(
+            SonaSlider(
                 value = pendingLimit,
                 onValueChange = { value ->
                     val next = value.roundToInt().coerceIn(256, 8192)

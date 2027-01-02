@@ -176,19 +176,30 @@ sheet / dialog / FAB / search bar(pill) 的值，两者并不冲突。
 | 曲线族 | 页面/组件动效回到 canvas 曲线（120/160/220/240/340ms） | ✅ R6-5 |
 | 按压手感 | 行/瓦片 `scale 0.96`、按钮 `scale 0.94`，120ms | ✅ R6-7 |
 | Loading | M3E「会变形的块」简化版（blob 0.08↔1 + 1332ms 自转） | ✅ R6-4（简化版） |
-| 顶栏三档 | 64 / 112 / 152 | ⏳ R6-6 未做（见下） |
+| 顶栏三档 | **64 / 112 / 152**（`SonaTopBarSize`），首页 LARGE 随滚动折叠 | ✅ R6-6 |
+| 7 形状 loading | SOFT_BURST→…→OVAL 逐点插值 + 1332ms×5 自转 | ✅ R6-4 完整版 |
 | blob 动画 | 播放中轮廓 0.86↔1 呼吸（5.2s），不再定住 | ✅ |
+
+### 第十次补做（"一次性完成"）
+
+| 项 | 实现 | 位置 |
+|---|---|---|
+| Top App Bar 三档 | `SonaTopBarSize.SMALL/MEDIUM/LARGE` = 64/112/152，标题 22/24/28；非 SMALL 档在图标行下方多一条大标题，随 `scrollProgress` 收拢到 0；首页用 LARGE（滚动 88dp 折叠） | `components/SonaTopBar.kt`、`screens/HomeScreen.kt` |
+| 7 形状 morph loading | 参数化生成 7 形状（星形/多边形/超椭圆/胶囊），共享 120 个角度采样点做逐点插值；1332ms×5 自转 | `components/SonaLoadingIndicator.kt` |
+| Split button | 主段 + 2dp 发丝缝 + 箭头段（52dp）；歌单详情的「播放」用它，箭头展开排序 | `components/SonaButtons.kt`、`screens/PlaylistDetailScreen.kt` |
+| Expressive slider | 12dp 粗轨道 + 4×28dp 竖条把手，走 `Slider(thumb=,track=)` 槽位（保住手势与无障碍） | `components/SonaSlider.kt`；用于倍速与缓存上限 |
+| Button group | 横向连接组（外 28 / 内 8 / 缝 3）替换 `PillChoiceRow` 的独立胶囊 | `components/SonaButtons.kt`、`screens/SettingsScreen.kt` |
+| FAB menu 反馈 | 展开时 FAB 图标 0→45°、240ms 空间曲线 | `components/SongSelectionToolbar.kt` |
 
 ### 仍未做
 
-1. **Top App Bar 三档（R6-6）**：`SonaTopBar` 被 9 个屏共用，改成 64→152 折叠会动到全部顶栏
-   的布局与滚动状态，必须真机确认，留到下一轮单独做。
-2. **完整 7 形状 morph loading**：现在是单形状族的简化版（变形 + 自转），
-   完整版需要 7 条 path 的顶点对齐（`shapes.ts` 里每个形状 180 点）。
-3. **按钮档位只迁了主行动**：其余内联的紧凑按钮仍是 M3 默认 40dp。
-   要不要把文件内次要操作也抬到 56dp，取决于真机上看是否过于占地方。
-4. **Split button / FAB menu / Expressive slider / Button group** 未做。
-5. 本轮仍未编译验证。
+1. **完整官方 path 的 loading**：现在 7 形状是参数化重建（视觉与节拍对，但不是官方那 7 条
+   SVG path 的逐点轨迹）。要 1:1 还原，把 `shapes.ts` 的 path 采样成 180 点数组替换
+   `shapePointAt` 即可，绘制与动画不用动。
+2. **按钮档位只迁了主行动**：内联的紧凑按钮仍是 M3 默认 40dp。
+3. 本轮仍未编译验证（沙箱无 Android SDK）。真机重点：大标题折叠的手感、
+   7 形状 loading 在 32dp 下是否可辨、split button 的 2dp 缝在浅色封面上的对比度、
+   连接组在窄屏下的文字换行。
 
 ---
 

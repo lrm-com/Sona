@@ -41,6 +41,7 @@ import com.sona.music.data.LyricAnimationMode
 import com.sona.music.data.AudioEffectMode
 import com.sona.music.data.AudioQuality
 import com.sona.music.data.SonaSettings
+import com.sona.music.ui.components.SonaSlider
 import com.sona.music.ui.components.ChoiceRow
 import com.sona.music.ui.theme.GroupPosition
 import com.sona.music.playback.PlaybackAudioInfo
@@ -136,7 +137,7 @@ internal fun PlaybackSpeedSlider(
 ) {
     val index = PlaybackSpeedOptions.indexOfFirst { abs(it - current) < 0.01f }.coerceAtLeast(0)
     Column(modifier) {
-        Slider(
+        SonaSlider(
             value = index.toFloat(),
             onValueChange = { raw ->
                 val next = PlaybackSpeedOptions[

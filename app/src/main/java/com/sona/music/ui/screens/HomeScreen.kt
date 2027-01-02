@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -36,7 +37,9 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.unit.dp
@@ -50,6 +53,7 @@ import coil.compose.AsyncImage
 import com.sona.music.model.Song
 import com.sona.music.model.Playlist
 import com.sona.music.ui.components.SonaTopBar
+import com.sona.music.ui.components.SonaTopBarSize
 import com.sona.music.ui.components.PlaylistTile
 import com.sona.music.ui.components.SectionHeader
 import com.sona.music.ui.theme.GroupPosition
@@ -82,6 +86,15 @@ fun HomeScreen(
     radioContent: @Composable () -> Unit,
 ) {
     val refreshState = rememberPullToRefreshState()
+    // 大标题折叠：滚过 88dp（LARGE 档的标题行高度）就完全收成 64dp 小顶栏。
+    val homeListState = rememberLazyListState()
+    val collapseDistancePx = with(LocalDensity.current) { 88.dp.toPx() }
+    val homeScrollProgress by remember(homeListState, collapseDistancePx) {
+        derivedStateOf {
+            if (homeListState.firstVisibleItemIndex > 0) 1f
+            else (homeListState.firstVisibleItemScrollOffset / collapseDistancePx).coerceIn(0f, 1f)
+        }
+    }
     PullToRefreshBox(
         isRefreshing = isLoading,
         onRefresh = onRefresh,
@@ -112,9 +125,13 @@ fun HomeScreen(
     ) {
         Column(Modifier.fillMaxSize()) {
             // 首页也用 SonaTopBar：标题/副标题/操作区与其余页面同构，滚动遮罩与无障碍语义一致。
+            // 首页用 LARGE 档（152dp，标题 28sp）：随列表下滚折叠回 64dp 的小标题 ——
+            // 这是 M3「大标题随滚动折叠」的招牌行为（canvas TOP_BAR_SIZES）。
             SonaTopBar(
                 title = "Sona",
                 subtitle = "听见热爱",
+                size = SonaTopBarSize.LARGE,
+                scrollProgress = homeScrollProgress,
                 actions = {
                     IconButton(onClick = onOpenSearch) {
                         Icon(Icons.Rounded.Search, contentDescription = "搜索")
@@ -153,6 +170,7 @@ fun HomeScreen(
             )
             LazyColumn(
                 modifier = Modifier.weight(1f),
+                state = homeListState,
                 contentPadding = PaddingValues(bottom = 16.dp),
             ) {
         item(key = "personal-radio") { radioContent() }
