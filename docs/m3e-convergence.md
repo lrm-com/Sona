@@ -38,6 +38,17 @@
 - `AlertDialog`：圆角 28 + 24dp 内边距；
 - `Tab`：指示器/高度统一到 48dp 网格。
 
+## 三轮之后的仓库状态
+
+| 指标 | 收敛前 | 收敛后 |
+|---|---|---|
+| 裸 `TextButton` | 28 处 / 17 文件 | 0 |
+| 裸 `IconButton` | 28 处 / 12 文件 | 0 |
+| 裸 `Slider` | 6 处 / 4 文件 | 1（`PlayerControls` 自绘波形，故意保留） |
+| `FilledTonalButton` | 2 | 0 |
+| 无 `easing` 的 `tween` | 40 处 | 0 |
+| 不跟随圆角档位的 `ModalBottomSheet` | 16 | 0 |
+
 ## 验收
 
 静态可核（我这边完成）：括号/import/符号存在性/调用点参数逐处对照。
