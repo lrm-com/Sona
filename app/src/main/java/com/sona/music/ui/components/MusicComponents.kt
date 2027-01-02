@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -647,6 +648,8 @@ fun SettingRow(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 if (subtitle != null) {
                     Spacer(Modifier.height(2.dp))
@@ -654,10 +657,20 @@ fun SettingRow(
                         text = subtitle,
                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+            Spacer(Modifier.width(12.dp))
+            Box(
+                // 只设最小宽 22dp（给 chevron 刚好），**不设上限**：
+                // 之前是 size(22.dp)，Switch(52dp) 溢出盒子向左画，正好盖住左边的标题/副标题，
+                // 就是实机上"描述被开关挡住、换行不当"的直接原因。这里按内容自身尺寸占位，
+                // 文本列 weight(1f) 拿到剩余宽度正常换行。
+                Modifier.widthIn(min = 22.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
                 CompositionLocalProvider(
                     LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
                 ) { trailing() }

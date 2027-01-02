@@ -55,7 +55,6 @@ import com.sona.music.model.Playlist
 import com.sona.music.model.PlaylistKind
 import com.sona.music.model.Song
 import com.sona.music.ui.components.SonaButton
-import com.sona.music.ui.components.SonaSplitButton
 import com.sona.music.ui.components.SharedDetailHeaderLayout
 import com.sona.music.ui.components.rememberSharedHeaderState
 import com.sona.music.ui.components.DetailListView
@@ -168,16 +167,15 @@ fun PlaylistDetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        // M3E Split button：主段「播放」，箭头段展开排序（同一件事的另一种入口）。
-                        SonaSplitButton(
+                        // 「播放」还原为白色胶囊（无箭头段）：split button 在实机上主次不分明，
+                        // 且排序已有独立入口。组件本身留在 SonaButtons 里备用。
+                        SonaButton(
                             text = "播放",
                             icon = Icons.Rounded.PlayArrow,
                             onClick = onPlayAll,
-                            onMenu = onOpenSort,
                             enabled = songs.isNotEmpty() && LocalSongSelection.current?.state?.active != true,
                             containerColor = Color.White,
                             contentColor = Color.Black,
-                            menuContentDescription = "排序：$sortLabel",
                             modifier = Modifier.widthIn(min = 148.dp),
                         )
                         // 封面收起后隐藏此操作；顶栏不再提供重复入口。

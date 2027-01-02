@@ -272,7 +272,6 @@ fun SettingsScreen(
         }
         if (section == SettingsSection.APPEARANCE) {
         item { SectionHeader("外观") }
-        item { AppearancePreviewCard() }
         item {
             SettingsCard {
                 AppearanceModeShapeRow(
@@ -381,6 +380,26 @@ fun SettingsScreen(
                     }
                 }
             }
+        }
+        item {
+            // 临时诊断行（保留中：浅色模式确认正常后再删）。直接读当前 ColorScheme，
+            // 与之前在预览卡里那行等价，只是外观页不再有预览卡。
+            val scheme = MaterialTheme.colorScheme
+            Text(
+                text = "诊断 · " + listOf(
+                    "bg" to scheme.background,
+                    "onBg" to scheme.onBackground,
+                    "cLow" to scheme.surfaceContainerLow,
+                    "prim" to scheme.primary,
+                    "pCont" to scheme.primaryContainer,
+                    "onPCont" to scheme.onPrimaryContainer,
+                ).joinToString("  ") { (name, color) ->
+                    name + "=#" + (color.toArgb() and 0xFFFFFF).toString(16).padStart(6, '0')
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+            )
         }
         }
         if (section == SettingsSection.PLAYBACK) {
@@ -965,110 +984,7 @@ private fun settingsSearch(query: String): List<SettingsEntry> {
     }
 }
 
-/**
- * 外观预览：标题、色板与一组真实控件。
- *
- * 旧实现三处毛病：① 色块标签是 `primary / container / secondary / surface` 英文 token，
- * 对用户没有意义；② 色块 34dp 与 44dp 交替高矮，看起来像排版事故而不是"圆角档位"；
- * ③ AMOLED 下 surface 色接近纯黑，整排色块几乎看不见。
- * 现在：中文名、等高色块、圆角跟随当前档位，下面直接摆按钮/标签/开关看实际效果。
- */
-@Composable
-private fun AppearancePreviewCard() {
-    val scheme = MaterialTheme.colorScheme
-    val swatches = listOf(
-        "主色" to scheme.primary,
-        "主容器" to scheme.primaryContainer,
-        "次级" to scheme.secondaryContainer,
-        "第三" to scheme.tertiaryContainer,
-        "表面" to scheme.surfaceContainerHighest,
-    )
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-        Text(
-            "预览 · 当前配色与圆角",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
-        )
-        Column(
-            Modifier.fillMaxWidth()
-                .clip(SonaUi.groupedShape(GroupPosition.SINGLE))
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .padding(14.dp),
-        ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                swatches.forEach { (label, color) ->
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(
-                            Modifier.fillMaxWidth().height(40.dp)
-                                // 圆角跟随当前档位：调圆角时这一排会一起变，效果直接可见。
-                                .clip(SonaUi.shapeOf(SonaUi.radius(12.dp)))
-                                .background(color),
-                        )
-                        Text(
-                            label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                    }
-                }
-            }
-            HorizontalDivider(
-                Modifier.padding(vertical = 12.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .clip(SonaUi.shapeOf(SonaUi.radius(20.dp)))
-                        .background(MaterialTheme.colorScheme.primary)
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                ) {
-                    Text(
-                        "按钮",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    Modifier
-                        .clip(SonaUi.shapeOf(SonaUi.radius(20.dp)))
-                        .background(MaterialTheme.colorScheme.secondaryContainer)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                ) {
-                    Text(
-                        "标签",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                Switch(checked = true, onCheckedChange = null)
-            }
-            // 临时诊断行（定位"浅色模式仍是深黑"用，问题确认后删掉）：
-            // 把当前 ColorScheme 里最关键的几个角色打成 HEX，截图就能判断
-            // 主题引擎给出的到底是浅色还是深色、角色之间是否自洽。
-            Text(
-                text = "诊断 · " + listOf(
-                    "bg" to scheme.background,
-                    "onBg" to scheme.onBackground,
-                    "cLow" to scheme.surfaceContainerLow,
-                    "prim" to scheme.primary,
-                    "pCont" to scheme.primaryContainer,
-                    "onPCont" to scheme.onPrimaryContainer,
-                ).joinToString("  ") { (name, color) ->
-                    name + "=#" + (color.toArgb() and 0xFFFFFF).toString(16).padStart(6, '0')
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 10.dp),
-            )
-        }
-    }
-}
+
 
 /** 设置页搜索：与详情页共用 M3 的 [SearchBar]，只是不展开成全屏搜索态。 */
 @OptIn(ExperimentalMaterial3Api::class)

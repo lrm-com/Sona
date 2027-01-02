@@ -148,15 +148,29 @@ internal class ClampedRoundedShape(
      * `android.graphics.RectF`，在纯 JVM 单测里是 "not mocked" 的桩，一碰就抛异常。
      */
     fun clampedCornersPx(size: Size, density: Density): FloatArray {
+        if (!size.width.isFinite() || !size.height.isFinite() || size.width <= 0f || size.height <= 0f) {
+            return floatArrayOf(0f, 0f, 0f, 0f)
+        }
         val half = minOf(size.width, size.height) / 2f
         val extraCap = minHeight?.let { with(density) { it.toPx() } / 2f } ?: Float.MAX_VALUE
-        val cap = minOf(half, extraCap).coerceAtLeast(0f)
-        fun Dp.px(): Float = with(density) { toPx() }.coerceIn(0f, cap)
+        // 严格小于半高、预留 1px：半径**等于**半高时，个别 Skia 版本的 roundRect
+        // 轮廓会退化为空路径，表现为"切到全圆档后整行消失"（实机截图里的首行）。
+        val cap = (minOf(half, extraCap) - 1f).coerceAtLeast(0f)
+        fun Dp.px(): Float {
+            val v = with(density) { toPx() }
+            return if (v.isFinite()) v.coerceIn(0f, cap) else 0f
+        }
         return floatArrayOf(topStart.px(), topEnd.px(), bottomEnd.px(), bottomStart.px())
     }
 
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        // 任何情况下都不返回空轮廓：尺寸/半径非法时回退到矩形，
+        // 最坏情况是"没有圆角"，而不是"整块内容被裁没"。
+        if (!size.width.isFinite() || !size.height.isFinite() || size.width <= 0f || size.height <= 0f) {
+            return Outline.Rectangle
+        }
         val c = clampedCornersPx(size, density)
+        if (c.any { !it.isFinite() }) return Outline.Rectangle
         return Outline.Rounded(
             RoundRect(
                 left = 0f,
@@ -226,12 +240,12 @@ internal fun sonaShapes(scale: Float): Shapes = Shapes(
     // `SonaUi` 的自定义 token 与分段列表行（那才是全圆档被裁没的地方）。
     extraSmall = RoundedCornerShape(4.dp * scale),
     small = RoundedCornerShape(8.dp * scale),
-    medium = RoundedCornerShape(12.dp * scale),
-    large = RoundedCornerShape(16.dp * scale),
-    largeIncreased = RoundedCornerShape(20.dp * scale),
-    extraLarge = RoundedCornerShape(28.dp * scale),
-    extraLargeIncreased = RoundedCornerShape(32.dp * scale),
-    extraExtraLarge = RoundedCornerShape(48.dp * scale),
+    medium = RoundedCornerShape((12.dp * scale).coerceAtMost(20.dp)),
+    large = RoundedCornerShape((16.dp * scale).coerceAtMost(28.dp)),
+    largeIncreased = RoundedCornerShape((20.dp * scale).coerceAtMost(36.dp)),
+    extraLarge = RoundedCornerShape((28.dp * scale).coerceAtMost(56.dp)),
+    extraLargeIncreased = RoundedCornerShape((32.dp * scale).coerceAtMost(56.dp)),
+    extraExtraLarge = RoundedCornerShape((48.dp * scale).coerceAtMost(64.dp)),
 )
 // 注意：`full` / `none` 两档在 material3 1.4.0-alpha17 的 `Shapes` 构造里还不存在
 // （它们来自更新的 expressive 分支），所以这里只喂它认识的 8 档。胶囊与直角分别用

@@ -6,6 +6,7 @@ package com.sona.music.ui.screens
 import androidx.compose.material.icons.outlined.QueueMusic
 import androidx.compose.material.icons.outlined.PlaylistAdd
 import com.sona.music.ui.components.SonaButton
+import com.sona.music.ui.components.SonaTextButton
 import com.sona.music.ui.components.ListRowDivider
 import com.sona.music.ui.components.SonaEmptyState
 import com.sona.music.ui.components.SonaTopBar
@@ -201,13 +202,18 @@ fun MineScreen(
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("会员状态", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                            SonaButton(
-                                text = if (vipClaiming) "领取中" else "领取今日 VIP",
-                                icon = Icons.Outlined.CardGiftcard,
+                            // 领取 VIP 是次级动作：用文字按钮档（48dp），不再是 56dp 主行动按钮。
+                            SonaTextButton(
                                 onClick = onClaimVip,
                                 enabled = !vipClaiming,
-                                tonal = true,
-                            )
+                            ) {
+                                Icon(
+                                    Icons.Outlined.CardGiftcard,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(if (vipClaiming) "领取中" else "领取今日 VIP")
+                            }
                         }
                         VipStatusRow(account?.tvip ?: KugouVipMembership("tvip", "畅听会员"))
                         HorizontalDivider(
