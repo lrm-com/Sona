@@ -32,6 +32,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import com.sona.music.R
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.graphics.drawable.toBitmap
 
 /**
  * 开屏（冷启动第一屏）。
@@ -81,20 +85,49 @@ fun SplashScreen(onDone: () -> Unit) {
                 scaleY = s
             },
         ) {
-            // 开屏 logo 与桌面图标一致：直接用应用图标（自适应图标），裁圆角矩形。
-            // 之前是自绘的 blob 标志，与图标不是同一个东西。
-            Image(
-                painter = painterResource(R.mipmap.ic_launcher),
-                contentDescription = null,
-                contentScale = ContentScale.FillBounds,
-                modifier = Modifier
-                    .size(84.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .graphicsLayer {
-                        scaleX = scale.value
-                        scaleY = scale.value
-                    },
-            )
+            // 开屏 logo 与桌面图标一致：直接用应用图标，裁圆角矩形。
+            //
+            // ★ 不能用 painterResource(R.mipmap.ic_launcher)：API26+ 上该资源解析到
+            // adaptive-icon XML，Compose 的 painterResource 只认 Bitmap/Vector 两种
+            // drawable，加载自适应图标会在首帧抛异常——正是"打开即闪退"的来源。
+            // 这里把 AdaptiveIconDrawable 画进位图再显示，加载失败则回退到
+            // 前景 PNG（普通位图资源，painterResource 可靠加载），双重兜底。
+            val context = LocalContext.current
+            val launcherIcon = remember {
+                runCatching {
+                    val drawable = androidx.core.content.ContextCompat.getDrawable(
+                        context, R.mipmap.ic_launcher,
+                    )
+                    drawable?.toBitmap(512, 512)?.asImageBitmap()
+                }.getOrNull()
+            }
+            val iconModifier = Modifier
+                .size(84.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .graphicsLayer {
+                    scaleX = scale.value
+                    scaleY = scale.value
+                }
+            if (launcherIcon != null) {
+                Image(
+                    bitmap = launcherIcon,
+                    contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    modifier = iconModifier,
+                )
+            } else {
+                Box(
+                    modifier = iconModifier.background(Color(0xFFFFFFFF)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_launcher_foreground),
+                        contentDescription = null,
+                        contentScale = ContentScale.FillBounds,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
             Text(
                 text = "Sona",
                 style = MaterialTheme.typography.headlineMedium,
